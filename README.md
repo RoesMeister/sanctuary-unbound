@@ -1,12 +1,22 @@
 # Sanctuary Unbound
 
+## Which version should I download?
+
+Choose **one** package for your device. If you're updating, **back up your entire `save/` folder first**.
+
+| Platform | Download v0.602 |
+| --- | --- |
+| Windows x64 | [Sanctuary-Unbound-v0.602-Windows.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.602/Sanctuary-Unbound-v0.602-Windows.zip) |
+| Linux Desktop x86-64 (experimental) | [Sanctuary-Unbound-v0.602-Linux-x86_64.tar.gz](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.602/Sanctuary-Unbound-v0.602-Linux-x86_64.tar.gz) |
+| PortMaster ARM64 | [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.602/sanctuaryunbound.zip) |
+
+> **Installing manually?** Ignore the two files starting with `Reimagined-Port`. They contain the same game builds under the old names so older automatic updaters can still find them.
+
 ![Sanctuary Unbound](assets/branding-v0600/GitHub.png)
 
 **Sanctuary Unbound** (formerly Diablo II Reimagined) is an unofficial Diablo II port designed for controllers. Play solo, share a screen with friends or connect PCs and handhelds over your local network. The port is based on [d2port](https://github.com/rodrireddev/d2r-re-imagination) and requires game data from your own copy of **Diablo II: Resurrected**.
 
-[Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
-
-**Updating?** Back up your entire `save/` folder first. Choose the Sanctuary-Unbound desktop downloads for a fresh install. The Reimagined-Port archives are for older updaters. Install only one package per device. [Release notes for v0.602](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.602).
+[Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Release notes for v0.602](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.602) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
 
 **Known LAN issue.** Moving far apart can cause a disconnect. If this happens, please include the matching lan-host and lan-guest logs from the game folders.
 
