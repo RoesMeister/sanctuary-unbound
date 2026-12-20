@@ -13,15 +13,16 @@ if ($Version -notmatch '^v\d{1,4}\.\d{1,4}(?:\.\d{1,4})?(?:[-.](?:test|beta|rc)[
 }
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $output = (Resolve-Path -LiteralPath $OutputDirectory).Path
-$archive = Join-Path $output "Reimagined-Port-$Version-Windows.zip"
+$archive = Join-Path $output "Sanctuary-Unbound-$Version-Windows.zip"
 if (Test-Path -LiteralPath $archive) { throw "Package already exists: $archive" }
 
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $files = [ordered]@{
-    'Diablo II Reimagined.exe' = $Executable
+    'Sanctuary Unbound.exe' = $Executable
     'SDL2.dll' = $SdlDll
     'Update.ps1' = Join-Path $PSScriptRoot 'Update.ps1'
     'UpdateMessages.json' = Join-Path $PSScriptRoot 'UpdateMessages.json'
+    'INSTALL-LINUX.md' = Join-Path $repo 'docs/install/INSTALL-LINUX.md'
     'INSTALL.md' = Join-Path $repo 'docs/install/INSTALL.md'
     'LICENSE' = Join-Path $repo 'LICENSE'
     'THIRD-PARTY-NOTICES.md' = Join-Path $repo 'THIRD-PARTY-NOTICES.md'

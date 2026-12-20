@@ -23,11 +23,11 @@ def main():
 
     scripts = Path(__file__).resolve().parent
     repo = scripts.parents[1]
-    root = f"Reimagined-Port-{args.version}-Linux-x86_64"
+    root = f"Sanctuary-Unbound-{args.version}-Linux-x86_64"
     archive_path = args.output_directory / f"{root}.tar.gz"
     files = {
         "d2port": args.executable,
-        "Diablo II Reimagined.sh": scripts / "Diablo II Reimagined.sh",
+        "Sanctuary Unbound.sh": scripts / "Sanctuary Unbound.sh",
         "update.py": scripts / "update.py",
         "UpdateMessages.json": scripts.parent / "windows/UpdateMessages.json",
         "update-icon.png": repo / "assets/linux/update-icon.png",
@@ -47,7 +47,7 @@ def main():
             contents = source.read_bytes()
             if name.endswith(".sh"):
                 contents = contents.replace(b"\r\n", b"\n")
-            add(archive, f"{root}/{name}", contents, 0o755 if name in ("d2port", "Diablo II Reimagined.sh") else 0o644)
+            add(archive, f"{root}/{name}", contents, 0o755 if name in ("d2port", "Sanctuary Unbound.sh") else 0o644)
         add(archive, f"{root}/version.txt", (args.version + "\n").encode("ascii"), 0o644)
     print(archive_path)
 

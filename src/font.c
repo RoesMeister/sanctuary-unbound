@@ -607,31 +607,62 @@ static void draw_raw(int x, int y, const char *s, int scale, uint8_t color)
 
 /* ---- Interfaz común ---- */
 
+/* Sentences with button names in running text need explicit context. A bare
+   'A' in an item name or 'JOIN A GAME' is not a controller prompt. */
+static int button_sentence(const char *s)
+{
+    static const char *const keys[] = {
+        "A o X: soltar acá   B: guardar en la mochila",
+        "A o X: soltar acá   RB o Y: tirar al suelo   B: guardar",
+        "X sobre algo de la mochila lo pasa al arcón", "A otra vez: comprarla",
+        "X sobre algo de la mochila lo pasa al cubo", "Elegí un botón y apretá A",
+        "habilidades: X en una habilidad.",
+        "2. Abrí el inventario y apretá X sobre el cubo: se abre en el lugar del equipo.",
+        "3. Con el cubo abierto, X sobre algo de la mochila lo mete en el cubo,",
+        "    y X sobre algo del cubo lo devuelve a la mochila.",
+        "5. Bajá hasta TRANSMUTAR y apretá A o X: el resultado queda en el cubo.",
+        "Con A también se puede levantar algo y acomodarlo a mano, como en la mochila.",
+        "Press A to stop and save the clip.", "MP4 saved in recordings. Press A to record another clip.",
+        "Screenshot saved in the screenshots folder. Press A to take another.",
+        "Could not save the screenshot. Press A to try again."
+    };
+    for (unsigned i = 0; i < sizeof keys / sizeof keys[0]; i++)
+        if (!strcmp(s, tr(keys[i])))
+            return 1;
+    return 0;
+}
+
 /* Resolve controller prompts after translation so the translation keys stay stable. */
 static const char *screen_text(const char *text, char *out, size_t cap)
 {
     const char *s = lang_screen(text);
-    if (!strpbrk(s, ":/+") && !strstr(s, "Press "))
+    if (!s[0] || !s[1] || (!strpbrk(s, ":/+AX") && !strstr(s, "：")))
         return s;
     static const struct { const char *name; int action; } buttons[] = {
         {"A", 0}, {"B", 1}, {"X", 2}, {"Y", 3}, {"L1", 4}, {"R1", 5},
         {"LB", 4}, {"RB", 5}, {"L3", 6}, {"R3", 7}, {"Start", 8}, {"Select", 9},
     };
     size_t used = 0;
+    int sentence = -1;
     for (const char *p = s; *p;) {
         const char *word = p;
         size_t count = 1, len = 1;
-        if (p == s || strchr(" (/+", p[-1])) {
+        if (p == s || strchr(" (/+", p[-1]) || (unsigned char)p[-1] >= 128) {
             for (size_t i = 0; i < sizeof buttons / sizeof buttons[0]; i++) {
                 size_t n = strlen(buttons[i].name);
                 if (strncmp(p, buttons[i].name, n))
                     continue;
                 const char *end = p + n;
-                if (*end == ':' || *end == '/' || !strncmp(end, " / ", 3) ||
-                    !strncmp(end, " + ", 3) || !strncmp(end, " o ", 3) ||
-                    !strncmp(end, " or ", 4) || !strncmp(end, " otra vez:", 10) ||
-                    !strncmp(end, " again:", 7) ||
-                    ((*end == ' ' || *end == '.') && p - s >= 6 && !strncmp(p - 6, "Press ", 6))) {
+                const char *sep = end;
+                while (*sep == ' ')
+                    sep++;
+                int prompt = *sep == ':' || !strncmp(sep, "：", 3) || *sep == '/' || *sep == '+';
+                if (!prompt && (!*end || strchr(" .,!", *end) || (unsigned char)*end >= 128)) {
+                    if (sentence < 0)
+                        sentence = button_sentence(s);
+                    prompt = sentence;
+                }
+                if (prompt) {
                     word = input_keyboard_hint(buttons[i].action);
                     if (!word)
                         word = input_mapping_name(buttons[i].action);

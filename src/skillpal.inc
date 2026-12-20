@@ -337,7 +337,7 @@ static void aura_pulse(Player *c, const SkillDef *s, int lvl, float r, int cost)
             } else {
                 overlays_add(s->kind == SK_HOLY_FIRE ? "hit_holyfire" : "holyshockhit", OV_AT_UNIT, ids[k], ux, uy, 0);
             }
-            int exp = units_damage(ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], elem, roll(lo, hi)));
+            int exp = player_hit_unit(c, ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], elem, roll(lo, hi)));
             if (exp > 0)
                 award_kill(c, ids[k], exp);
             n++;
@@ -355,7 +355,7 @@ static void aura_pulse(Player *c, const SkillDef *s, int lvl, float r, int cost)
             float ux, uy;
             units_position(ids[k], 1.0f, &ux, &uy);
             overlays_add("sanctuaryknockback", OV_AT_UNIT, ids[k], ux, uy, 0);
-            int exp = units_damage(ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], ELEM_MAG, roll(lo, hi)));
+            int exp = player_hit_unit(c, ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], ELEM_MAG, roll(lo, hi)));
             if (exp > 0)
                 award_kill(c, ids[k], exp);
             else
@@ -937,7 +937,7 @@ static void pal_tick(Player *p)
         if (units_alive_enemy(t)) {
             overlays_add("handofgod", OV_AT_UNIT, t, x, y, 0);
             skill_elem_syn(s, lvl, &c, &lo, &hi);
-            int exp = units_damage(t, s_one_hit ? 1 << 20 : units_resist(t, ELEM_LTNG, roll(lo, hi)));
+            int exp = player_hit_unit(p, t, s_one_hit ? 1 << 20 : units_resist(t, ELEM_LTNG, roll(lo, hi)));
             if (exp > 0)
                 award_kill(p, t, exp);
         }

@@ -195,7 +195,8 @@ static void a4_hit_frame(Unit *u, UnitTarget *pl)
         if (t && t->alive && !t->in_town) {
             int lo, hi;
             skill_elem_damage(u->skill[k], lvl, &lo, &hi);
-            t->damage += lo + (int)(rnd(u) % (uint32_t)(hi - lo + 1 > 0 ? hi - lo + 1 : 1));
+            target_damage(t, u, lo + (int)(rnd(u) % (uint32_t)(hi - lo + 1 > 0 ? hi - lo + 1 : 1)));
+            t->cold_touch = 1;
             int len = (100 + 50 * (lvl - 1)) * TICK_RATE / 25;
             len = len * (100 - t->res[1]) / 100;
             if (len > t->chill_ticks)

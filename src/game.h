@@ -25,6 +25,8 @@ void game_set_language(const char *code); /* el idioma elegido en el menú (opci
 int  game_difficulty(void);
 int  game_tick(const InputState *in);
 int game_check_start(int count, int local, int demo, int finished);
+void game_lan_trace(uint32_t tick, uint64_t hash);
+void game_lan_dump(const char *role, const char *version, const char *reason, const char *mismatch);
 uint64_t game_state_hash(void); /* el resumen del estado (la red compara el de todas las máquinas) */
 /* En red (docs/plan-lan.md): los controles de los jugadores de esta máquina para mandar, y los de
    todos los de la partida para el tick que sigue (NULL = sin red: los joysticks) */
@@ -97,12 +99,16 @@ typedef struct {
     int diff_max; /* la dificultad más alta abierta (0 Normal, 1 Pesadilla, 2 Infierno) */
     int hardcore, fallen, death_act, death_diff;
     unsigned kills, seconds;
+    int last_diff;
     int eco_best; /* la mejor oleada en el Eco del Odio (0 = nunca jugó) */
 } SlotInfo;
 
 void        game_set_save_dir(const char *dir);
 void        game_save(void);                     /* guarda a los que están jugando */
 int         game_slot_info(int slot, SlotInfo *info); /* 1 si hay un personaje */
+int game_stats_open(int slot);
+void game_stats_draw(int page);
+void game_stats_close(void);
 void        game_delete_slot(int slot);
 const char *game_class_name(int cls);
 const char *game_class_voice(int cls); /* "barbarian", "amazon", "sorceress": sus sonidos */

@@ -77,7 +77,7 @@ static void war_damage(Player *p, int unit, int elem, int amount)
 {
     if (!units_alive_enemy(unit) || amount <= 0)
         return;
-    int exp = units_damage(unit, s_one_hit ? 1 << 20 : elem == ELEM_NONE ? units_resist(unit, ELEM_NONE, amount)
+    int exp = player_hit_unit(p, unit, s_one_hit ? 1 << 20 : elem == ELEM_NONE ? units_resist(unit, ELEM_NONE, amount)
                                                                            : spell_resist((int)(p - s_pl), unit, elem, amount));
     if (exp > 0)
         award_kill(p, unit, exp);
@@ -421,7 +421,7 @@ static void war_blast(Player *p)
         float ux, uy;
         units_position(ids[k], 1.0f, &ux, &uy);
         int d = s_one_hit ? 1 << 20 : spell_resist(me, ids[k], ELEM_MAG, roll(lo, hi));
-        int exp = units_damage(ids[k], d);
+        int exp = player_hit_unit(p, ids[k], d);
         p->hp += d * steal / 100;
         p->mana += d * steal / 100;
         overlays_add("surge_hex_explode", OV_AT_UNIT, ids[k], ux, uy, 0);

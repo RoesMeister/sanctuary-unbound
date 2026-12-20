@@ -172,6 +172,9 @@ static int      s_role, s_listen = -1, s_udp = -1, s_disc = -1;
 static Peer     s_peer[NET_MAX_PEERS]; /* el anfitrión: [0] es él; los otros: [0] es el anfitrión */
 static int      s_npeers;
 static char     s_err[160];
+static char s_mismatch[160];
+
+const char *net_mismatch(void) { return s_mismatch; }
 static int      s_has_err;
 static NetStart s_start;
 static unsigned s_departed_players;
@@ -485,6 +488,7 @@ static void reset_state(void)
     s_npeers = 0;
     s_has_err = s_started = 0;
     s_err[0] = '\0';
+    s_mismatch[0] = '\0';
     for (int i = 0; i < MAX_PLAYERS; i++)
         free(s_start.save[i]);
     memset(&s_start, 0, sizeof s_start);
@@ -888,6 +892,10 @@ static void check_hash(int peer)
         if (!p->hash_have[k] || !s_my_hash_have[k] || p->hash_tick[k] != s_my_hash_tick[k])
             continue;
         if (p->hash_val[k] != s_my_hash[k]) {
+            snprintf(s_mismatch, sizeof s_mismatch, "LAN mismatch tick=%u machine=%d host=%016llx peer=%016llx",
+                    (unsigned)p->hash_tick[k], peer + 1, (unsigned long long)s_my_hash[k],
+                    (unsigned long long)p->hash_val[k]);
+            fprintf(stderr, "%s\n", s_mismatch);
             char msg[160];
             snprintf(msg, sizeof msg, tr("Las máquinas se separaron (la %d, en el tick %u)"), peer + 1, (unsigned)p->hash_tick[k]);
             fail(msg);
@@ -1322,6 +1330,8 @@ void net_poll(void)
         if (s_role == NET_HOST && s_peer[i].used && s_peer[i].fd >= 0)
             pump_probe(&s_peer[i]);
         if (s_peer[i].used && s_peer[i].fd >= 0 && time(NULL) - s_peer[i].seen > NET_TIMEOUT && s_started) {
+            printf("red: timeout peer %d after %lld seconds without a message\n",
+                   i + 1, (long long)(time(NULL) - s_peer[i].seen));
             peer_closed(i);
             if (s_has_err)
                 break;
@@ -1425,6 +1435,12 @@ int net_start(int diff, int mode, int terror, uint32_t seed, long long epoch, Ga
         free(m.d);
     }
     s->me = 0;
+    /* Lobby clients can stay silent while other players choose characters.
+       Start the gameplay timeout together for all connected machines. */
+    time_t started_at = time(NULL);
+    for (int i = 1; i < s_npeers; i++)
+        if (s_peer[i].used && s_peer[i].hello && s_peer[i].fd >= 0)
+            s_peer[i].seen = started_at;
     s_started = 1;
     if (s_listen >= 0 && !getenv("D2_NET_PROBE_RECORD")) { /* Only probe clients enter after start. */
 #ifdef __EMSCRIPTEN__

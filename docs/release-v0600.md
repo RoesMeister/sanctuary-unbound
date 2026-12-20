@@ -15,9 +15,9 @@ Close the game. Back up the entire `save/` folder outside the installation, incl
 
 **Windows and Linux** — Update in the existing game folder. Keep `save/` and your game data in place. The older desktop filenames are intentional for updater and shortcut compatibility.
 
-**The repository name stays the same for v0.601.** [Release notes for v0.601](https://github.com/RoesMeister/diablo-ii-reimagined/releases/tag/v0.601).
+**The repository name stays the same for v0.601.** [Release notes for v0.601](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.601).
 
-[Installation and migration guide](https://github.com/RoesMeister/diablo-ii-reimagined/blob/v0.600/docs/install/INSTALL.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
+[Installation and migration guide](https://github.com/RoesMeister/sanctuary-unbound/blob/v0.600/docs/install/INSTALL.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
 
 ## Downloads
 

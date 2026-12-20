@@ -62,12 +62,25 @@ def main():
             with socket.socket() as sock:
                 sock.bind(("127.0.0.1", 0))
                 port = str(sock.getsockname()[1])
-            host = start("host", 2, D2_NET_HOST="3", D2_NET_PORT=port)
+            host = start("host", 2, D2_NET_HOST="3", D2_NET_PORT=port, D2_TEST_LAN_TRACE="1")
             time.sleep(1)
-            guest = start("guest", 1, D2_NET_JOIN="127.0.0.1", D2_NET_PORT=port, D2_CLASSES="3")
+            guest = start("guest", 1, D2_NET_JOIN="127.0.0.1", D2_NET_PORT=port, D2_CLASSES="3", D2_TEST_LAN_TRACE="1")
             if check(*guest) != check(*host):
                 raise SystemExit("LAN state mismatch")
             print("PASS LAN (2+1, 75 synchronized ticks)")
+            traces = []
+            for role in ("host", "guest"):
+                files = list(run.glob(f"lan-{role}-*.log"))
+                if len(files) != 1:
+                    raise SystemExit(f"Missing or duplicate LAN diagnostics for {role}")
+                trace = files[0].read_text(encoding="utf-8")
+                if (f"role={role} " not in trace or not trace.endswith("LAN trace end\n")
+                        or trace.count("LAN tick=") != 50 or trace.count(" checkpoint=") != 2):
+                    raise SystemExit(f"Incomplete LAN diagnostics for {role}")
+                traces.append(trace.split("LAN tick=", 1)[1])
+            if traces[0] != traces[1]:
+                raise SystemExit("LAN diagnostic histories differ")
+            print("PASS LAN host and guest trace files")
         finally:
             for p in processes:
                 if p.poll() is None:

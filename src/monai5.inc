@@ -761,7 +761,8 @@ static void a5_suicide_boom(Unit *u, UnitTarget *pl, int n)
             if (kind > t->chill_ticks)
                 t->chill_ticks = kind;
         }
-        t->damage += dmg + e;
+        target_damage(t, u, dmg + e);
+        t->explosion = 1;
     }
 }
 

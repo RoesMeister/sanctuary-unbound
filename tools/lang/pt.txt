@@ -1077,10 +1077,10 @@
 1088	Salvar
 1089	Apag.
 1090	Espaço
-1091	Interagir / Habilidade A
-1092	Voltar / Habilidade B
-1093	Soltar / Habilidade X
-1094	Habilidade Y
+1091	Interagir / Habilidade 1
+1092	Voltar / Habilidade 2
+1093	Trocar / Vender / Habilidade 3
+1094	Próximo / Habilidade 4
 1095	Poção de cura
 1096	Poção de vigor
 1097	Trocar conjunto de armas
@@ -1122,7 +1122,7 @@
 1129	REPOR POÇÕES
 1130	Mesmo nível
 1131	Mais forte
-1132	Repõe uma poção por espaço a cada 10 segundos, ou todas após 30 segundos fora de combate. Mais forte usa o melhor nível do mesmo tipo. Mesmo nível segue a última escolha manual. Preencha espaços vazios à mão.
+1132	Por espaço: 30s em combate, 10s após 5s de calma, imediato na cidade. Usa a melhor do tipo ou o último nível escolhido. Defina cada espaço à mão.
 1133	Ativado aplica as regras originais de Diablo II. Podes perder ouro no Normal. A solo, o ouro do baú e 500 de ouro transportado por nível estão protegidos.
 1134	Ativado aplica as regras originais de Diablo II. O equipamento usado fica no cadáver e pode ser recuperado.
 1135	Ativado aplica as regras originais de Diablo II. Não se perde XP no Normal. Pesadelo custa 5 por cento e Inferno 10 por cento da XP necessária para o nível seguinte.
@@ -1180,3 +1180,59 @@
 1185	Hostilidade encerrada
 1186	Escolha um jogador e confirme na cidade. Ambos precisam estar no nível 9 ou superior.
 1187	Aguarde antes de usar um marco ou portal da cidade.
+1188	Memorial Hardcore
+1189	Morto por
+1190	Maior golpe causado
+1191	Maior golpe sofrido sem morrer
+1192	Base / Bônus / Total
+1193	Equipamento final
+1194	Vida perdida nos últimos 5 segundos
+1195	Vários atacantes
+1196	Veneno
+1197	Estatísticas do personagem
+1198	Estatísticas totais
+1199	Últimas mortes
+1200	Chefes derrotados
+1201	Mortes
+1202	Esquerda / Direita: abas     B: voltar
+1203	Jogo salvo danificado
+1204	Feixes de saque
+1205	Sons de saque
+1206	Raro+
+1207	Mágico+
+1208	Tudo
+1209	Raro+ inclui runas, itens de missão e destaques. Mágico+ adiciona itens mágicos. Tudo inclui equipamento normal e gemas.
+1210	Alertas para itens raros ou melhores e destaques. Runas e joias mantêm seus sons.
+1211	Monstros mortos
+1212	Tempo de jogo
+1213	Distância percorrida
+1214	Projétil
+1215	Fogo
+1216	Gelo
+1217	Raio
+1218	Magia
+1219	Toque gélido
+1220	Explosão
+1221	%s atingiu %s com %s e causou %d de dano.
+1222	A: Ponto   Direita: Habilidades   Y: Botões
+1223	Borda esquerda: Atributos
+1224	A: Mudar   Y: Próximo   B: Fechar
+1225	Direita: Habilidades
+1226	A: Aprender   X: Atribuir   Y: Botões   B: Fechar
+1227	LB / RB: Abas
+1228	N/D
+1229	DEF
+1230	Dano
+1231	Res
+1232	Absorve
+1233	Hab.
+1234	Reflete
+1235	Vel.
+1236	Regen
+1237	Duração
+1238	Desvio
+1239	Não é possível entrar em uma partida em andamento.
+1240	Cima/Baixo: Ver   A: Escolher   X: Excluir   Y: Atributos   B: Voltar
+1241	A morte é permanente. Você não poderá ressuscitar.
+1242	Hardcore e Softcore têm baús compartilhados separados.
+1243	Criar personagem Hardcore

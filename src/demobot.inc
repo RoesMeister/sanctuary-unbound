@@ -1588,6 +1588,8 @@ static void demo_shop(int i)
             continue;
         p->gold += items_price(&p->belt[k], 1);
         memset(&p->belt[k], 0, sizeof p->belt[k]);
+        p->belt_seed[k] = NULL;
+        p->belt_under_count[k] = p->belt_refill_ticks[k] = 0;
         sold++;
     }
     for (int k = p->bag_count - 1; k >= 0; k--) {
@@ -1608,7 +1610,7 @@ static void demo_shop(int i)
         if (!it)
             break;
         if (in_belt)
-            p->belt[k] = *it;
+            belt_replace(p, k, it);
         else if (demo_bag_potions(p) >= 2 || !bag_add(p, it))
             break;
         p->gold -= items_price(it, 0);
@@ -1624,6 +1626,21 @@ static void demo_shop(int i)
             p->gold -= items_price(it, 0);
             bought++;
             k--; /* las pociones no se acaban: otra igual */
+        }
+    }
+    /* Equip an antidote in town, keeping a life potion in the first slot. */
+    if (demo_antidotes(p) && fullest_potion_slot(p, 4, 1) < 0) {
+        for (int k = 0; k < p->bag_count; k++) {
+            if (!p->bag[k].type->antidote_ticks)
+                continue;
+            Item rest = p->bag[k], one = potion_take_one(&rest);
+            if (belt_replace(p, BELT_SLOTS - 2, &one)) {
+                if (rest.amount > 0)
+                    p->bag[k] = rest;
+                else
+                    bag_remove(p, k);
+            }
+            break;
         }
     }
     bought += demo_buy_tp(p);
@@ -1642,41 +1659,14 @@ static void demo_potions(int i, PlayerInput *in)
     DemoBrain *br = &s_brain[i];
     if (p->state >= PS_DYING || (p->level && p->level->town) || s_ticks < br->potion_at)
         return;
-    /* Sin pociones de vida en el cinturón y alguna en la mochila: la pasa
-       (como "usar" en el inventario); si no, ni la toma ni vuelve al pueblo */
-    for (int k = 0; k < p->bag_count && !demo_belt_has(p, 0); k++) {
-        if (!demo_potion_kind(p->bag[k].type, 0))
-            continue;
-        int slot = -1;
-        for (int s = 0; s < BELT_SLOTS && slot < 0; s++)
-            if (!p->belt[s].type)
-                slot = s;
-        if (slot < 0) { /* el cinturón lleno de otras (las de maná que levantó): cambia una */
-            Item other = p->belt[0];
-            p->belt[0] = potion_take_one(&p->bag[k]);
-            if (p->bag[k].amount <= 0)
-                bag_remove(p, k);
-            if (!bag_add(p, &other))
-                p->gold += items_price(&other, 1); /* (no entra: como si la vendiera) */
-            break;
-        }
-        p->belt[slot] = potion_take_one(&p->bag[k]);
-        if (p->bag[k].amount <= 0)
-            bag_remove(p, k);
-    }
     if (p->poison_ticks > 0 && p->antidote_ticks == 0) {
-        for (int k = 0; k < p->bag_count; k++)
-            if (p->bag[k].type->antidote_ticks > 0) {
-                apply_potion(p, p->bag[k].type);
-                if (is_potion(p->bag[k].type) && stack_count(&p->bag[k]) > 1)
-                    potion_take_one(&p->bag[k]);
-                else
-                    bag_remove(p, k);
-                br->potions++;
-                br->potion_at = s_ticks + TICK_RATE / 2;
-                printf("  demo J%d toma un antídoto\n", i + 1);
-                return;
-            }
+        int slot = fullest_potion_slot(p, 4, 1);
+        if (slot >= 0) {
+            in->belt = slot + 1;
+            br->potions++;
+            br->potion_at = s_ticks + TICK_RATE / 2;
+            return;
+        }
     }
     if (p->hp * 100 < p->hp_max * 45 && (p->regen_life_ticks == 0 || p->hp * 100 < p->hp_max * 20) &&
         demo_belt_has(p, 0)) {

@@ -398,7 +398,6 @@ static int nec_summon(Player *p, const SkillDef *s, int lvl)
         for (int k = 0; k < NEC_PETS; k++)
             if (p->pet_kind[k] == PK_GOLEM)
                 nec_pet_drop(p, k);
-    ps.formation = kind == PK_SKELETON || kind == PK_MAGE;
     int slot = nec_pet_slot(p, kind, most);
     if (slot < 0)
         return 0;
@@ -566,7 +565,7 @@ static int corpse_explosion(Player *p, const SkillDef *s, int lvl)
     int ids[64], n = units_enemies_near(x, y, r, ids, 64);
     for (int k = 0; k < n; k++) {
         int d = units_resist(ids[k], ELEM_NONE, phys) + units_resist(ids[k], ELEM_FIRE, fire);
-        int exp = units_damage(ids[k], s_one_hit ? 1 << 20 : d);
+        int exp = player_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : d);
         if (exp > 0)
             award_kill(p, ids[k], exp);
     }

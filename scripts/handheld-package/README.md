@@ -1,25 +1,24 @@
 ## Notes
 
-Download [sanctuaryunbound.zip](https://github.com/RoesMeister/diablo-ii-reimagined/releases/download/v0.601/sanctuaryunbound.zip) for ARM64 handhelds. [Installation guide](https://github.com/RoesMeister/diablo-ii-reimagined/blob/main/docs/install/INSTALL.md#portmaster-handheld)
+Download [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/latest/download/sanctuaryunbound.zip) for ARM64 handhelds. [Installation guide](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md#portmaster-handheld)
 
 Thanks to Blizzard North and Blizzard Entertainment for creating Diablo II and Diablo II: Resurrected.
 
-Sanctuary Unbound is an unofficial Diablo II port. It requires an ARM64 PortMaster handheld and game data from your own Diablo II: Resurrected installation.
+Sanctuary Unbound is an unofficial Diablo II port. It requires an ARM64 PortMaster handheld and game data from your own [Diablo II: Resurrected installation](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected).
 
 ## Source and credits
 
-[Sanctuary Unbound](https://github.com/RoesMeister/diablo-ii-reimagined) is a fork of [d2port](https://github.com/rodrireddev/d2r-re-imagination) by rodrireddev and contributors. Thanks to The Phrozen Keep and the [D2MOO team](https://github.com/ThePhrozenKeep/D2MOO). The engine generates sequence tables from D2MOO's SequenceTbls.cpp and follows its reconstruction for map generation, monster AI, spawning, quests and items. See licenses/THIRD-PARTY-NOTICES.txt for details.
+[Sanctuary Unbound](https://github.com/RoesMeister/sanctuary-unbound) is a fork of [d2port](https://github.com/rodrireddev/d2r-re-imagination) by rodrireddev and contributors. Thanks to The Phrozen Keep and the [D2MOO team](https://github.com/ThePhrozenKeep/D2MOO). The engine generates sequence tables from D2MOO's SequenceTbls.cpp and follows its reconstruction for map generation, monster AI, spawning, quests and items. See licenses/LICENSE-D2MOO.txt for details.
 
-The Sanctuary Unbound fork became public on 14 December 2026. The upstream [source history from 19 October 2026](https://github.com/RoesMeister/diablo-ii-reimagined/blob/287eed0/THIRD-PARTY-NOTICES.md) already documents the D2MOO dependency.
+The Sanctuary Unbound fork became public on 14 December 2026. The upstream [source history from 19 October 2026](https://github.com/RoesMeister/sanctuary-unbound/blob/287eed0/THIRD-PARTY-NOTICES.md) already documents the D2MOO dependency.
 
 ## Compile
 
-This submission uses the [v0.601 source](https://github.com/RoesMeister/diablo-ii-reimagined/tree/v0.601). The shipped binary was cross-compiled with Zig 0.14.1 targeting `aarch64-linux-gnu.2.31` with ARM64 SDL2 and stripped of debug data. For a native ARM64 Linux build, install Git, CMake 3.16 or later, a C compiler, Make, binutils and the SDL2 development headers. Run these commands on an ARM64 build system with a compatible glibc.
+Use the [v0.602 source](https://github.com/RoesMeister/sanctuary-unbound/tree/v0.602). The shipped binary was cross-compiled with Zig 0.14.1 targeting `aarch64-linux-gnu.2.31` with ARM64 SDL2 and stripped of debug data. For a native ARM64 Linux build, install Git, CMake 3.16 or later, a C compiler, Make, binutils and the SDL2 development headers. Run these commands on an ARM64 build system with a compatible glibc.
 
 ```sh
-git clone --branch v0.601 --depth 1 https://github.com/RoesMeister/diablo-ii-reimagined.git
-cd diablo-ii-reimagined
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DD2_RELEASE_VERSION=v0.601
+# Run from the root of the v0.602 source tree
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DD2_RELEASE_VERSION=v0.602 -DD2_PORTMASTER=ON
 cmake --build build --target d2port -j2
 strip --strip-debug -o sanctuaryunbound.aarch64 build/d2port
 ```
@@ -28,13 +27,15 @@ Place the executable in the submission's `sanctuaryunbound/` folder next to `mig
 
 ## Install
 
-1. Copy the unopened `sanctuaryunbound.zip` to your firmware’s `ports/autoinstall/` folder and start PortMaster. For a manual install, extract the ZIP into the existing `ports/` folder so that `Sanctuary Unbound.sh` and `sanctuaryunbound/` are side by side.
+1. Copy the unopened `sanctuaryunbound.zip` to your firmware’s `ports/autoinstall/` folder and start PortMaster. For a manual install, extract the ZIP into the existing `ports/` folder so that `Diablo II - Sanctuary Unbound.sh` and `sanctuaryunbound/` are side by side.
 2. On your PC, use [CASC Modern](https://github.com/TrayHard/casc-modern/releases) to open your installed game and export `data/global` and `data/local` to `ports/sanctuaryunbound/data/global/` and `ports/sanctuaryunbound/data/local/`. If the browser shows an outer `data/data` level, use the inner folder. Check that the palette is at `ports/sanctuaryunbound/data/global/palette/act1/pal.dat`.
 3. Optional exports include `hd/global/excel/` for updated game tables, `hd/global/sfx/` for additional audio and `hd/ui/` for interface assets. Place each under `ports/sanctuaryunbound/data/`. Missing optional assets may leave fallback graphics, sounds or game data, including fallback Warlock skill icons and panels.
 4. Either keep loose files or put a Store/no-compression archive named `data.zip` beside `sanctuaryunbound.aarch64`. Paths inside it must start with `data/global/` and `data/local/`. Loose files take precedence. On FAT32 each file must fit under 4 GiB.
-5. Launch **Sanctuary Unbound** from Ports.
+5. Launch **Diablo II – Sanctuary Unbound** from Ports.
 
 **Optional in-game voices.** Install your preferred spoken language in Diablo II: Resurrected, then reopen CASC Modern. For German, for example, export the contents of `locales/audio/dede/data/local/sfx/` into the port's `data/local/sfx/`, keeping all subfolders. Back up any files you replace. Loose files take priority over matching files in `data.zip`. Changing the text language does not switch voices.
+
+**Launcher update.** Before updating, back up your `save/` folder and the old `Sanctuary Unbound.sh` outside the ports folder. Start `Diablo II - Sanctuary Unbound.sh` and check your characters and stash. Once everything works, manually delete only the old `Sanctuary Unbound.sh` from the launcher folder (`ports/` or `ROMS/Ports/` on muOS). Refresh the games list if both entries appear. Keep the new launcher, game folders, saves and data. Automatic save import leaves the old launcher untouched.
 
 ## Handheld save migration
 
@@ -43,7 +44,7 @@ Place the executable in the submission's `sanctuaryunbound/` folder next to `mig
 **Moving from an older folder?**
 
 1. Back up the entire old `save/` folder and launcher to your PC. Leave the old folder on the card. The launcher checks `ports/sanctuary_unbound/save/` first, then `ports/diablo-ii/save/`.
-2. Install `sanctuaryunbound.zip` in `ports/`. Use the included `Sanctuary Unbound.sh` alongside `sanctuaryunbound/`. Do not rename the old folder.
+2. Install `sanctuaryunbound.zip` in `ports/`. Use the included `Diablo II - Sanctuary Unbound.sh` alongside `sanctuaryunbound/`. Do not rename the old folder.
 3. Copy `data.zip`, `data/` or both from the old installation into `ports/sanctuaryunbound/`. Copy any recordings, screenshots and optional FFmpeg separately.
 4. Launch the game. If the destination save folder is empty or missing and no previous import has succeeded, the launcher copies the first non-empty save folder it finds. The originals stay in place. Verify your characters, stash and settings before removing the old installation.
 
@@ -53,14 +54,19 @@ Place the executable in the submission's `sanctuaryunbound/` folder next to `mig
 
 ## Multiplayer
 
-Use the same build on all devices. Connect every device before starting. External late join and reconnect are not supported in v0.601. PvP is experimental.
+LAN is experimental. Players moving far apart may lose sync. If this happens, please include the matching lan-host and lan-guest logs from the game folders.
+
+Use the same build on all devices. Connect every device before starting. External late join and reconnect are not supported. PvP is experimental.
 
 ## Controls
 
 | Control | Action |
 | --- | --- |
 | Left stick | Move |
-| Face buttons | Use assigned skills and interact |
+| Right face button (Xbox B, Nintendo A) | Confirm, interact, Skill 1 |
+| Bottom (Xbox A, Nintendo B) | Back, Skill 2 |
+| Left (Xbox X, Nintendo Y) | Swap, sell, Skill 3 |
+| Top (Xbox Y, Nintendo X) | Next panel, Skill 4 |
 | D-pad | Navigate menus or select belt slots |
 | Start | Inventory |
 | Select | Pause |
@@ -70,4 +76,4 @@ Use the same build on all devices. Connect every device before starting. Externa
 
 ## Help
 
-See the [illustrated installation guide](https://github.com/RoesMeister/diablo-ii-reimagined/blob/main/docs/install/INSTALL.md) for the ZIP and video conversion steps. For startup issues, check `ports/sanctuaryunbound/log.txt` or `ports/sanctuaryunbound-startup.log`.
+See the [illustrated installation guide](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md) for the ZIP and video conversion steps. For startup issues, check `ports/sanctuaryunbound/log.txt`.

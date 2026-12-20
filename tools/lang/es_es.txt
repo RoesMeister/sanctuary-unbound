@@ -264,10 +264,10 @@
 1088	Guardar
 1089	Borrar
 1090	Espacio
-1091	Interactuar / Habilidad A
-1092	Atrás / Habilidad B
-1093	Soltar / Habilidad X
-1094	Habilidad Y
+1091	Interactuar / Habilidad 1
+1092	Atrás / Habilidad 2
+1093	Cambiar / Vender / Habilidad 3
+1094	Siguiente / Habilidad 4
 1095	Poción de vida
 1096	Poción de aguante
 1097	Cambiar conjunto de armas
@@ -309,7 +309,7 @@
 1129	RELLENO DE POCIONES
 1130	Mismo nivel
 1131	Más fuerte
-1132	Repone una poción por ranura cada 10 segundos, o todas tras 30 segundos sin combatir. Más fuerte usa la mejor del mismo tipo. Mismo nivel usa tu última elección manual. Coloca una poción para activar una ranura vacía.
+1132	Por hueco: 30s en combate, 10s tras 5s de calma, al instante en la ciudad. Elige la mejor del tipo o el mismo nivel. Asigna cada hueco a mano.
 1133	Activado aplica las reglas originales de Diablo II. Puedes perder oro en Normal. En solitario se protegen el oro del alijo y 500 de oro llevado por nivel del personaje.
 1134	Activado aplica las reglas originales de Diablo II. El equipo que llevas puesto queda en tu cadáver y se puede recuperar.
 1135	Activado aplica las reglas originales de Diablo II. En Normal no pierdes experiencia. En Pesadilla pierdes el 5 por ciento y en Infierno el 10 por ciento de la experiencia necesaria para subir de nivel.
@@ -367,3 +367,59 @@
 1185	Hostilidad terminada
 1186	Elige un jugador y confirma en el pueblo. Ambos deben ser de nivel 9 o superior.
 1187	Espera antes de usar un transportador o portal al pueblo.
+1188	En memoria del héroe incondicional
+1189	Cayó ante
+1190	Mayor golpe infligido
+1191	Mayor golpe sobrevivido
+1192	Base / Bonificación / Total
+1193	Equipo final
+1194	Vida perdida en los últimos 5 segundos
+1195	Varios atacantes
+1196	Veneno
+1197	Estadísticas del personaje
+1198	Estadísticas totales
+1199	Últimas muertes
+1200	Jefes derrotados
+1201	Muertes
+1202	Izq. / Der.: pestañas     B: volver
+1203	Partida dañada
+1204	Rayos de botín
+1205	Sonidos de botín
+1206	Raro+
+1207	Mágico+
+1208	Todo
+1209	Raro+ incluye runas, objetos de misión y destacados. Mágico+ añade objetos mágicos. Todo añade equipo normal y gemas.
+1210	Avisos para objetos raros o mejores y destacados. Runas y joyas conservan su sonido.
+1211	Monstruos abatidos
+1212	Tiempo jugado
+1213	Distancia recorrida
+1214	Proyectil
+1215	Fuego
+1216	Frío
+1217	Rayo
+1218	Magia
+1219	Toque helado
+1220	Explosión
+1221	%s golpeó a %s con %s e infligió %d de daño.
+1222	A: Punto   Derecha: Habilidades   Y: Botones
+1223	Borde izquierdo: Atributos
+1224	A: Cambiar   Y: Siguiente   B: Cerrar
+1225	Derecha: Habilidades
+1226	A: Aprender   X: Asignar   Y: Botones   B: Cerrar
+1227	LB / RB: Pestañas
+1228	N/D
+1229	DEF
+1230	Daño
+1231	Res
+1232	Absorb
+1233	Hab.
+1234	Reflejo
+1235	Vel.
+1236	Regen
+1237	Duración
+1238	Desvío
+1239	No puedes unirte a una partida en curso.
+1240	Arriba/Abajo: Ver   A: Elegir   X: Borrar   Y: Datos   B: Atrás
+1241	La muerte es permanente. No podrás resucitar.
+1242	Hardcore y Softcore tienen alijos compartidos distintos.
+1243	Crear personaje Hardcore

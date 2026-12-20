@@ -79,8 +79,13 @@ add_executable(d2port
   src/net.c
   src/compat.c
   src/dmath.c
-  src/steamui.c
 )
+option(D2_PORTMASTER "Build the handheld port without the Steam importer UI" OFF)
+if(D2_PORTMASTER)
+  target_compile_definitions(d2port PRIVATE D2_PORTMASTER=1)
+else()
+  target_sources(d2port PRIVATE src/steamui.c)
+endif()
 target_compile_options(d2port PRIVATE -Wall -Wextra)
 target_compile_definitions(d2port PRIVATE D2_VERSION="${D2_GIT_VERSION}")
 if(EMSCRIPTEN)
@@ -100,7 +105,7 @@ if(EMSCRIPTEN)
   set_target_properties(d2port PROPERTIES SUFFIX ".js")
 elseif(WIN32)
   enable_language(RC)
-  set_target_properties(d2port PROPERTIES OUTPUT_NAME "Diablo II Reimagined")
+  set_target_properties(d2port PROPERTIES OUTPUT_NAME "Sanctuary Unbound")
   target_sources(d2port PRIVATE assets/windows/reimagined.rc)
   target_include_directories(d2port PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/assets/windows")
   add_custom_command(TARGET d2port POST_BUILD

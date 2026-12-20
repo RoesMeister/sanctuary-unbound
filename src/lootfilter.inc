@@ -26,6 +26,7 @@ typedef struct {
 
 typedef struct {
     int enabled, autopick, hidden, text_size, combat, active, show_socketed;
+    int beams, cues;
     LootRule rules[LOOT_RULES];
 } LootProfile;
 
@@ -76,6 +77,7 @@ static void loot_profile_save(const Player *p, int active_only)
                    "# Auto pickup: gold=1, potion top-up=2, scroll top-up=4, key top-up=8, quest items=16.\n"
                    "enabled %d\nauto_pickup %d\nhide_rarities %d\ntext_size %d\nhide_in_combat %d\nalways_show_socketed %d\n",
                 profile->enabled, profile->autopick, profile->hidden, profile->text_size, profile->combat, profile->show_socketed);
+        fprintf(f, "loot_beams %d\nloot_cues %d\n", profile->beams, profile->cues);
         for (int i = 0; i < LOOT_RULES; i++) {
             const LootRule *r = &profile->rules[i];
             if (!r->action && !r->category && !r->rarity && !r->tier && !r->sockets &&
@@ -139,7 +141,7 @@ static int loot_read_rule(char *line, LootRule *rule)
 static void loot_profile_load(Player *p, int active)
 {
     LootProfile *profile = loot_for(p);
-    *profile = (LootProfile){ .enabled = 1, .autopick = s_auto_loot, .hidden = s_hidden_quality,
+    *profile = (LootProfile){ .enabled = 1, .beams = 1, .autopick = s_auto_loot, .hidden = s_hidden_quality,
                               .text_size = s_loot_text, .combat = s_hide_combat_loot };
     char path[384];
     if (active < 0 && loot_profile_path(p->slot, -1, path, sizeof path)) {
@@ -182,6 +184,10 @@ static void loot_profile_load(Player *p, int active)
             profile->show_socketed = value != 0;
         else if (sscanf(start, "hide_in_combat %d", &value) == 1)
             profile->combat = value != 0;
+        else if (sscanf(start, "loot_beams %d", &value) == 1)
+            profile->beams = (unsigned)value <= 3 ? value : 1;
+        else if (sscanf(start, "loot_cues %d", &value) == 1)
+            profile->cues = value != 0;
         else if (rules < LOOT_RULES && loot_read_rule(start, &profile->rules[rules]))
             rules++;
     }
@@ -264,4 +270,97 @@ static int loot_decision(const Player *p, const Item *it)
             return LF_HIDE;
     }
     return LF_SHOW;
+}
+
+static const char *const beam_modes[] = { "OFF", "Rare+", "Magic+", "All gear" };
+
+/* 0 = no marker. Highlight rules override rarity but never override Off. */
+static int loot_beam_tier(const Item *it, int decision)
+{
+    if (decision == LF_HIDE) return 0;
+    if (decision == LF_HIGHLIGHT || it->type->quest || is_quest_item(it->type) || !strcmp(it->type->type, "rune"))
+        return 1;
+    switch (it->quality) {
+    case QUALITY_UNIQUE: case QUALITY_RUNEWORD: case QUALITY_SET:
+    case QUALITY_CRAFTED: case QUALITY_RARE: return 1;
+    case QUALITY_MAGIC: return 2;
+    default: {
+        int category = loot_category(it);
+        return (category >= LF_WEAPON && category <= LF_JEWEL) ? 3 : 0;
+    }
+    }
+}
+
+/* One local alert per landing tick, even with multiple local listeners. */
+static int loot_alert_priority;
+static float loot_alert_x, loot_alert_y;
+
+static void loot_landed(const Item *it, float x, float y)
+{
+    if (!it->type || items_type_is(it->type, "jewl") || items_type_is(it->type, "rune"))
+        return;
+    int priority = it->quality == QUALITY_UNIQUE ? 3 : it->quality == QUALITY_SET ? 2 : 1;
+    if (priority <= loot_alert_priority) return;
+    for (int k = 0; k < s_num_local; k++) {
+        const Player *p = &s_pl[s_local[k]];
+        float dx = p->x - x, dy = p->y - y;
+        if (!loot_for(p)->cues || dx*dx + dy*dy >= 196 ||
+            loot_beam_tier(it, loot_decision(p, it)) != 1) continue;
+        loot_alert_priority = priority;
+        loot_alert_x = x;
+        loot_alert_y = y;
+        break;
+    }
+}
+
+/* Layered light: a fine distant tip, a bright core and a diffuse pool.
+   Palette blends respect the active split viewport. No simulation RNG. */
+static void draw_loot_ray(int x, int y, uint8_t color, int tier, unsigned id)
+{
+    unsigned phase = s_ticks + id * 17u;
+    int pulse = abs((int)(phase % 48) - 24);
+    int h = (tier == 1 ? 184 : tier == 2 ? 128 : 96) + (int)(id % 5) * 4;
+    int glow = 36 + pulse / 3;
+    y -= 5;
+
+    for (int j = -7; j <= 7; j++) {
+        int r = 24 - (j*j*3)/7;
+        fb_blend_rect(x-r, y+j, 2*r+1, 1, color, BLEND_12);
+        if (abs(j) <= 4) {
+            int inner = 15 - j*j*3/4;
+            fb_blend_rect(x-inner, y+j, 2*inner+1, 1, color, BLEND_25);
+        }
+    }
+    /* Concentric short layers soften the foot without bleaching the item. */
+    for (int j = 0; j < 5; j++) {
+        int radius = 12 - 2*j, length = 8 + j*glow/4;
+        fb_blend_rect(x-radius, y-length, 2*radius+1, length, color, BLEND_12);
+    }
+    fb_blend_rect(x-3, y-h/2, 7, h/2, color, BLEND_12);
+    fb_blend_rect(x-2, y-h*2/3, 5, h*2/3, color, BLEND_12);
+    fb_blend_rect(x-1, y-h*4/5, 3, h*4/5, color, BLEND_12);
+    fb_blend_rect(x-1, y-h/2, 3, h/2, color, BLEND_25);
+    fb_blend_rect(x, y-h, 1, h, color, BLEND_12);
+    fb_blend_rect(x, y-h*7/8, 1, h*7/8, color, BLEND_25);
+    fb_blend_rect(x, y-h*2/3, 1, h*2/3, color, BLEND_50);
+    fb_blend_rect(x, y-h/3, 1, h/3, color, BLEND_ADD);
+    fb_blend_rect(x-1, y-glow, 3, glow, color, BLEND_50);
+    fb_blend_rect(x, y-glow, 1, glow, COL(R_GRAY, 15), BLEND_50);
+    for (int j = -4; j <= 4; j++) {
+        int r = 9 - 2*abs(j);
+        fb_blend_rect(x-r, y+j, 2*r+1, 1, color, BLEND_25);
+        if (abs(j) <= 2)
+            fb_blend_rect(x-r/2, y+j, r, 1, color, BLEND_50);
+    }
+    fb_blend_rect(x, y-8, 1, 9, color, BLEND_ADD);
+    fb_blend_rect(x-2, y, 5, 1, COL(R_GRAY, 15), BLEND_50);
+    for (unsigned j = 0; j < 8; j++) {
+        int age = (phase + j*23u) % 69u;
+        int offset = 3 + (int)((j*11u + id) % 13u) + age/12;
+        int px = x + (j & 1 ? -offset : offset);
+        int py = y - age*(44 + (int)(j%3)*16)/69;
+        fb_blend_rect(px, py, 1, 2, color, age < 43 ? BLEND_ADD : BLEND_25);
+        if (age < 29)
+            fb_blend_rect(px, py+1, 1, 1, COL(R_GRAY, 15), BLEND_50);
+    }
 }

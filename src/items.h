@@ -243,6 +243,7 @@ typedef struct {
     uint8_t         quality;
     uint8_t         unidentified;
     uint16_t        wear;
+    uint8_t         ethereal, durability_factor;
     uint8_t         num_stats;
     uint8_t         sockets;    /* engarces (0 = ninguno) */
     uint8_t         nsocketed;  /* cuántos están ocupados */
@@ -257,6 +258,8 @@ typedef struct {
 } Item;
 
 int             items_init(void);
+void            items_begin_game(void);
+int             items_durability(const Item *it);
 const ItemType *items_find(const char *code);
 Item            items_make(const ItemType *t);
 int             items_type_count(void);
@@ -380,7 +383,7 @@ void        items_inv_size(const ItemType *t, int *w, int *h); /* tamaño de ese
 
 /* Objetos en el suelo */
 int         items_ground_add(const Item *it, float x, float y);
-void        items_ground_tick(void);
+void        items_ground_tick(void (*landed)(const Item *, float, float));
 int         items_ground_count(void);
 const Item *items_ground_item(int i, float *x, float *y); /* NULL si la casilla está libre */
 uint32_t    items_ground_serial(int i);

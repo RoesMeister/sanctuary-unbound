@@ -18,7 +18,14 @@ static const SDL_GameControllerButton k_mapping_buttons[INPUT_MAPPING_COUNT] = {
 static const char *const k_mapping_names[INPUT_MAPPING_COUNT] = {
     "A", "B", "X", "Y", "L1", "R1", "L3", "R3", "Start", "Select",
 };
-static int s_mapping[INPUT_MAPPING_COUNT] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+/* SDL physical order: south, east, west, north. Confirm east, back south. */
+#define FACTORY_MAPPING { 1, 0, 2, 3, 4, 5, 6, 7, 8, 9 }
+static int s_mapping[INPUT_MAPPING_COUNT] = FACTORY_MAPPING;
+void input_mapping_factory(int *mapping)
+{
+    static const int defaults[INPUT_MAPPING_COUNT] = FACTORY_MAPPING;
+    memcpy(mapping, defaults, sizeof defaults);
+}
 static const int *s_player_mapping[MAX_LOCAL];
 static int s_mapping_view = -1;
 static char s_mapping_path[300];
@@ -206,7 +213,9 @@ const char *input_mapping_style_name(int style)
 const char *input_face_name(int style, int physical)
 {
     static const char *const symbols[] = { "✕", "○", "□", "△" };
-    return style == PAD_PLAYSTATION ? symbols[physical] : k_mapping_names[physical];
+    /* SDL face indices always represent south, east, west, north. */
+    return style == PAD_PLAYSTATION ? symbols[physical] :
+           k_mapping_names[physical ^ (style == PAD_NINTENDO && physical < 4)];
 }
 
 void input_mapping_default(int *out)
@@ -279,7 +288,7 @@ static void save_mapping(void)
         return;
     for (int i = 0; i < INPUT_MAPPING_COUNT; i++)
         fprintf(f, "%d\n", s_mapping[i]);
-    fprintf(f, "%d\n%d\n", s_mapping_style, s_stickless);
+    fprintf(f, "%d\n%d\n%d\n", s_mapping_style, s_stickless, INPUT_MAPPING_VERSION);
     int ok = !ferror(f);
     if (fclose(f) == 0 && ok && compat_replace(tmp, s_mapping_path) == 0)
         return;
@@ -298,13 +307,27 @@ void input_stickless_set_default(int mode)
     save_mapping();
 }
 
+void input_mapping_upgrade(int *mapping, int style, int version)
+{
+    /* Only replace a known old default. Never reset a custom layout on style changes. */
+    if (version >= INPUT_MAPPING_VERSION)
+        return;
+    int legacy_swap = version < 2 && style == PAD_XBOX;
+    int swap_ab = legacy_swap || (version == 2 && style == PAD_NINTENDO);
+    for (int i = 0; i < 4; i++)
+        if (mapping[i] != (i ^ (i < 2 ? swap_ab : legacy_swap)))
+            return;
+    int defaults[INPUT_MAPPING_COUNT];
+    input_mapping_factory(defaults);
+    memcpy(mapping, defaults, 4 * sizeof *mapping);
+}
+
 void input_mapping_load(const char *save_dir)
 {
     keyboard_load(save_dir);
     s_stickless = 0;
-    for (int i = 0; i < INPUT_MAPPING_COUNT; i++)
-        s_mapping[i] = i;
-#ifdef _WIN32
+    input_mapping_factory(s_mapping);
+#if defined(_WIN32) || (defined(__linux__) && !defined(D2_PORTMASTER))
     s_mapping_style = PAD_XBOX;
 #else
     s_mapping_style = PAD_NINTENDO;
@@ -335,6 +358,10 @@ void input_mapping_load(const char *save_dir)
         int stickless;
         if (fscanf(f, "%d", &stickless) == 1 && stickless >= 0 && stickless < PAD_STICK_MODE_COUNT)
             s_stickless = stickless;
+        int version = 0;
+        if (fscanf(f, "%d", &version) != 1)
+            version = 0;
+        input_mapping_upgrade(s_mapping, s_mapping_style, version);
     }
     fclose(f);
 }
@@ -357,23 +384,24 @@ void input_mapping_swap(int action, int physical)
     save_mapping();
 }
 
-void input_mapping_face_layout(int *mapping, int style)
+void input_mapping_set_style(int style)
 {
-    int *target = mapping ? mapping : s_mapping;
-    if (style != PAD_PLAYSTATION)
-        for (int action = 0; action < 4; action++)
-            input_mapping_exchange(target, action, action ^ (style == PAD_XBOX));
-    if (!mapping) {
-        s_mapping_style = style;
-        save_mapping();
-    }
+    s_mapping_style = style;
+    save_mapping();
+}
+
+void input_mapping_save_primary(const int *mapping, int style, int mode)
+{
+    memcpy(s_mapping, mapping, sizeof s_mapping);
+    s_mapping_style = style;
+    s_stickless = mode;
+    save_mapping();
 }
 
 void input_mapping_reset(void)
 {
-    for (int i = 0; i < INPUT_MAPPING_COUNT; i++)
-        s_mapping[i] = i;
-    input_mapping_face_layout(NULL, s_mapping_style);
+    input_mapping_factory(s_mapping);
+    save_mapping();
 }
 
 const char *input_mapping_name(int action)
@@ -558,6 +586,9 @@ static const char *button_name(int b)
    modelo (GUID) que hacen lo mismo (code: un botón o una dirección del stick) con menos de MIRROR_MS. De los dos, el
    eco es el que no maneja a nadie (o el de después): no se une ni cuenta. Si después hace algo solo dos veces, era
    otro control. Devuelve 1 si lo de ahora se ignora. */
+enum { ROSTER_LEGACY = -2, ROSTER_LOCKED = -1 };
+static int s_roster_target = ROSTER_LEGACY;
+
 static int mirror_check(int i, int code)
 {
     Pad *pd = &s_pads[i];
@@ -566,6 +597,11 @@ static int mirror_check(int i, int code)
     for (int k = 0; k < MAX_PADS; k++) {
         Pad *o = &s_pads[k];
         if (k == i || !o->pad || strcmp(o->guid, pd->guid) != 0 || !o->last_ms[code] || now - o->last_ms[code] > MIRROR_MS)
+            continue;
+        /* Two separately claimed seats can press the same button at once.
+           Keep filtering duplicate devices during join, before assignment. */
+        if (s_roster_target != ROSTER_LEGACY && pd->player >= 0 && o->player >= 0 &&
+            pd->player != o->player)
             continue;
         /* (el eco: el que no maneja a nadie; si los dos o ninguno, el de jugador más alto o el de después) */
         Pad *echo;
@@ -621,8 +657,6 @@ static void mirror_settle(void)
 }
 
 /* Se usó de verdad: si no manejaba a nadie, toma el primer jugador libre */
-enum { ROSTER_LEGACY = -2, ROSTER_LOCKED = -1 };
-static int s_roster_target = ROSTER_LEGACY;
 static int s_roster_in_game;
 /* Automatic keyboard fallback can yield to a controller that enumerates late. */
 enum { KEYBOARD_OFF, KEYBOARD_FALLBACK, KEYBOARD_JOINED };
@@ -974,6 +1008,7 @@ void input_clear_events(InputState *in)
         p->swap_skills &= SKILL_SWITCH_HELD;
         p->nav_up = p->nav_down = p->nav_left = p->nav_right = p->drop = p->back = 0;
         p->button[0] = p->button[1] = p->button[2] = p->button[3] = p->skill_tree = p->stats_page = 0;
+        in->panel_left[i] = in->panel_right[i] = 0;
         p->belt = p->automap = p->chat = p->loot_cycle = p->swap_weapons = 0;
     }
     in->menu_up = in->menu_down = in->menu_left = in->menu_right = in->menu_back = in->menu_delete = 0;
@@ -1301,6 +1336,8 @@ static void on_axis(InputState *in, const SDL_ControllerAxisEvent *a)
         int pressed = a->value > 16000;
         if (pressed && !pd->ltrigger && now_ms() - pd->opened_at >= GRACE_MS && !mirror_check(i, CODE_STICK + 3)) {
             join(i);
+            if (pd->player >= 0)
+                in->panel_left[pd->player] = 1;
             if (pd->player >= 0 && stickless_for(pd->player) == PAD_DUAL_STICK)
                 in->player[pd->player].potion_mana = 1;
         }
@@ -1504,11 +1541,53 @@ static int handheld_exit(Pad *pad, Uint8 button, int pressed)
     return pad->exit_buttons == 3 && SDL_getenv("D2_HANDHELD_EXIT");
 }
 
+#ifdef D2_DESKTOP_CURSOR
+static void cursor_activity(const SDL_Event *event)
+{
+    /* A second controller must not hide another player's mouse. */
+    int multiplayer = s_roster_in_game && !s_solo_keyboard && s_roster_target != ROSTER_LEGACY;
+    if (multiplayer && s_keyboard_owner[1] < 0) {
+        video_mouse_visible(0);
+        return;
+    }
+    if (!event || s_input_unfocused)
+        return;
+    switch (event->type) {
+    case SDL_MOUSEMOTION:
+        if (event->motion.which != SDL_TOUCH_MOUSEID && (event->motion.xrel || event->motion.yrel))
+            video_mouse_visible(1);
+        break;
+    case SDL_MOUSEBUTTONDOWN:
+        if (event->button.which != SDL_TOUCH_MOUSEID)
+            video_mouse_visible(1);
+        break;
+    case SDL_MOUSEWHEEL:
+        if (event->wheel.which != SDL_TOUCH_MOUSEID)
+            video_mouse_visible(1);
+        break;
+    case SDL_CONTROLLERAXISMOTION:
+        if (abs(event->caxis.value) < 12000)
+            break;
+        /* fall through */
+    case SDL_CONTROLLERBUTTONDOWN:
+        if (!multiplayer)
+            video_mouse_visible(0);
+        break;
+    }
+}
+#endif
+
 void input_poll(InputState *in)
 {
     memset(in->right_y, 0, sizeof in->right_y);
     SDL_Event e;
+#ifdef D2_DESKTOP_CURSOR
+    cursor_activity(NULL);
+#endif
     while (SDL_PollEvent(&e)) {
+#ifdef D2_DESKTOP_CURSOR
+        cursor_activity(&e);
+#endif
         switch (e.type) {
         case SDL_WINDOWEVENT:
             if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
@@ -1730,6 +1809,8 @@ void input_poll(InputState *in)
             p->move_y += stick(pd, SDL_CONTROLLER_AXIS_LEFTY);
         }
         int trigger = (use & ARM_RT) != 0;
+        if (trigger && !pd->loot_trigger)
+            in->panel_right[pd->player] = 1;
         if (trigger && !pd->loot_trigger && fabsf(p->move_x) + fabsf(p->move_y) < 0.1f)
             p->loot_cycle = 1;
         pd->loot_trigger = trigger;

@@ -4,9 +4,11 @@
 
 **Sanctuary Unbound** (formerly Diablo II Reimagined) is an unofficial Diablo II port designed for controllers. Play solo, share a screen with friends or connect PCs and handhelds over your local network. The port is based on [d2port](https://github.com/rodrireddev/d2r-re-imagination) and requires game data from your own copy of **Diablo II: Resurrected**.
 
-[Download the latest beta](https://github.com/RoesMeister/diablo-ii-reimagined/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
+[Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
 
-**Updating?** Back up your entire `save/` folder first. The repository address and desktop filenames still use the old name so existing shortcuts and updates keep working. [Release notes for v0.601](https://github.com/RoesMeister/diablo-ii-reimagined/releases/tag/v0.601).
+**Updating?** Back up your entire `save/` folder first. Choose the Sanctuary-Unbound desktop downloads for a fresh install. The Reimagined-Port archives are for older updaters. Install only one package per device. [Release notes for v0.602](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.602).
+
+**Known LAN issue.** Moving far apart can cause a disconnect. If this happens, please include the matching lan-host and lan-guest logs from the game folders.
 
 ## Platforms
 
@@ -20,13 +22,15 @@ Linux desktop gameplay, controllers, audio, display modes, recording, LAN and th
 
 ### PortMaster handhelds
 
-Download [sanctuaryunbound.zip](https://github.com/RoesMeister/diablo-ii-reimagined/releases/download/v0.601/sanctuaryunbound.zip) for ARM64 handhelds. Install it in `ports/`. The game uses `ports/sanctuaryunbound/`.
+Download [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/latest/download/sanctuaryunbound.zip) for ARM64 handhelds. Install it in `ports/`. The game uses `ports/sanctuaryunbound/`.
+
+**Launcher update.** Before updating, back up your `save/` folder and the old `Sanctuary Unbound.sh` outside the ports folder. Start `Diablo II - Sanctuary Unbound.sh` and check your characters and stash. Once everything works, manually delete only the old `Sanctuary Unbound.sh` from the launcher folder (`ports/` or `ROMS/Ports/` on muOS). Refresh the games list if both entries appear. Keep the new launcher, game folders, saves and data. Automatic save import leaves the old launcher untouched.
 
 **Upgrading from an older folder?** Back up your saves and leave the old folder on the card. The launcher can import saves on first launch. Copy your game data separately. [Follow the migration steps](docs/install/INSTALL.md#handheld-save-migration) before starting the game.
 
 ## First installation
 
-1. [Download the archive for your platform](https://github.com/RoesMeister/diablo-ii-reimagined/releases/latest) under **Assets**.
+1. [Download the archive for your platform](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) under **Assets**.
 2. [Export the game folders](docs/install/INSTALL.md#3-export-the-folders) from your own copy of Diablo II: Resurrected on a Windows PC.
 3. [Install the port](docs/install/INSTALL.md#4-install-on-your-platform) and copy your exported folder or [create a single data.zip](docs/install/INSTALL.md#optional-single-file-game-data). [Cutscenes](docs/install/INSTALL.md#optional-cinematics) are optional.
 
@@ -53,9 +57,9 @@ Download [sanctuaryunbound.zip](https://github.com/RoesMeister/diablo-ii-reimagi
 
 ## Updates and community
 
-- [GitHub Releases](https://github.com/RoesMeister/diablo-ii-reimagined/releases) lists downloads, changes and known issues by version. See also the [v0.600 renaming notes](docs/release-v0600.md) and [detailed changelog](scripts/handheld-package/CHANGELOG-AFTER-V0.302.md).
+- [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases) lists downloads, changes and known issues by version. See also the [v0.600 renaming notes](docs/release-v0600.md) and [detailed changelog](scripts/handheld-package/CHANGELOG-AFTER-V0.302.md).
 - [Share screenshots, clips and controller layouts on Steam](https://steamcommunity.com/groups/sanctuaryunbound).
-- [Report an issue](https://github.com/RoesMeister/diablo-ii-reimagined/issues) with your build version, device and steps to reproduce it.
+- [Report an issue](https://github.com/RoesMeister/sanctuary-unbound/issues) with your build version, device and steps to reproduce it.
 - [Volunteer pixel art](docs/warlock-art.md) to contribute a new 2D Warlock sprite.
 
 The port builds contain the engine and support files. Keep your imported game data and saves in your own installation.

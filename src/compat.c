@@ -10,6 +10,14 @@
 #include <wchar.h>
 #include <windows.h>
 
+int compat_ac_online(void)
+{
+    SYSTEM_POWER_STATUS status;
+    if (!GetSystemPowerStatus(&status) || status.ACLineStatus > 1)
+        return -1;
+    return status.ACLineStatus;
+}
+
 int compat_mkdir(const char *path)
 {
     return _mkdir(path) == 0 || errno == EEXIST ? 0 : -1;

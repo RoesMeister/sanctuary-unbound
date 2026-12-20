@@ -45,6 +45,7 @@ typedef struct {
    cuatro casilleros de habilidad (teclado: Espacio, E, R, F para el 1 y
    Enter, J, L, O para el 2). */
 typedef struct {
+    int panel_left[MAX_PLAYERS], panel_right[MAX_PLAYERS]; /* local trigger edges */
     PlayerInput player[MAX_PLAYERS]; /* los joysticks llenan los primeros MAX_LOCAL; en red, todos los de la partida */
 
     /* El mouse controla al jugador 1 */
@@ -73,6 +74,8 @@ typedef struct {
 } InputState;
 
 enum { INPUT_MAPPING_COUNT = 10 };
+#define INPUT_MAPPING_VERSION 4
+void input_mapping_factory(int *mapping);
 enum {
     KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_RUN,
     KEY_SKILL_A, KEY_SKILL_B, KEY_SKILL_X, KEY_SKILL_Y,
@@ -104,7 +107,9 @@ void input_mapping_load(const char *save_dir);
 void input_mapping_swap(int action, int physical);
 void input_mapping_reset(void);
 enum { PAD_NINTENDO, PAD_XBOX, PAD_PLAYSTATION, PAD_STYLE_COUNT };
-void input_mapping_face_layout(int *mapping, int style);
+void input_mapping_set_style(int style);
+void input_mapping_upgrade(int *mapping, int style, int version);
+void input_mapping_save_primary(const int *mapping, int style, int mode);
 int input_mapping_default_style(void);
 int input_mapping_style(void);
 void input_mapping_bind_style(int player, const int *style);

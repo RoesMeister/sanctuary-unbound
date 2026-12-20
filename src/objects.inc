@@ -978,7 +978,12 @@ static void obj_populate_room(int i)
             case 1: obj_pop_cluster(z, &s, id, count, r); break;
             case 2: obj_pop_shrine(z, &s, row, r, &reg[g]); break;
             case 3: case 7: obj_pop_common(z, &s, row, count, r); break;
-            case 4: obj_pop_barrels(z, &s, id, count, r, 1); break;
+            case 4:
+                /* Small rooms used to round every selected barrel group down to zero. */
+                if (!count && dens > 0 && obj_rn(&s, 32768) < dens * r[2] * r[3])
+                    count = 1;
+                obj_pop_barrels(z, &s, id, count, r, 1);
+                break;
             case 5: obj_pop_barrels(z, &s, id, count, r, 0); break;
             case 6: { /* los cadáveres de las pícaras: 30% con moscas */
                 int u = obj_pop_common(z, &s, row, count, r), flies = u != -1 && obj_rn(&s, 100) > 70;
@@ -1417,7 +1422,11 @@ static void obj_explode(int u, Player *p, int depth)
     const ObjRow *o = obj_row(u);
     int dmg = o ? o->dmg : 100;
     obj_open(u, p, 0);
+    /* BX debris is close to the floor. Keep the flash visible above the kicker. */
+    overlays_add("fire_explode", OV_AT_POINT, 0, x, y, 0);
     for (int i = 0; i < s_num_players; i++) {
+        if (s_pl[i].net_departed)
+            continue;
         float dx = s_pl[i].x - x, dy = s_pl[i].y - y;
         if (dx * dx + dy * dy <= 9.0f)
             obj_hurt_player(&s_pl[i], dmg, ELEM_NONE);
@@ -1693,7 +1702,7 @@ int game_debug_obj(int *kind)
 }
 
 /* Usa el objeto (las OperateFn de ObjMode.cpp); 1 si hizo algo */
-static int obj_operate(Player *p, int u)
+static int obj_operate_mode(Player *p, int u, int weapon_hit)
 {
     int op = obj_usable(u);
     const ObjRow *o = obj_row(u);
@@ -1762,7 +1771,7 @@ static int obj_operate(Player *p, int u)
         obj_open(u, p, trap);
         break;
     case OP_URN: /* OBJECTS_OperateFunction03_Urn_Basket_Jar: 21% */
-        if (p->state == PS_NORMAL && player_anim(p, MODE_KK)->ok)
+        if (!weapon_hit && p->state == PS_NORMAL && player_anim(p, MODE_KK)->ok)
             set_player_state(p, PS_HIT, MODE_KK);
         if (rnd() % 100 <= 20)
             obj_chest_drop(u, p, 0);
@@ -1787,7 +1796,7 @@ static int obj_operate(Player *p, int u)
         obj_event(OE_STASH, o->parm[1] + 1, u, p, 0);
         break;
     case OP_BARREL: /* OBJECTS_OperateFunction05_Barrel: lo patea; 18% monstruo, 21% algo */
-        if (p->state == PS_NORMAL)
+        if (!weapon_hit && p->state == PS_NORMAL)
             set_player_state(p, PS_HIT, player_anim(p, MODE_KK)->ok ? MODE_KK : MODE_A1);
         if (rnd() % 10000 >= 8192)
             obj_spawn_monsters(u, 1);
@@ -1796,7 +1805,7 @@ static int obj_operate(Player *p, int u)
         obj_open(u, p, 0);
         break;
     case OP_XBARREL:
-        if (p->state == PS_NORMAL)
+        if (!weapon_hit && p->state == PS_NORMAL)
             set_player_state(p, PS_HIT, player_anim(p, MODE_KK)->ok ? MODE_KK : MODE_A1);
         obj_explode(u, p, 0);
         break;
@@ -2041,6 +2050,90 @@ static const char *obj_action(const Player *p, int *unit)
 }
 
 /* A al lado de uno: 1 si lo usó */
+static int obj_operate(Player *p, int u)
+{
+    return obj_operate_mode(p, u, 0);
+}
+
+/* OperateFn alone also matches corpses, quest props and torches. */
+static int obj_smashable(int u)
+{
+    int op = obj_usable(u);
+    if (op == OP_BARREL || op == OP_XBARREL)
+        return 1;
+    if (op != OP_URN && op != OP_CORPSE && op != OP_CHEST)
+        return 0;
+    const char *cls = obj_row(u)->cls;
+    return !strcmp(cls, "Crate") || !strcmp(cls, "Barrel2") || !strcmp(cls, "Barrel3") ||
+           (op == OP_URN && (strstr(cls, "Urn") || strstr(cls, "Basket") ||
+                            strstr(cls, "Jar") || !strncmp(cls, "Box", 3)));
+}
+
+static int obj_melee_target(const Player *p)
+{
+    float ax, ay;
+    screen_dir_to_world(p->face_x, p->face_y, &ax, &ay);
+    int near[UNITS_NEAR_MAX], n = units_near(p->x, p->y, MELEE_RANGE + 3, near);
+    int best = -1;
+    float dist = MELEE_RANGE * MELEE_RANGE;
+    for (int k = 0; k < (n < 0 ? units_count() : n); k++) {
+        int u = n < 0 ? k : near[k];
+        if (!obj_smashable(u))
+            continue;
+        float d = obj_dist2(u, p->x, p->y), x, y;
+        if (d > dist)
+            continue;
+        units_position(u, 1.0f, &x, &y);
+        float dx = x - p->x, dy = y - p->y, dot = dx * ax + dy * ay;
+        if (dot <= 0 || 4 * dot * dot < (dx * dx + dy * dy) * (ax * ax + ay * ay) ||
+            map_ray(&s_map, (int)p->x, (int)p->y, (int)x, (int)y, COLL_MASK_RADIAL_BARRIER, NULL, NULL))
+            continue;
+        if (d < dist || best < 0 || u < best) {
+            best = u;
+            dist = d;
+        }
+    }
+    return best;
+}
+
+static int obj_hit(Player *p, int u)
+{
+    return u >= 0 && obj_smashable(u) && obj_operate_mode(p, u, 1);
+}
+
+static int obj_projectile_hit(Player *p, int cells[][2], int count)
+{
+    for (int c = 0; c < count; c++) {
+        if (!(map_coll(&s_map, cells[c][0], cells[c][1]) & COLL_OBJECT))
+            continue;
+        float x = cells[c][0] + 0.5f, y = cells[c][1] + 0.5f;
+        int near[UNITS_NEAR_MAX], n = units_near(x, y, 3, near);
+        for (int k = 0; k < (n < 0 ? units_count() : n); k++) {
+            int u = n < 0 ? k : near[k];
+            if (obj_smashable(u) && obj_dist2(u, x, y) == 0 && obj_hit(p, u))
+                return 1;
+        }
+    }
+    return 0;
+}
+
+/* A doubles as attack and interact. Swing at a facing target when bound
+   to normal melee, keeping the contextual kick for other bindings. */
+static int obj_primary_action(Player *p, int in_town)
+{
+    int u;
+    if (!obj_action(p, &u))
+        return 0;
+    const ItemType *weapon = p->equip[SLOT_WEAPON].type;
+    if (!in_town && p->buttons[p->skill_set][0] == BTN_ATTACK &&
+        (!weapon || (!weapon->throw_missile && !items_ammo_for(weapon))) &&
+        obj_smashable(u) && obj_melee_target(p) >= 0 && use_button(p, 0, in_town)) {
+        p->repeat_mask |= 1;
+        return 1;
+    }
+    return obj_operate(p, u);
+}
+
 static int obj_interact(Player *p)
 {
     int u;

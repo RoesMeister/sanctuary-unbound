@@ -1077,10 +1077,10 @@
 1088	Sauver
 1089	Eff.
 1090	Espace
-1091	Interagir / Compétence A
-1092	Retour / Compétence B
-1093	Jeter / Compétence X
-1094	Compétence Y
+1091	Interagir / Compétence 1
+1092	Retour / Compétence 2
+1093	Équiper / Vendre / Compétence 3
+1094	Suivant / Compétence 4
 1095	Potion de soin
 1096	Potion d’endurance
 1097	Changer de jeu d’armes
@@ -1122,7 +1122,7 @@
 1129	RECHARGE DES POTIONS
 1130	Même niveau
 1131	Plus forte
-1132	Une potion par case toutes les 10 secondes, ou toutes après 30 secondes hors combat. Plus forte prend le meilleur niveau du même type. Même niveau suit le dernier choix manuel. Remplissez les cases vides à la main.
+1132	Par case : 30s en combat, 10s après 5s de calme, immédiat en ville. Choix du meilleur niveau du type ou du dernier niveau choisi. Remplir chaque case à la main.
 1133	Activé applique les règles originales de Diablo II. La perte d’or est possible en Normal. En solo, l’or du coffre et 500 pièces portées par niveau sont protégés.
 1134	Activé applique les règles originales de Diablo II. L’équipement porté reste sur le corps et peut être récupéré.
 1135	Activé applique les règles originales de Diablo II. Aucune perte d’XP en Normal. Cauchemar coûte 5 pour cent et Enfer 10 pour cent de l’XP requise pour le niveau suivant.
@@ -1180,3 +1180,59 @@
 1185	Hostilité terminée
 1186	Choisissez un joueur et confirmez en ville. Les deux joueurs doivent être au moins de niveau 9.
 1187	Attendez avant d’utiliser un point de passage ou un portail de ville.
+1188	Mémorial extrême
+1189	Vaincu par
+1190	Plus gros coup infligé
+1191	Plus gros coup survécu
+1192	Base / Bonus / Total
+1193	Équipement final
+1194	Vie perdue dans les 5 dernières secondes
+1195	Plusieurs adversaires
+1196	Poison
+1197	Statistiques du personnage
+1198	Statistiques totales
+1199	Morts récentes
+1200	Boss vaincus
+1201	Morts
+1202	Gauche / Droite : onglets     B : retour
+1203	Sauvegarde endommagée
+1204	Faisceaux de butin
+1205	Sons du butin
+1206	Rare+
+1207	Magique+
+1208	Tout
+1209	Rare+ inclut runes, objets de quête et objets signalés. Magique+ ajoute les objets magiques. Tout ajoute équipement normal et gemmes.
+1210	Alerte pour les objets rares ou supérieurs et les objets signalés. Runes et joyaux gardent leur son.
+1211	Monstres tués
+1212	Temps de jeu
+1213	Distance parcourue
+1214	Projectile
+1215	Feu
+1216	Froid
+1217	Foudre
+1218	Magie
+1219	Toucher glacial
+1220	Explosion
+1221	%s a frappé %s avec %s et infligé %d points de dégâts.
+1222	A: Point   Droite: Talents   Y: Touches
+1223	Bord gauche : attributs
+1224	A: Modifier   Y: Suite   B: Fermer
+1225	Droite : compétences
+1226	A: Apprendre   X: Lier   Y: Touches   B: Fermer
+1227	LB / RB : onglets
+1228	S.O.
+1229	Déf.
+1230	Dég.
+1231	Rés.
+1232	Absorb
+1233	Comp.
+1234	Renvoi
+1235	Vit.
+1236	Régén.
+1237	Durée
+1238	Transf.
+1239	Impossible de rejoindre une partie en cours.
+1240	Haut/Bas: Parcourir   A: Choisir   X: Effacer   Y: Stats   B: Retour
+1241	La mort est définitive. Aucune résurrection possible.
+1242	Les modes Hardcore et Softcore ont des coffres partagés distincts.
+1243	Créer un personnage Hardcore

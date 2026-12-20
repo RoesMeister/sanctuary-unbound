@@ -16,7 +16,7 @@
 enum {
     IN_MAG = 1 << 0, IN_RAR = 1 << 1, IN_SET = 1 << 2, IN_UNI = 1 << 3, IN_CRF = 1 << 4, IN_NOR = 1 << 5,
     IN_LOW = 1 << 6, IN_HIQ = 1 << 7, IN_NOS = 1 << 8, IN_SOCK = 1 << 9, IN_BAS = 1 << 10, IN_EXC = 1 << 11,
-    IN_ELI = 1 << 12, IN_ETH = 1 << 13,
+    IN_ELI = 1 << 12, IN_ETH = 1 << 13, IN_NOE = 1 << 14,
 };
 
 typedef struct {
@@ -99,7 +99,7 @@ static int parse_in(CubeIn *c, const char *cell)
         static const struct { const char *name; unsigned flag; } k_flags[] = {
             { "mag", IN_MAG }, { "rar", IN_RAR }, { "set", IN_SET }, { "uni", IN_UNI }, { "crf", IN_CRF },
             { "nor", IN_NOR }, { "low", IN_LOW }, { "hiq", IN_HIQ }, { "nos", IN_NOS }, { "sock", IN_SOCK },
-            { "bas", IN_BAS }, { "exc", IN_EXC }, { "eli", IN_ELI }, { "eth", IN_ETH },
+            { "bas", IN_BAS }, { "exc", IN_EXC }, { "eli", IN_ELI }, { "eth", IN_ETH }, { "noe", IN_NOE },
         };
         if (!strncmp(tok, "qty=", 4)) {
             c->qty = atoi(tok + 4) > 0 ? atoi(tok + 4) : 1;
@@ -108,7 +108,7 @@ static int parse_in(CubeIn *c, const char *cell)
         for (unsigned k = 0; k < sizeof k_flags / sizeof k_flags[0]; k++)
             if (!strcmp(tok, k_flags[k].name))
                 c->flags |= k_flags[k].flag;
-        /* noe, upg, nru: no hay etéreos ni nada que mejorar: no cambian nada */
+
     }
     return 1;
 }
@@ -308,7 +308,7 @@ static int in_matches(const CubeIn *c, const Item *it)
     if ((f & IN_BAS) && t->tier != 0) return 0;
     if ((f & IN_EXC) && t->tier != 1) return 0;
     if ((f & IN_ELI) && t->tier != 2) return 0;
-    if (f & IN_ETH) return 0; /* no hay etéreos */
+    if (((f & IN_ETH) && !it->ethereal) || ((f & IN_NOE) && it->ethereal)) return 0;
     return 1;
 }
 
@@ -382,6 +382,10 @@ static int make_output(const CubeOut *o, const Item *first, int clvl, Item *out)
                 return 0;
             it.sockets = (uint8_t)(it.sockets + o->sock);
         }
+        if ((o->flags & OUT_REP) && it.ethereal)
+            return 0;
+        if (o->flags & OUT_REP)
+            it.wear = 0;
         if ((o->flags & OUT_REP) && it.type->stackable && o->qty > 0) /* reparar: las arrojadizas se llenan */
             it.amount = it.type->max_stack;
     } else {

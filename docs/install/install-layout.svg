@@ -2,12 +2,12 @@
 <text x="32" y="46" font-size="26" font-weight="bold" fill="#ffda91">Choose data/ or data.zip for your first install</text><g transform="translate(30 72)"><rect width="455" height="206" rx="10" fill="#321d29" stroke="#975837"/>
 <text x="18" y="36" fill="#ffca78" font-size="20" font-weight="bold">PortMaster  /  games card</text>
 <text x="18" y="79" font-family="Consolas,monospace" font-size="17" fill="#fff5df">ports/</text>
-<text x="18" y="111" font-family="Consolas,monospace" font-size="17" fill="#e3cfcd">├─ Sanctuary Unbound.sh</text>
+<text x="18" y="111" font-family="Consolas,monospace" font-size="17" fill="#e3cfcd">├─ Diablo II - Sanctuary Unbound.sh</text>
 <text x="18" y="143" font-family="Consolas,monospace" font-size="17" fill="#e3cfcd">└─ sanctuaryunbound/</text>
 <text x="18" y="175" font-family="Consolas,monospace" font-size="17" fill="#e3cfcd">&#160;&#160; └─ data/  or  data.zip</text></g><g transform="translate(505 72)"><rect width="455" height="206" rx="10" fill="#321d29" stroke="#975837"/>
 <text x="18" y="36" fill="#ffca78" font-size="20" font-weight="bold">Windows  /  extracted game folder</text>
 <text x="18" y="79" font-family="Consolas,monospace" font-size="17" fill="#fff5df">Sanctuary Unbound/</text>
-<text x="18" y="111" font-family="Consolas,monospace" font-size="17" fill="#e3cfcd">├─ Diablo II Reimagined.exe</text>
+<text x="18" y="111" font-family="Consolas,monospace" font-size="17" fill="#e3cfcd">├─ Sanctuary Unbound.exe</text>
 <text x="18" y="143" font-family="Consolas,monospace" font-size="17" fill="#e3cfcd">├─ SDL2.dll</text>
 <text x="18" y="175" font-family="Consolas,monospace" font-size="17" fill="#e3cfcd">└─ data/  or  data.zip</text></g>
 <text x="32" y="319" fill="#ffda91" font-size="19">Inside data/ you should see global/ and local/. The hd/ folder is optional.</text></svg>

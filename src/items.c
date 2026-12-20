@@ -51,7 +51,7 @@ typedef struct {
     char cls[4]; /* Class de itemtypes.txt: solo esa clase lo puede usar ("ama", "bar"...) */
     int  normal, magic, rare; /* Normal, Magic y Rare: siempre normal, al menos mágico, puede ser raro */
     int  max_sock[3], sock_lvl[2];
-    int  var_inv;
+    int  rarity, var_inv;
     char invgfx[6][16];
 } IType;
 
@@ -79,6 +79,7 @@ typedef struct {
     char    key[48];  /* el nombre (la clave en item-names) */
     char    code[5];  /* el objeto base */
     int     lvl, lvl_req, rarity;
+    int     unlimited, ethereal;
     int     tc_only;  /* spawnable vacío (Resurrected: las Joyas colosales, los Sunder): solo si un TC lo nombra */
     char    invfile[16], flippy[16];
     int     inv_color, world_color;
@@ -318,7 +319,7 @@ static void load_kind(const TxtTable *t, ItemKind kind)
         copy_lower(it->type2, sizeof it->type2, txt_get(t, r, txt_col(t, "type2")));
         it->level = txt_get_int(t, r, "level", 0);
         it->level_req = txt_get_int(t, r, "levelreq", 0);
-        it->rarity = txt_get_int(t, r, "rarity", 1);
+        it->rarity = 1; /* resolved from ItemTypes after loading the base items */
         it->spawnable = txt_get_int(t, r, "spawnable", 0);
         it->req_str = txt_get_int(t, r, "reqstr", 0);
         it->durability = txt_get_int(t, r, "nodurability", 0) ? 0 : txt_get_int(t, r, "durability", 0);
@@ -471,6 +472,7 @@ static void load_itypes(const TxtTable *t)
         it->max_sock[2] = txt_get_int(t, r, "MaxSockets3", 0);
         it->sock_lvl[0] = txt_get_int(t, r, "MaxSocketsLevelThreshold1", 25);
         it->sock_lvl[1] = txt_get_int(t, r, "MaxSocketsLevelThreshold2", 40);
+        it->rarity = txt_get_int(t, r, "Rarity", 1);
         it->var_inv = txt_get_int(t, r, "VarInvGfx", 0);
         for (int k = 0; k < 6; k++) {
             char col[12];
@@ -606,6 +608,7 @@ static void resolve_types(void)
         const IType *it = itype_of(t->type);
         if (!it)
             continue;
+        t->rarity = it->rarity;
         t->always_normal = it->normal;
         t->always_magic = it->magic;
         t->can_rare = it->rare;
@@ -702,6 +705,14 @@ static void load_uniques(void)
         snprintf(u->code, sizeof u->code, "%s", code);
         u->lvl = txt_get_int(&t, r, "lvl", 1);
         u->lvl_req = txt_get_int(&t, r, "lvl req", 1);
+        u->unlimited = txt_get_int(&t, r, "nolimit", 0);
+        u->ethereal = 0;
+        for (int j = 1; j <= 12; j++) {
+            char prop[16];
+            snprintf(prop, sizeof prop, "prop%d", j);
+            if (!strcmp(txt_get(&t, r, txt_col(&t, prop)), "ethereal"))
+                u->ethereal = 1;
+        }
         u->rarity = txt_get_int(&t, r, "rarity", 1);
         copy_lower(u->invfile, sizeof u->invfile, txt_get(&t, r, txt_col(&t, "invfile")));
         copy_lower(u->flippy, sizeof u->flippy, txt_get(&t, r, txt_col(&t, "flippyfile")));
@@ -917,6 +928,22 @@ int items_init(void)
     itemstats_init();
     int r = load_table(&w, "weapons") | load_table(&a, "armor") | load_table(&m, "misc") |
             load_table(&s_tc, "treasureclassex");
+    /* Some exports quote values containing commas, including gold multipliers. */
+    for (int k = 1; k <= 10; k++) {
+        char label[16];
+        snprintf(label, sizeof label, "Item%d", k);
+        int col = txt_col(&s_tc, label);
+        for (int row = 1; col >= 0 && row < s_tc.rows; row++) {
+            char **cell = &s_tc.cells[row * s_tc.cols + col];
+            if (*cell && **cell == '"') {
+                size_t len = strlen(*cell);
+                if (len >= 2 && (*cell)[len - 1] == '"') {
+                    (*cell)[len - 1] = 0;
+                    (*cell)++;
+                }
+            }
+        }
+    }
     s_num_types = 0;
     load_kind(&w, ITEM_WEAPON);
     load_kind(&a, ITEM_ARMOR);
@@ -1334,6 +1361,7 @@ int items_make_unique_named(Item *it, const char *key)
 {
     for (int u = 0; u < s_num_uniques && it->type; u++)
         if (strcmp(s_uniques[u].key, key) == 0 && strcmp(s_uniques[u].code, it->type->code) == 0) {
+            it->ethereal |= s_uniques[u].ethereal;
             it->quality = QUALITY_UNIQUE;
             it->unique = (int16_t)u;
             it->num_stats = 0;
@@ -1346,7 +1374,14 @@ int items_make_unique_named(Item *it, const char *key)
     return 0;
 }
 
-int items_make_unique(Item *it, int ilvl)
+static uint8_t s_dropped_unique[MAX_UNIQUES];
+
+void items_begin_game(void)
+{
+    memset(s_dropped_unique, 0, sizeof s_dropped_unique);
+}
+
+static int roll_unique(Item *it, int ilvl, int world_drop)
 {
     if (!it->type)
         return 0;
@@ -1361,8 +1396,11 @@ int items_make_unique(Item *it, int ilvl)
         if (!s_uniques[i].tc_only && strcmp(s_uniques[i].code, it->type->code) == 0 && s_uniques[i].lvl <= ilvl &&
             (pick -= s_uniques[i].rarity > 0 ? s_uniques[i].rarity : 1) < 0)
             u = i;
-    if (u < 0)
+    if (u < 0 || (world_drop && s_dropped_unique[u] && !s_uniques[u].unlimited))
         return 0;
+    if (world_drop)
+        s_dropped_unique[u] = 1;
+    it->ethereal |= s_uniques[u].ethereal;
     it->quality = QUALITY_UNIQUE;
     it->unique = (int16_t)u;
     it->num_stats = 0;
@@ -1371,6 +1409,11 @@ int items_make_unique(Item *it, int ilvl)
         apply_row(it, &s_uniques[u].prop[k]);
     snprintf(it->name, sizeof it->name, "%s", str_get(s_uniques[u].key));
     return 1;
+}
+
+int items_make_unique(Item *it, int ilvl)
+{
+    return roll_unique(it, ilvl, 0);
 }
 
 int items_quest_unique(Item *it)
@@ -1769,12 +1812,33 @@ int items_stat(const Item *it, int stat)
     return sum;
 }
 
+int items_durability(const Item *it)
+{
+    if (!it->type || it->type->stackable || items_stat(it, STAT_INDESTRUCTIBLE))
+        return 0;
+    int d = it->type->durability;
+    if (d <= 0)
+        return 0;
+    if (it->quality == QUALITY_LOW)
+        d = d > 3 ? d / 3 : 1;
+    if (it->ethereal)
+        d = d / 2 + 1;
+    return d * (it->durability_factor ? it->durability_factor : 1);
+}
+
+static int base_stat(const Item *it, int v)
+{
+    if (it->ethereal)
+        return v + v / 2;
+    return it->quality == QUALITY_LOW && v > 1 ? v * 3 / 4 : v;
+}
+
 void items_thrown_damage(const Item *it, int *dmin, int *dmax)
 {
     const ItemType *t = it->type;
     int ed = items_stat(it, STAT_DMG_PCT), flat = items_stat(it, STAT_DMG_FLAT);
-    *dmin = t ? t->min_mis_dmg * (100 + ed) / 100 + items_stat(it, STAT_DMG_MIN) + flat : 0;
-    *dmax = t ? t->max_mis_dmg * (100 + ed) / 100 + items_stat(it, STAT_DMG_MAX) + flat : 0;
+    *dmin = t ? base_stat(it, t->min_mis_dmg) * (100 + ed) / 100 + items_stat(it, STAT_DMG_MIN) + flat : 0;
+    *dmax = t ? base_stat(it, t->max_mis_dmg) * (100 + ed) / 100 + items_stat(it, STAT_DMG_MAX) + flat : 0;
     if (*dmax < *dmin)
         *dmax = *dmin;
 }
@@ -1783,15 +1847,15 @@ void items_damage(const Item *it, int *dmin, int *dmax)
 {
     const ItemType *t = it->type;
     int ed = items_stat(it, STAT_DMG_PCT), flat = items_stat(it, STAT_DMG_FLAT);
-    *dmin = t ? t->min_dmg * (100 + ed) / 100 + items_stat(it, STAT_DMG_MIN) + flat : 0;
-    *dmax = t ? t->max_dmg * (100 + ed) / 100 + items_stat(it, STAT_DMG_MAX) + flat : 0;
+    *dmin = t ? base_stat(it, t->min_dmg) * (100 + ed) / 100 + items_stat(it, STAT_DMG_MIN) + flat : 0;
+    *dmax = t ? base_stat(it, t->max_dmg) * (100 + ed) / 100 + items_stat(it, STAT_DMG_MAX) + flat : 0;
     if (*dmax < *dmin)
         *dmax = *dmin;
 }
 
 int items_defense(const Item *it)
 {
-    return it->ac * (100 + items_stat(it, STAT_AC_PCT)) / 100 + items_stat(it, STAT_AC);
+    return base_stat(it, it->ac) * (100 + items_stat(it, STAT_AC_PCT)) / 100 + items_stat(it, STAT_AC);
 }
 
 int items_describe(const Item *it, int clvl, char lines[][112], int max_lines)
@@ -2087,12 +2151,13 @@ static int supported(const ItemType *t)
 }
 
 /* "weap3", "armo6"...: un arma o armadura al azar de nivel N-2..N, según su rareza */
-static const ItemType *pick_by_level(ItemKind kind, int lvl)
+static const ItemType *pick_by_level(ItemKind kind, int lvl, const char *group)
 {
     int total = 0;
     for (int i = 0; i < s_num_types; i++) {
         const ItemType *t = &s_types[i];
-        if (t->kind == kind && t->spawnable && t->level <= lvl && t->level > lvl - 3 && supported(t))
+        if (t->kind == kind && t->spawnable && t->level <= lvl && t->level > lvl - 3 && supported(t) &&
+            (!group || items_type_is(t, group)))
             total += t->rarity > 0 ? t->rarity : 1;
     }
     if (total == 0)
@@ -2100,7 +2165,8 @@ static const ItemType *pick_by_level(ItemKind kind, int lvl)
     int pick = (int)(rnd() % (uint32_t)total);
     for (int i = 0; i < s_num_types; i++) {
         const ItemType *t = &s_types[i];
-        if (t->kind == kind && t->spawnable && t->level <= lvl && t->level > lvl - 3 && supported(t)) {
+        if (t->kind == kind && t->spawnable && t->level <= lvl && t->level > lvl - 3 && supported(t) &&
+            (!group || items_type_is(t, group))) {
             pick -= t->rarity > 0 ? t->rarity : 1;
             if (pick < 0)
                 return t;
@@ -2122,7 +2188,7 @@ static int s_force_quality; /* QUALITY_* que se pide en la tirada en curso (0 = 
    tesoro; 1 si sale */
 static int quality_roll(int ratio, int div, int min, int diff, int mf_kind, int tcmod)
 {
-    int base = (ratio - diff / (div > 0 ? div : 1)) << 7;
+    int base = (ratio - diff / (div > 0 ? div : 1)) * 128;
     int mfd = s_mf + 100;
     if (s_mf != 0 && mfd > 0) {
         int d = mfd;
@@ -2157,10 +2223,11 @@ static int roll_quality(const ItemType *t, int ilvl, const TcMods *m)
         return QUALITY_RARE;
     if (t->always_magic || quality_roll(r->magic, r->magic_div, r->magic_min, diff, 3, m->magic))
         return QUALITY_MAGIC;
-    int hiq = (r->hiq - diff / (r->hiq_div > 0 ? r->hiq_div : 1)) << 7;
+    int hiq = (r->hiq - diff / (r->hiq_div > 0 ? r->hiq_div : 1)) * 128;
     if (hiq <= 0 || (int)(rnd() % (uint32_t)hiq) < 128)
         return QUALITY_SUPERIOR;
-    return QUALITY_NORMAL;
+    int normal = (r->normal - diff / (r->normal_div > 0 ? r->normal_div : 1)) * 128;
+    return normal <= 0 || (int)(rnd() % (uint32_t)normal) < 128 ? QUALITY_NORMAL : QUALITY_LOW;
 }
 
 static void add_drop(const char *code, int mlvl, const TcMods *m, Item *out, int *n, int max)
@@ -2192,9 +2259,15 @@ static void add_drop(const char *code, int mlvl, const TcMods *m, Item *out, int
             return;
         }
     if (strncmp(code, "weap", 4) == 0 && isdigit((unsigned char)code[4]))
-        t = pick_by_level(ITEM_WEAPON, atoi(code + 4));
+        t = pick_by_level(ITEM_WEAPON, atoi(code + 4), NULL);
+    else if (!strncmp(code, "bow", 3) && isdigit((unsigned char)code[3]))
+        t = pick_by_level(ITEM_WEAPON, atoi(code + 3), "bow");
+    else if (!strncmp(code, "mele", 4) && isdigit((unsigned char)code[4]))
+        t = pick_by_level(ITEM_WEAPON, atoi(code + 4), "mele");
+    else if (!strncmp(code, "abow", 4) && isdigit((unsigned char)code[4]))
+        t = pick_by_level(ITEM_WEAPON, atoi(code + 4), "abow");
     else if (strncmp(code, "armo", 4) == 0 && isdigit((unsigned char)code[4]))
-        t = pick_by_level(ITEM_ARMOR, atoi(code + 4));
+        t = pick_by_level(ITEM_ARMOR, atoi(code + 4), NULL);
     else
         t = items_find(code);
     if (!t || !supported(t))
@@ -2209,13 +2282,21 @@ static void add_drop(const char *code, int mlvl, const TcMods *m, Item *out, int
     int q = s_force_quality && !t->always_normal && can_be_magic(t) ? s_force_quality : roll_quality(t, mlvl, m);
     switch (q) {
     case QUALITY_UNIQUE: /* si no hay un único de ese objeto, sale raro (como el original) */
-        if (items_make_unique(&it, mlvl) || items_make_rare(&it, mlvl))
+        if (roll_unique(&it, mlvl, 1))
+            break;
+        it.durability_factor = 3;
+        if (items_make_rare(&it, mlvl))
             break;
         items_make_magic(&it, mlvl);
         break;
     case QUALITY_SET:
-        if (!items_make_set(&it, mlvl))
+        if (!items_make_set(&it, mlvl)) {
+            it.durability_factor = 2;
             items_make_magic(&it, mlvl);
+        }
+        break;
+    case QUALITY_LOW:
+        it.quality = QUALITY_LOW;
         break;
     case QUALITY_RARE:
         if (!items_make_rare(&it, mlvl))
@@ -2229,19 +2310,23 @@ static void add_drop(const char *code, int mlvl, const TcMods *m, Item *out, int
         /* también pueden salir con engarces */
         /* fall through */
     default:
-        if ((t->kind == ITEM_WEAPON || t->kind == ITEM_ARMOR) && rnd() % 100 < 33)
+        if ((t->kind == ITEM_WEAPON || t->kind == ITEM_ARMOR) && rnd() % 3 == 0)
             items_add_sockets(&it, mlvl);
         break;
     }
+    if (!it.ethereal && it.quality != QUALITY_LOW && it.quality != QUALITY_SET && t->kind != ITEM_MISC &&
+        t->durability > 0 && !items_stat(&it, STAT_INDESTRUCTIBLE) && rnd() % 20 == 0)
+        it.ethereal = 1;
     items_add_automagic(&it, mlvl);
     items_add_staffmods(&it, mlvl);
     out[(*n)++] = it;
 }
 
 /* Resuelve una clase de tesoro: cada opción puede ser otra clase (recursivo) */
-static void roll(const char *name, int mlvl, TcMods m, Item *out, int *n, int max, int depth)
+#define TC_DEPTH 64
+static void roll(const char *name, int mlvl, TcMods m, Item *out, int *n, int max, int depth, int *path)
 {
-    if (!name[0] || depth > 10 || *n >= max)
+    if (!name[0] || depth >= TC_DEPTH || *n >= max)
         return;
     int row = txt_find_row(&s_tc, 0, name);
     if (row < 0) {
@@ -2250,6 +2335,11 @@ static void roll(const char *name, int mlvl, TcMods m, Item *out, int *n, int ma
         add_drop(name, mlvl, &m, out, n, max);
         return;
     }
+    /* Long equipment chains are normal. Reject only cycles on this branch. */
+    for (int i = 0; i < depth; i++)
+        if (path[i] == row)
+            return;
+    path[depth] = row;
     /* Lo que suma esta clase a la calidad: el mayor del camino */
     static const char *const k_mods[4] = { "Unique", "Set", "Rare", "Magic" };
     int *mods[4] = { &m.unique, &m.set, &m.rare, &m.magic };
@@ -2284,11 +2374,11 @@ static void roll(const char *name, int mlvl, TcMods m, Item *out, int *n, int ma
     if (picks < 0) {
         /* Picks negativo: suelta cada opción tantas veces como su probabilidad */
         for (int i = 0; i < count; i++)
-            for (int k = 0; k < probs[i]; k++)
-                roll(items[i], mlvl, m, out, n, max, depth + 1);
+            for (int k = 0; k < probs[i] && picks < 0 && *n < max; k++, picks++)
+                roll(items[i], mlvl, m, out, n, max, depth + 1, path);
         return;
     }
-    for (int p = 0; p < picks; p++) {
+    for (int p = 0; p < (picks ? picks : 1) && *n < max; p++) {
         int total = nodrop + sum;
         if (total <= 0)
             break;
@@ -2298,7 +2388,7 @@ static void roll(const char *name, int mlvl, TcMods m, Item *out, int *n, int ma
         r -= nodrop;
         for (int i = 0; i < count; i++) {
             if (r < probs[i]) {
-                roll(items[i], mlvl, m, out, n, max, depth + 1);
+                roll(items[i], mlvl, m, out, n, max, depth + 1, path);
                 break;
             }
             r -= probs[i];
@@ -2339,8 +2429,9 @@ int items_roll_drop(const char *treasure_class, int monster_level, int mf, Item 
     int n = 0;
     TcMods m = { 0, 0, 0, 0 };
     s_mf = mf;
+    int path[TC_DEPTH];
     if (treasure_class)
-        roll(treasure_class, monster_level, m, out, &n, max, 0);
+        roll(treasure_class, monster_level, m, out, &n, max, 0, path);
     if (s_identification)
         for (int i = 0; i < n; i++) {
             int quality = out[i].quality;
@@ -2368,6 +2459,8 @@ const char *items_label(const Item *it, char *buf, size_t cap)
         snprintf(buf, cap, "%s (%s)", it->type->name, it->name);
     else if (items_unidentified(it))
         snprintf(buf, cap, "%s", it->type->name);
+    else if (it->quality == QUALITY_LOW)
+        str_compose(buf, cap, "LowqualityFormat", str_get_gender("Low Quality", it->type->gender), it->type->name, NULL);
     else if (it->quality == QUALITY_SUPERIOR)
         str_compose(buf, cap, "HiqualityFormat", str_get_gender("Hiquality", it->type->gender), it->type->name, NULL);
     else if (it->quality != QUALITY_NORMAL && it->name[0])
@@ -2404,7 +2497,7 @@ uint8_t items_label_color(const Item *it)
         return text_col(4); /* QuestColor: dorado */
     if (t && strcmp(t->type, "rune") == 0)
         return text_col(8); /* RuneColor: anaranjado */
-    if (it->sockets)
+    if (it->sockets || it->ethereal)
         return text_col(5); /* SocketedColor: gris */
     return COL(R_GRAY, 15); /* blanco (también el oro: GoldColor) */
 }
@@ -2425,6 +2518,8 @@ void items_to_text(const Item *it, char *buf, size_t cap)
         o += (size_t)snprintf(buf + o, cap - o, " ?");
     if (o < cap && it->wear)
         o += (size_t)snprintf(buf + o, cap - o, " dur=%u", (unsigned)it->wear);
+    if (o < cap && (it->ethereal || it->durability_factor))
+        o += (size_t)snprintf(buf + o, cap - o, " traits=%u", (unsigned)(it->ethereal | (it->durability_factor << 1)));
     if (o < cap)
         snprintf(buf + o, cap - o, " |%s", it->name);
 }
@@ -2485,10 +2580,17 @@ static int items_from_text_v2(const char *text, Item *it)
     it->unidentified = *text == '?';
     if (it->unidentified)
         text++;
-    unsigned wear = 0;
-    if (sscanf(text, " dur=%u", &wear) == 1 && t->durability > 0)
-        it->wear = (uint16_t)(wear > (unsigned)t->durability ? t->durability : wear);
     const char *bar = strchr(text, '|');
+    const char *traits = strstr(text, "traits=");
+    unsigned flags = 0, wear = 0;
+    if (traits && (!bar || traits < bar) && sscanf(traits, "traits=%u", &flags) == 1 && flags <= 7) {
+        it->ethereal = flags & 1;
+        it->durability_factor = flags >> 1;
+    }
+    if (sscanf(text, " dur=%u", &wear) == 1) {
+        unsigned max = (unsigned)items_durability(it);
+        it->wear = (uint16_t)(wear > max ? max : wear);
+    }
     if (bar) {
         snprintf(it->name, sizeof it->name, "%s", bar + 1);
         it->name[strcspn(it->name, "\r\n")] = '\0';
@@ -2753,7 +2855,7 @@ int items_ground_add(const Item *it, float x, float y)
     return slot;
 }
 
-void items_ground_tick(void)
+void items_ground_tick(void (*landed)(const Item *, float, float))
 {
     s_ground_now++;
     for (int i = 0; i < s_ground_top; i++) {
@@ -2762,8 +2864,10 @@ void items_ground_tick(void)
             continue;
         g->anim_acc++;
         /* El golpe contra el suelo, en el cuadro de la caída que dice la tabla */
-        if (g->item.type && g->anim_acc == (g->item.type->drop_frame > 0 ? g->item.type->drop_frame : 1))
+        if (g->item.type && g->anim_acc == (g->item.type->drop_frame > 0 ? g->item.type->drop_frame : 1)) {
             audio_play(g->item.type->drop_sound, g->x, g->y);
+            if (landed) landed(&g->item, g->x, g->y);
+        }
     }
 }
 

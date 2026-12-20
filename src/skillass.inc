@@ -69,7 +69,7 @@ static void ass_damage(Player *p, int unit, int elem, int amount)
 {
     if (!units_alive_enemy(unit) || amount <= 0)
         return;
-    int exp = units_damage(unit, s_one_hit ? 1 << 20 : spell_resist((int)(p - s_pl), unit, elem, amount));
+    int exp = player_hit_unit(p, unit, s_one_hit ? 1 << 20 : spell_resist((int)(p - s_pl), unit, elem, amount));
     if (exp > 0)
         award_kill(p, unit, exp);
 }

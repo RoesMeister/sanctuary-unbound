@@ -332,6 +332,7 @@ typedef struct {
     int   following, close; /* close: pegada al dueño (no camina hasta separarse un poco) */
     float own_px, own_py, own_v;
     int  res_target;
+    int  rising_caster; /* Shaman index + 1, for the Fallen's visual wind-up only. */
     char missile2[24]; /* el otro proyectil (la flecha de fuego de Blood Raven) */
     int  spell_elem, spell_min, spell_max; /* el hechizo que lanza ahora (el Invocador): su daño, no el del ataque */
     int  spell_dmin, spell_dmax, spell_flags; /* (y lo físico y cómo vuela: los rayos cargados de Mefisto) */
@@ -397,6 +398,11 @@ void units_set_difficulty(int diff)
     s_freeze_div = diff_int("MonsterFreezeDivisor", 1);
     s_cold_div = s_cold_div > 0 ? s_cold_div : 1;
     s_freeze_div = s_freeze_div > 0 ? s_freeze_div : 1;
+}
+
+int units_preview_difficulty(int diff, const char *col, int def)
+{
+    return (unsigned)diff < 3 && s_difflv.rows > diff + 1 ? txt_get_int(&s_difflv, diff + 1, col, def) : def;
 }
 
 int units_difficulty_int(const char *col, int def)
@@ -1452,7 +1458,8 @@ static void monster_look(int ms, int ms2, int enemy, int merc, CharLook *out, ch
     /* S1 solo hace falta para invocar (Blood Raven) y para salir del suelo
        (sus zombis): cargarla en todos ocupa mucha memoria */
     const char *ai_name = ai_alias(txt_get(&s_monstats, ms, txt_col(&s_monstats, "AI")));
-    int need_s1 = merc || (enemy && (strcmp(ai_name, "BloodRaven") == 0 || strcmp(id, "zombie2") == 0 ||
+    int need_s1 = merc || (enemy && (strcmp(ai_name, "Fallen") == 0 ||
+                                     strcmp(ai_name, "BloodRaven") == 0 || strcmp(id, "zombie2") == 0 ||
                                      strcmp(ai_name, "FoulCrowNest") == 0 || strcmp(ai_name, "Sarcophagus") == 0 || strcmp(ai_name, "SandMaggot") == 0 ||
                                      strcmp(ai_name, "MaggotEgg") == 0 || strcmp(ai_name, "Vulture") == 0 ||
                                      strcmp(ai_name, "SandMaggotQueen") == 0 || strcmp(ai_name, "ZakarumPriest") == 0 ||
@@ -1941,6 +1948,7 @@ static int mod_hit(Unit *u, UnitTarget *t, int dmg)
     if (HAS_MOD(u, MOD_CURSE))
         t->curse_ticks = 5 * TICK_RATE;
     if (u->poison_hit) { /* veneno: otro tanto como el golpe, en tres segundos */
+        t->poison_unit = (int)(u - s_units) + 1;
         t->poison_total += dmg;
         t->poison_ticks = 3 * TICK_RATE;
     }
@@ -3669,6 +3677,15 @@ static int nearest_player(const Unit *u, const UnitTarget *pl, int n, float rang
 
 /* Encantado de fuego (o de frío): al morir explota y lastima a los que
    estén cerca, como en el original */
+static void target_damage(UnitTarget *t, const Unit *u, int damage)
+{
+    t->damage += damage;
+    if (damage > 0) {
+        t->hit_count++;
+        t->hit_unit = (int)(u - s_units);
+    }
+}
+
 static void death_boom(Unit *u, UnitTarget *pl, int n)
 {
     int fire = HAS_MOD(u, MOD_FIRE);
@@ -3682,7 +3699,7 @@ static void death_boom(Unit *u, UnitTarget *pl, int n)
         int lo = u->dmg_max, hi = u->dmg_max * 2;
         int dmg = lo + (int)(rnd(u) % (uint32_t)(hi - lo + 1));
         dmg = fire ? dmg : dmg / 2 + 1;
-        t->damage += dmg * (100 - t->res[fire ? 0 : 1]) / 100;
+        target_damage(t, u, dmg * (100 - t->res[fire ? 0 : 1]) / 100);
     }
 }
 
@@ -3749,6 +3766,7 @@ static int el_hit(Unit *u, UnitTarget *t, int anim)
         case 4: {
             int total = 10 * v * 2 * dur / 256 * (100 - t->res[3]) / 100;
             if (total > 0) {
+                t->poison_unit = (int)(u - s_units) + 1;
                 t->poison_total += total;
                 t->poison_ticks = t->poison_ticks > 2 * dur ? t->poison_ticks : 2 * dur;
             }
@@ -3801,7 +3819,7 @@ static int enemy_melee_hit(Unit *u, UnitTarget *t, int anim, int pct, int ar_pct
         int cold = (lvl + 1 + (int)(rnd(u) % 2u)) * 5;
         extra += cold * (100 - t->res[1]) / 100;
     }
-    t->damage += (dmg > 0 ? dmg : 0) + extra;
+    target_damage(t, u, (dmg > 0 ? dmg : 0) + extra);
     t->attacker = (int)(u - s_units);
     if (u->nc_ticks > 0 && u->nc_im > 0 && dmg > 0) { /* Doncella de hierro: se lo hace a sí mismo */
         int self = (int)(u - s_units), owner = u->nc_owner;
@@ -3938,7 +3956,7 @@ static void holy_freeze(Unit *u, UnitTarget *pl, int n)
             t->aura_slow = slow;
         if (pulse) {
             int v = 2 + (lvl - 1) + (int)(rnd(u) % 2u);
-            t->damage += v * (100 - t->res[1]) / 100;
+            target_damage(t, u, v * (100 - t->res[1]) / 100);
         }
     }
 }
@@ -3969,7 +3987,7 @@ static void boss_aura(Unit *u, UnitTarget *pl, int n)
                 t->aura_slow = -skill_calc(s, SC_AURASTAT1, lvl, &x);
             if (pulse) {
                 int v = lo + (int)(rnd(u) % (uint32_t)(hi - lo + 1 > 0 ? hi - lo + 1 : 1));
-                t->damage += v * (100 - t->res[ri]) / 100;
+                target_damage(t, u, v * (100 - t->res[ri]) / 100);
             }
         }
         break;
@@ -4170,7 +4188,8 @@ static void enemy_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
             /* El chamán revive al Caído */
             u->hit_done = 1;
             Unit *c = &s_units[u->res_target];
-            if (c->enemy && c->state == ST_DEAD) {
+            if (c->enemy && c->state == ST_DEAD && !c->hidden && c->zone != ZONE_FREE) {
+                c->rising_caster = 0;
                 c->hp = c->max_hp;
                 c->solid = 1;
                 c->searched = 0;
@@ -4440,11 +4459,14 @@ static void enemy_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
     if (u->resurrect && u->cooldown == 0) {
         for (int i = 0; i < s_num_units; i++) {
             Unit *c = &s_units[i];
-            if (c->enemy && c->state == ST_DEAD && !c->unique && strncmp(c->name, "fallen", 6) == 0 &&
+            if (c->enemy && c->state == ST_DEAD && !c->hidden && c->zone != ZONE_FREE &&
+                !c->unique && strncmp(c->name, "fallen", 6) == 0 &&
                 strncmp(c->name, "fallenshaman", 12) != 0 && in_radius_xy(c, u->x, u->y, 7.0f)) {
                 u->walking = 0;
                 u->sector = sector_from_world(c->x - u->x, c->y - u->y);
                 u->res_target = i;
+                c->rising_caster = (int)(u - s_units) + 1;
+                overlays_add("healing", OV_AT_UNIT, i, c->x, c->y, 0);
                 u->attack_anim = ANIM_ATTACK2;
                 u->ranged_attack = 0;
                 set_state(u, ST_ATTACK);
@@ -5320,7 +5342,8 @@ int units_pet_summon(int owner, const char *id, float x, float y, const PetSpec 
     u->pet_ticks = ps->ticks;
     u->pet_slow = ps->slow;
     u->pet_ias = ps->ias;
-    u->pet_formation = ps->formation;
+    /* Los miembros móviles del grupo se dejan espacio, incluso entre especies. */
+    u->pet_formation = !ps->wall && !ps->still;
     u->pet_pdr = ps->pdr;
     u->war_goat = ps->war_goat;
     u->pet_steal = ps->steal;
@@ -5400,6 +5423,7 @@ int units_revive(int i, int owner, const PetSpec *ps)
     u->speed = u->speed * (100.0f + (float)ps->speed_pct) / 100.0f;
     u->run_speed = u->speed * PET_RUN_PACE;
     u->pet_ticks = ps->ticks;
+    u->pet_formation = 1; /* Revivir reutiliza el cadáver en vez de crear una unidad. */
     u->reach = MELEE_REACH + u->radius;
     u->target = -1;
     u->cooldown = 0;
@@ -6211,8 +6235,24 @@ void units_draw(int i, int x, int y)
     }
 
     /* Las animaciones de una sola vez se quedan en su último cuadro */
-    if (u->state == ST_DEAD)
+    if (u->state == ST_DEAD) {
         frame = anim == ANIM_DEAD ? 0 : frames - 1;
+        /* Fit the stand-up animation into the cast. The corpse stays dead
+           until the usual hit frame, even when the caster is slowed. */
+        if (u->rising_caster > 0 && u->rising_caster <= s_num_units && gfx_has(u->gfx, ANIM_SKILL)) {
+            const Unit *caster = &s_units[u->rising_caster - 1];
+            if (caster->zone != ZONE_FREE && caster->state == ST_ATTACK && caster->resurrect &&
+                caster->res_target == i && caster->attack_anim == ANIM_ATTACK2 && !caster->hit_done) {
+                const CharAnim *cast = &caster->gfx->anim[ANIM_ATTACK2];
+                int hit = cast->hit_frame > 0 ? cast->hit_frame : charanim_frames(cast) / 2;
+                if (hit > 0 && caster->anim_acc < hit * 256) {
+                    anim = ANIM_SKILL;
+                    a = &u->gfx->anim[anim];
+                    frame = caster->anim_acc * charanim_frames(a) / (hit * 256);
+                }
+            }
+        }
+    }
     else if ((u->state == ST_DYING || u->state == ST_HIT || u->state == ST_ATTACK || u->state == ST_RISE) &&
              frame >= frames)
         frame = frames - 1;
@@ -6640,6 +6680,22 @@ int units_damage(int i, int amount)
     return 0;
 }
 
+/* Only resolve an unambiguous projectile on a lethal hit. Never guess from the
+   current animation, since the caster may have started another attack. */
+const char *units_projectile_skill(int i, const char *projectile)
+{
+    if (i < 0 || i >= s_num_units || !projectile || !*projectile) return NULL;
+    const char *result = NULL;
+    for (int k = 0; k < MON_SKILLS; k++) {
+        const char *key = s_units[i].skill[k];
+        if (!*key || strcmp(skill_missile(key), projectile)) continue;
+        const char *name = skills_global_name(skills_global_find(key));
+        if (!*name || !strcmp(name, key) || (result && strcmp(result, name))) return NULL;
+        result = name;
+    }
+    return result;
+}
+
 const char *units_display_name(int i)
 {
     return s_units[i].display ? s_units[i].display : s_units[i].name;
@@ -6667,6 +6723,19 @@ const char *units_treasure_class(int i)
     if (u->tc[0] && ((s_diff > 0 && !u->tc_fixed) || u->terror))
         return items_tc_for_level(u->tc, u->level + u->tc_boost);
     return u->tc;
+}
+
+const char *units_quest_treasure_class(int i)
+{
+    const Unit *u = &s_units[i];
+    int row = mon_row(&s_monstats, units_id(i));
+    /* Preserve scripted overrides, including special boss variants. */
+    if (row >= 0 && !strcmp(u->tc, mon_tc(row, "TreasureClass", u->terror))) {
+        const char *tc = mon_tc(row, "TreasureClassQuest", u->terror);
+        if (*tc)
+            return u->terror || (s_diff && !u->tc_fixed) ? items_tc_for_level(tc, u->level + u->tc_boost) : tc;
+    }
+    return units_treasure_class(i);
 }
 
 void units_debug_stats(int i, char *buf, size_t cap)

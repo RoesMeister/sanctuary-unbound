@@ -1077,10 +1077,10 @@
 1088	Zapisz
 1089	Usuń
 1090	Spacja
-1091	Interakcja / Umiejętność A
-1092	Wróć / Umiejętność B
-1093	Upuść / Umiejętność X
-1094	Umiejętność Y
+1091	Interakcja / Umiejętność 1
+1092	Wróć / Umiejętność 2
+1093	Zamień / Sprzedaj / Umiejętność 3
+1094	Dalej / Umiejętność 4
 1095	Mikstura leczenia
 1096	Mikstura wytrzymałości
 1097	Zmień zestaw broni
@@ -1122,7 +1122,7 @@
 1129	UZUPEŁNIANIE MIKSTUR
 1130	Ten sam poziom
 1131	Najsilniejsza
-1132	Jedna mikstura na miejsce co 10 sekund lub wszystkie po 30 sekundach bez walki. Najsilniejsza używa najlepszej tego typu. Ten sam poziom odpowiada ostatniemu ręcznemu wyborowi. Puste miejsca uzupełniaj ręcznie.
+1132	Na pole: 30s w walce, 10s po 5s spokoju, w mieście od razu. Najlepszy poziom danego typu lub ostatnio wybrany. Przypisz pola ręcznie.
 1133	Włączenie stosuje oryginalne zasady Diablo II. Złoto można stracić także na Normalnym. W grze solo chronione jest złoto w skrytce i 500 niesionego złota na poziom postaci.
 1134	Włączenie stosuje oryginalne zasady Diablo II. Założony sprzęt zostaje przy zwłokach i można go odzyskać.
 1135	Włączenie stosuje oryginalne zasady Diablo II. Na Normalnym nie tracisz PD. Koszmar kosztuje 5%, a Piekło 10% PD potrzebnych do następnego poziomu.
@@ -1180,3 +1180,59 @@
 1185	Zakończono wrogość
 1186	Wybierz gracza i potwierdź w mieście. Obaj gracze muszą mieć co najmniej 9. poziom.
 1187	Odczekaj przed użyciem punktu nawigacyjnego lub miejskiego portalu.
+1188	Pamięci bohatera Hardcore
+1189	Zabójca
+1190	Najsilniejszy zadany cios
+1191	Najsilniejszy przeżyty cios
+1192	Baza / Premia / Suma
+1193	Ostatni ekwipunek
+1194	Życie utracone w ostatnich 5 sekundach
+1195	Wielu napastników
+1196	Trucizna
+1197	Statystyki postaci
+1198	Statystyki ogólne
+1199	Historia śmierci
+1200	Pokonani bossowie
+1201	Zgony
+1202	Lewo / Prawo: karty     B: wstecz
+1203	Uszkodzony zapis
+1204	Promienie łupów
+1205	Dźwięki łupów
+1206	Rzadkie+
+1207	Magiczne+
+1208	Wszystko
+1209	Rzadkie+ obejmuje runy, przedmioty zadań i wyróżnione. Magiczne+ dodaje przedmioty magiczne. Wszystko dodaje zwykły ekwipunek i klejnoty.
+1210	Sygnały dla rzadkich i lepszych oraz wyróżnionych przedmiotów. Runy i klejnoty zachowują własne dźwięki.
+1211	Zabite potwory
+1212	Czas gry
+1213	Przebyty dystans
+1214	Pocisk
+1215	Ogień
+1216	Zimno
+1217	Błyskawica
+1218	Magia
+1219	Lodowy dotyk
+1220	Wybuch
+1221	%s trafia postać %s atakiem %s i zadaje %d pkt. obrażeń.
+1222	A: Punkt   Prawo: Zdolności   Y: Przyciski
+1223	Lewa krawędź: Atrybuty
+1224	A: Zmień   Y: Dalej   B: Zamknij
+1225	Prawo: Umiejętności
+1226	A: Nauka   X: Przypisz   Y: Przyciski   B: Zamknij
+1227	LB / RB: Karty
+1228	N/D
+1229	Obr.
+1230	Obraż.
+1231	Odp.
+1232	Absorb.
+1233	Umiej.
+1234	Odbicie
+1235	Szybk.
+1236	Regen.
+1237	Czas
+1238	Przen.
+1239	Nie można dołączyć do trwającej gry.
+1240	Góra/Dół: Lista   A: Wybierz   X: Usuń   Y: Stat.   B: Wróć
+1241	Śmierć jest ostateczna. Nie możesz się odrodzić.
+1242	Tryby Hardcore i Softcore mają osobne wspólne skrytki.
+1243	Stwórz postać Hardcore

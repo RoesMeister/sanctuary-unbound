@@ -13,7 +13,9 @@
 #include "map.h"
 #include "menu.h"
 #include "net.h"
+#ifndef D2_PORTMASTER
 #include "steamui.h"
+#endif
 #include "units.h"
 #include "video.h"
 
@@ -598,8 +600,10 @@ static int net_step(const InputState *in, uint32_t t, int bots, int wait)
         SDL_Delay(5);
     }
     free(join.save);
+    uint64_t checkpoint = (t + 1) % 25 == 0 ? game_state_hash() : 0;
+    game_lan_trace(t + 1, checkpoint);
     if ((t + 1) % 25 == 0)
-        net_send_hash(t + 1, game_state_hash());
+        net_send_hash(t + 1, checkpoint);
     return r == GAME_EXIT ? 3 : 1; /* (3: terminó bien, como la salida del Eco) */
 }
 
@@ -644,11 +648,16 @@ static void net_begin_game(const int *local_slots)
 
 /* Se terminó la partida en red (salió alguno o se cortó): se guarda y al menú, con el porqué (ended:
    terminó bien, como la salida del Eco del Odio: no hay porqué) */
+#ifndef D2_VERSION
+#define D2_VERSION "dev"
+#endif
 static void net_leave(int ended)
 {
     char why[160];
     snprintf(why, sizeof why, "%s", net_error() && !ended ? net_error() : "");
     int reopen = why[0] && net_role() == NET_HOST;
+    if (*why && s_net_tick)
+        game_lan_dump(net_role() == NET_HOST ? "host" : "guest", D2_VERSION, why, net_mismatch());
     game_save();
     net_close();
     game_net_end();
@@ -984,6 +993,8 @@ static int check_startup(const Options *o)
     }
     if (!game_check_start(count, o->players, demo, 1))
         return 7;
+    if (lan && getenv("D2_TEST_LAN_TRACE"))
+        game_lan_dump(net_role() == NET_HOST ? "host" : "guest", D2_VERSION, "startup test", net_mismatch());
     printf("START_OK %016llx\n", (unsigned long long)game_state_hash());
     return 0;
 }
@@ -1466,6 +1477,7 @@ static int run_window(const Options *o)
             menu_render();
         } else
             game_render((float)(acc / tick_s));
+        video_draw_battery();
         Uint64 d1 = SDL_GetPerformanceCounter();
         video_present();
         Uint64 d2 = SDL_GetPerformanceCounter();
@@ -1520,13 +1532,12 @@ static int run_window(const Options *o)
 
 int main(int argc, char **argv)
 {
+#ifndef D2_PORTMASTER
     if (argc >= 2 && !strcmp(argv[1], "--importar-steam")) /* la pantalla de importar desde Steam (la Pi; steamui.c) */
         return steamui_run(argc >= 3 ? argv[2] : "enUS");
+#endif
     compat_start(); /* (Windows: la carpeta del .exe y el registro) */
 #ifdef _WIN32
-#ifndef D2_VERSION
-#define D2_VERSION "dev"
-#endif
     if (argc == 2 && !strcmp(argv[1], "--update-settings")) {
         compat_update(D2_VERSION, 1);
         return 0;
@@ -1547,6 +1558,8 @@ int main(int argc, char **argv)
 
     Uint32 flags = o.headless ? (getenv("D2_FAKE_PAD") ? SDL_INIT_GAMECONTROLLER : 0) /* (los joysticks virtuales de las pruebas) */
                               : (SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
+    /* Remapping and controller artwork use physical positions, even on Switch pads. */
+    SDL_SetHint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0");
     if (SDL_Init(flags) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;

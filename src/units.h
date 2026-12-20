@@ -25,6 +25,7 @@ typedef struct {
     /* Lo que le hacen en el tick */
     int   attacked;                  /* intento de ataque, incluso si falla */
     int   damage;
+    int   hit_count, hit_unit, cold_touch, explosion, poison_unit;
     int   curse_ticks;               /* lo maldicen por tantos ticks */
     int   poison_total, poison_ticks; /* veneno (el golpe de Andariel) */
     int   mana_burn;                 /* maná que le queman */
@@ -118,6 +119,7 @@ int  units_spawn_monster(const char *id, float x, float y, int level);
 int  units_spawn_superunique(const char *name, float x, float y, int level); /* uno de superuniques.txt con su escolta: su unidad, -1 = no */
 int  units_monstats_int(const char *id, const char *col, int def); /* una columna de monstats.txt (def si no está) */
 void units_set_difficulty(int diff); /* los monstruos que salen de ahora en más (0 Normal, 1 Pesadilla, 2 Infierno) */
+int units_preview_difficulty(int diff, const char *col, int def);
 int  units_difficulty_int(const char *col, int def); /* una columna de difficultylevels.txt en esa dificultad */
 int  units_spawn_npc(const char *id, float x, float y); /* un NPC con el que se habla (Caín en el campamento) */
 int  units_spawn_neutral(const char *id, float x, float y, int level); /* ni enemigo ni NPC (los presos del Acto 5) */
@@ -194,9 +196,11 @@ AutomapRank units_automap_rank(int i);
 void        units_set_movement_percent(int walk, int run);
 int         units_damage(int i, int amount); /* devuelve la experiencia si lo mató */
 void        units_check_anims(void);         /* depuración: avisa las animaciones que faltan */
+const char *units_projectile_skill(int i, const char *projectile);
 const char *units_display_name(int i);       /* nombre traducido */
 int         units_base_life(int i);
 void        units_health(int i, int *hp, int *max_hp);
+const char *units_quest_treasure_class(int i);
 const char *units_treasure_class(int i);     /* para el botín (treasureclassex.txt) */
 void        units_debug_stats(int i, char *buf, size_t cap); /* pruebas: nivel, vida, daño, experiencia, resistencias... */
 int         units_level(int i);
@@ -329,7 +333,6 @@ typedef struct {
     int  steal, steal_owner;   /* gólem de sangre: % que roba y % de eso para el dueño */
     int  thorns;               /* gólem de hierro: daño que le devuelve al que lo golpea */
     int  fire_min, fire_max;   /* gólem de fuego: fuego en sus golpes */
-    int  formation;            /* esqueletos y magos se dejan espacio */
     int  wall;                 /* el Muro y la Prisión de hueso: quieto, tapa el paso y lo atacan */
     /* Los del Druida */
     int  still;                /* quieto y sin pelear, pero lo atacan (los espíritus, las enredaderas que comen) */

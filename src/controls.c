@@ -87,7 +87,7 @@ int controls_tick(const InputState *in)
         }
         if (clicked || in->confirm) {
             if (s_mapping_row == CONTROLS_STYLE)
-                input_mapping_face_layout(NULL, (input_mapping_default_style() + 1) % PAD_STYLE_COUNT);
+                input_mapping_set_style((input_mapping_default_style() + 1) % PAD_STYLE_COUNT);
             else if (s_mapping_row == CONTROLS_STICKLESS)
                 input_stickless_set_default((input_stickless_default() + 2) % PAD_STICK_MODE_COUNT);
             else if (s_mapping_row == CONTROLS_RESET_MAPPING)
@@ -153,10 +153,11 @@ static void text_centered_v(int cx, int cy, const char *s, int scale, uint8_t c)
 /* Los colores de A, B, X e Y (verde, rojo, azul y amarillo, como en el joystick) */
 static const int k_face_ramp[4] = { R_GRASS, R_RED, R_BLUE, R_GOLD };
 
-static void face_button(int cx, int cy, int r, int b, const char *letter)
+static void face_button(int cx, int cy, int r, const char *letter)
 {
     int symbol = (unsigned char)letter[0] >= 0x80;
-    int ramp = symbol ? R_STONE : k_face_ramp[b];
+    int ramp = symbol ? R_STONE : k_face_ramp[letter[0] == 'A' ? 0 : letter[0] == 'B' ? 1 :
+                                             letter[0] == 'X' ? 2 : 3];
     disc(cx, cy, r, COL(ramp, symbol ? 4 : 14), COL(ramp, 8));
     fb_ellipse(cx - r / 3, cy - r / 3, r / 3, r / 4, COL(ramp, symbol ? 6 : 11));
     text_centered_v(cx, cy, letter, 1, COL(R_GRAY, 15));
@@ -213,16 +214,10 @@ static const PadLabel k_pad[] = {
 
 static const int k_face_offset[4][2] = { { 0, 17 }, { 17, 0 }, { -17, 0 }, { 0, -17 } };
 
-static int pad_face_position(int physical, int style)
-{
-    return physical ^ (style == PAD_NINTENDO);
-}
-
 static void draw_pad_faces(int x, int y, int style)
 {
     for (int b = 0; b < 4; b++) {
-        int position = pad_face_position(b, style);
-        face_button(x + k_face_offset[position][0], y + k_face_offset[position][1], 9, b,
+        face_button(x + k_face_offset[b][0], y + k_face_offset[b][1], 9,
                     input_face_name(style, b));
     }
 }
@@ -255,9 +250,8 @@ void controls_draw_pad(int x, int w, int style)
         if (l->badge == BADGE_MAPPED) {
             int physical = input_mapping_physical_index(l->action);
             if (physical < 4) {
-                int position = pad_face_position(physical, style);
-                ax = 60 + k_face_offset[position][0];
-                ay = -10 + k_face_offset[position][1];
+                ax = 60 + k_face_offset[physical][0];
+                ay = -10 + k_face_offset[physical][1];
             } else {
                 for (unsigned j = 0; j < sizeof k_pad / sizeof k_pad[0]; j++)
                     if (k_pad[j].badge == BADGE_MAPPED && k_pad[j].action == physical) {
@@ -308,7 +302,7 @@ void controls_draw_pad(int x, int w, int style)
             const char *name = input_mapping_name(l->action);
             int physical = input_mapping_physical_index(l->action);
             if (physical < 4) {
-                face_button(bx, cy, 11, physical, name);
+                face_button(bx, cy, 11, name);
             } else {
                 half = font_width(name, 1) / 2 + 7;
                 pill(bx - half, cy - 8, half * 2, 16, edge, part);
@@ -363,7 +357,7 @@ void controls_draw_pad(int x, int w, int style)
         int col = (int)k % 2, row = (int)k / 2, x = 70 + col * 340, y = 446 + row * 30;
         int physical = input_mapping_physical_index(k_panel[k].b);
         if (physical < 4)
-            face_button(x, y + font_height(2) / 2, 10, physical, input_face_name(style, physical));
+            face_button(x, y + font_height(2) / 2, 10, input_face_name(style, physical));
         else
             font_draw_centered(x, y, input_mapping_name(k_panel[k].b), 1, COL(R_GRAY, 15));
         text_fit(x + 18, y, 300, k_panel[k].what, 2, COL(R_GRAY, 14), 0);
@@ -472,7 +466,7 @@ void controls_draw_keys(const KeyboardControls *keys, int x, int w)
 const char *controls_mapping_label(int row)
 {
     static const char *const labels[INPUT_MAPPING_COUNT] = {
-        "Interact / Skill A", "Back / Skill B", "Drop / Skill X", "Skill Y",
+        "Interact / Skill 1", "Back / Skill 2", "Swap / Sell / Skill 3", "Next panel / Skill 4",
         "Life Potion", "Automapa", "Switch skill set", "Swap Weapon Set",
         "Inventario", "PAUSA",
     };

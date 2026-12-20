@@ -1077,10 +1077,10 @@
 1088	Salva
 1089	Canc
 1090	Spazio
-1091	Interagisci / Abilità A
-1092	Indietro / Abilità B
-1093	Lascia / Abilità X
-1094	Abilità Y
+1091	Interagisci / Abilità 1
+1092	Indietro / Abilità 2
+1093	Scambia / Vendi / Abilità 3
+1094	Avanti / Abilità 4
 1095	Pozione curativa
 1096	Pozione di vigore
 1097	Cambia set di armi
@@ -1122,7 +1122,7 @@
 1129	RICARICA POZIONI
 1130	Stesso grado
 1131	Più forte
-1132	Una pozione per slot ogni 10 secondi, o tutte dopo 30 secondi fuori combattimento. Più forte usa il grado migliore dello stesso tipo. Stesso grado segue la scelta manuale. Riempi a mano gli slot vuoti.
+1132	Per slot: 30s in battaglia, 10s dopo 5s di calma, subito in città. Usa il livello migliore del tipo o quello scelto. Assegna ogni slot a mano.
 1133	Attivo applica le regole originali di Diablo II. Puoi perdere oro anche in modalità Normale. In solitaria sono protetti l’oro del forziere e 500 unità trasportate per livello.
 1134	Attivo applica le regole originali di Diablo II. L’equipaggiamento indossato rimane sul cadavere e si può recuperare.
 1135	Attivo applica le regole originali di Diablo II. Nessuna perdita di PE in Normale. Incubo costa il 5 per cento e Inferno il 10 per cento dei PE necessari per il prossimo livello.
@@ -1180,3 +1180,59 @@
 1185	Ostilità terminata
 1186	Scegli un giocatore e conferma in città. Entrambi devono essere almeno di livello 9.
 1187	Attendi prima di usare un crocevia o un portale cittadino.
+1188	Memoriale Hardcore
+1189	Ucciso da
+1190	Colpo più forte inflitto
+1191	Colpo più forte subito in vita
+1192	Base / Bonus / Totale
+1193	Equipaggiamento finale
+1194	Vita persa negli ultimi 5 secondi
+1195	Più avversari
+1196	Veleno
+1197	Statistiche personaggio
+1198	Statistiche totali
+1199	Ultime morti
+1200	Boss sconfitti
+1201	Morti
+1202	Sinistra / Destra: schede     B: indietro
+1203	Salvataggio danneggiato
+1204	Fasci di luce
+1205	Suoni bottino
+1206	Raro+
+1207	Magico+
+1208	Tutto
+1209	Raro+ include rune, oggetti di missione ed evidenziati. Magico+ aggiunge gli oggetti magici. Tutto aggiunge equipaggiamento normale e gemme.
+1210	Avvisi per oggetti rari o migliori ed evidenziati. Rune e gioielli mantengono il proprio suono.
+1211	Mostri uccisi
+1212	Tempo di gioco
+1213	Distanza percorsa
+1214	Proiettile
+1215	Fuoco
+1216	Freddo
+1217	Fulmine
+1218	Magia
+1219	Tocco gelido
+1220	Esplosione
+1221	%s ha colpito %s con %s infliggendo %d danni.
+1222	A: Punto   Destra: Abilità   Y: Tasti
+1223	Bordo sinistro: Attributi
+1224	A: Cambia   Y: Avanti   B: Chiudi
+1225	Destra: Abilità
+1226	A: Impara   X: Assegna   Y: Tasti   B: Chiudi
+1227	LB / RB: Schede
+1228	N/D
+1229	Dif.
+1230	Danni
+1231	Res
+1232	Assorb.
+1233	Abilità
+1234	Riflesso
+1235	Vel.
+1236	Regen
+1237	Durata
+1238	Trasf.
+1239	Non puoi unirti a una partita in corso.
+1240	Su/Giù: Scorri   A: Scegli   X: Elimina   Y: Stats   B: Indietro
+1241	La morte è definitiva. Non potrai risorgere.
+1242	Hardcore e Softcore hanno forzieri condivisi separati.
+1243	Crea personaggio Hardcore

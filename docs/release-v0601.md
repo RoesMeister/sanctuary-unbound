@@ -4,11 +4,11 @@ New characters and demo mode start beside the Rogue Encampment campfire again. C
 
 **Close the game and back up your entire save folder before updating.** On Windows and Linux, approve the update or extract the matching archive into your installation folder.
 
-**Handhelds** — Download [sanctuaryunbound.zip](https://github.com/RoesMeister/diablo-ii-reimagined/releases/download/v0.601/sanctuaryunbound.zip). Install it in `ports/`. If you already use `ports/sanctuaryunbound/`, update in place.
+**Handhelds** — Download [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.601/sanctuaryunbound.zip). Install it in `ports/`. If you already use `ports/sanctuaryunbound/`, update in place.
 
 **Migrating saves** — Keep the old folder on the card. Before the first launch, copy `data.zip`, `data/` or both into `ports/sanctuaryunbound/`. The launcher can import saves from `ports/sanctuary_unbound/save/` or `ports/diablo-ii/save/` into an empty destination. Verify your characters and stash before deleting anything. Use the linked guide if your older package lists two downloads.
 
-[Installation and save instructions](https://github.com/RoesMeister/diablo-ii-reimagined/blob/main/docs/install/INSTALL.md#portmaster-handheld)
+[Installation and save instructions](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md#portmaster-handheld)
 
 **LAN** - Update all devices to v0.601 and join in the lobby before starting. External late join and reconnect remain unsupported.
 

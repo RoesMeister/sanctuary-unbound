@@ -1077,10 +1077,10 @@
 1088	Sichern
 1089	Entf
 1090	Leer
-1091	Interagieren / Fertigkeit A
-1092	Zurück / Fertigkeit B
-1093	Fallen lassen / Fertigkeit X
-1094	Fertigkeit Y
+1091	Interagieren / Fertigkeit 1
+1092	Zurück / Fertigkeit 2
+1093	Tausch / Verkauf / Fertigkeit 3
+1094	Weiter / Fertigkeit 4
 1095	Heiltrank
 1096	Ausdauertrank
 1097	Waffensatz wechseln
@@ -1122,7 +1122,7 @@
 1129	TRÄNKE AUFFÜLLEN
 1130	Gleiche Stufe
 1131	Stärkster
-1132	Pro Platz alle 10 Sekunden ein Trank, nach 30 Sekunden ohne Kampf alle. Stärkster nutzt die beste Stufe derselben Art. Gleiche Stufe folgt deiner letzten Wahl. Leere Plätze von Hand bestücken.
+1132	Je Platz: 30s im Kampf, 10s nach 5s Ruhe, in der Stadt sofort. Stärkster nimmt die beste Stufe, Gleiche Stufe deine letzte Wahl. Plätze von Hand belegen.
 1133	Ein verwendet die Originalregeln von Diablo II. Goldverlust ist auch auf Normal möglich. Im Einzelspieler sind das Truhengold und 500 mitgeführte Gold pro Charakterstufe geschützt.
 1134	Ein verwendet die Originalregeln von Diablo II. Angelegte Ausrüstung bleibt an der Leiche und kann zurückgeholt werden.
 1135	Ein verwendet die Originalregeln von Diablo II. Auf Normal verlierst du keine EP. Alptraum kostet 5 Prozent und Hölle 10 Prozent der EP bis zur nächsten Stufe.
@@ -1180,3 +1180,59 @@
 1185	Feindschaft beendet
 1186	Wähle einen Spieler und bestätige in der Stadt. Beide Spieler müssen mindestens Stufe 9 sein.
 1187	Warte, bevor du einen Wegpunkt oder ein Stadtportal benutzt.
+1188	Hardcore-Gedenktafel
+1189	Getötet von
+1190	Stärkster Treffer
+1191	Stärkster überlebter Treffer
+1192	Basis / Bonus / Gesamt
+1193	Letzte Ausrüstung
+1194	Lebensverlust in den letzten 5 Sekunden
+1195	Mehrere Angreifer
+1196	Gift
+1197	Charakterwerte
+1198	Gesamtstatistik
+1199	Letzte Tode
+1200	Besiegte Bosse
+1201	Tode
+1202	Links / Rechts: Reiter     B: Zurück
+1203	Spielstand beschädigt
+1204	Beutelicht
+1205	Beutetöne
+1206	Selten+
+1207	Magisch+
+1208	Alle
+1209	Selten+ umfasst Runen, Questobjekte und Markierungen. Magisch+ ergänzt magische Gegenstände. Alle umfasst auch normale Ausrüstung und Edelsteine.
+1210	Zusatzton für seltene oder bessere und markierte Funde. Runen und Juwelen behalten ihren Ton.
+1211	Monster getötet
+1212	Spielzeit
+1213	Zurückgelegte Strecke
+1214	Geschoss
+1215	Feuer
+1216	Kälte
+1217	Blitz
+1218	Magie
+1219	Kälteberührung
+1220	Explosion
+1221	%s traf %s mit %s für %d Schaden.
+1222	A: Punkt   Rechts: Skills   Y: Tasten
+1223	Am linken Rand: Attribute
+1224	A: Ändern   Y: Weiter   B: Schließen
+1225	Rechts: Fertigkeiten
+1226	A: Lernen   X: Belegen   Y: Tasten   B: Zu
+1227	LB / RB: Fertigkeiten
+1228	k.A.
+1229	Vert.
+1230	Schaden
+1231	Res
+1232	Absorb
+1233	Skills
+1234	Reflex
+1235	Tempo
+1236	Regen
+1237	Dauer
+1238	Umlenk.
+1239	Beitritt zu laufenden Spielen nicht möglich.
+1240	Hoch/Runter: Blättern   A: Wählen   X: Löschen   Y: Werte   B: Zurück
+1241	Der Tod ist endgültig. Du kannst nicht wiederbelebt werden.
+1242	Hardcore und Softcore haben getrennte Schatztruhen.
+1243	Hardcore-Charakter erstellen

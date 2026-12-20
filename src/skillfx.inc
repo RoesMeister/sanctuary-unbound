@@ -488,7 +488,7 @@ static void chain_lightning(Player *p, int first, int hits, int lo, int hi)
         units_position(cur, 1.0f, &x, &y);
         missiles_effect("lightninghit", x, y);
         overlays_add("lightning", OV_AT_UNIT, cur, x, y, 0); /* ProgOverlay de lightningstrike */
-        int exp = units_damage(cur, s_one_hit ? 1 << 20 : units_resist(cur, ELEM_LTNG, roll(lo, hi)));
+        int exp = player_hit_unit(p, cur, s_one_hit ? 1 << 20 : units_resist(cur, ELEM_LTNG, roll(lo, hi)));
         if (exp > 0)
             award_kill(p, cur, exp);
         int ids[24], m = units_enemies_near(x, y, CHAIN_RANGE, ids, 24), next = -1;
@@ -508,6 +508,50 @@ static void chain_lightning(Player *p, int first, int hits, int lo, int hi)
         cur = next;
     }
     audio_play_name("sorceress_lightning_1", p->x, p->y);
+}
+
+/* Shared by the character sheet and combat. Only a real attack rolls damage. */
+typedef struct { int ar_pct, dmg_pct, flat_lo, flat_hi, elo, ehi, eelem; } StrikeMods;
+
+static StrikeMods strike_mods(const Player *p, const SkillDef *s, int lvl, SkillCtx c)
+{
+    StrikeMods m = { .eelem = ELEM_LTNG };
+    if (s) {
+        m.ar_pct = skill_tohit(s, lvl);
+        switch (s->kind) {
+        case SK_BASH:         m.dmg_pct = skill_calc(s, SC_CALC1, lvl, &c); m.flat_lo = m.flat_hi = skill_calc(s, SC_CALC2, lvl, &c); break;
+        case SK_STUN:         m.ar_pct += skill_ln(s, 1, 2, lvl); m.dmg_pct = skill_calc(s, SC_CALC1, lvl, &c); break;
+        case SK_FEND:         m.dmg_pct = skill_calc(s, SC_CALC2, lvl, &c); break;
+        case SK_CONCENTRATE:
+        case SK_JAB:
+        case SK_IMPALE:
+        case SK_DOUBLE_SWING:
+        case SK_FRENZY:
+        case SK_WHIRLWIND:
+        case SK_BERSERK:      m.dmg_pct = skill_calc(s, SC_CALC1, lvl, &c); break;
+        case SK_LEAP_ATTACK: {
+            int lo, hi;
+            m.dmg_pct = skill_calc(s, SC_CALC1, lvl, &c);
+            skill_phys_syn(s, lvl, &c, &lo, &hi);
+            m.flat_lo = lo; m.flat_hi = hi;
+            break;
+        }
+        case SK_POWER_STRIKE: skill_elem_syn(s, lvl, &c, &m.elo, &m.ehi); break;
+        case SK_SACRIFICE:
+        case SK_CHARGE:       m.dmg_pct = skill_calc(s, SC_CALC1, lvl, &c); break;
+        case SK_ZEAL:         m.dmg_pct = skill_calc(s, SC_CALC2, lvl, &c); break;
+        case SK_FIRE_CLAWS:   skill_elem_syn(s, lvl, &c, &m.elo, &m.ehi); m.eelem = ELEM_FIRE; break;
+        default:
+            if (ass_kind(s->kind)) /* los golpes finales (y lo del tigre) */
+                m.dmg_pct = ass_strike_pct(p, s, lvl);
+            else if (dru_kind(s->kind))
+                m.dmg_pct = dru_strike_pct(p, s, lvl);
+            else if (war_kind(s->kind))
+                m.dmg_pct = war_strike_pct(p, s, lvl);
+            break;
+        }
+    }
+    return m;
 }
 
 static void melee_strike(Player *p, int target)
@@ -533,42 +577,9 @@ static void melee_strike(Player *p, int target)
     const SkillDef *s = p->attack_skill >= 0 ? skills_get(p->cls, p->attack_skill) : NULL;
     int lvl = s ? eff_lvl(p, p->attack_skill) : 0;
     SkillCtx c = pctx(p);
-    int ar_pct = 0, dmg_pct = 0, dmg_flat = 0, elo = 0, ehi = 0, eelem = ELEM_LTNG;
-    if (s) {
-        ar_pct = skill_tohit(s, lvl);
-        switch (s->kind) {
-        case SK_BASH:         dmg_pct = skill_calc(s, SC_CALC1, lvl, &c); dmg_flat = skill_calc(s, SC_CALC2, lvl, &c); break;
-        case SK_STUN:         ar_pct += skill_ln(s, 1, 2, lvl); dmg_pct = skill_calc(s, SC_CALC1, lvl, &c); break;
-        case SK_FEND:         dmg_pct = skill_calc(s, SC_CALC2, lvl, &c); break;
-        case SK_CONCENTRATE:
-        case SK_JAB:
-        case SK_IMPALE:
-        case SK_DOUBLE_SWING:
-        case SK_FRENZY:
-        case SK_WHIRLWIND:
-        case SK_BERSERK:      dmg_pct = skill_calc(s, SC_CALC1, lvl, &c); break;
-        case SK_LEAP_ATTACK: {
-            int lo, hi;
-            dmg_pct = skill_calc(s, SC_CALC1, lvl, &c);
-            skill_phys_syn(s, lvl, &c, &lo, &hi);
-            dmg_flat = roll(lo, hi);
-            break;
-        }
-        case SK_POWER_STRIKE: skill_elem_syn(s, lvl, &c, &elo, &ehi); break;
-        case SK_SACRIFICE:
-        case SK_CHARGE:       dmg_pct = skill_calc(s, SC_CALC1, lvl, &c); break;
-        case SK_ZEAL:         dmg_pct = skill_calc(s, SC_CALC2, lvl, &c); break;
-        case SK_FIRE_CLAWS:   skill_elem_syn(s, lvl, &c, &elo, &ehi); eelem = ELEM_FIRE; break;
-        default:
-            if (ass_kind(s->kind)) /* los golpes finales (y lo del tigre) */
-                dmg_pct = ass_strike_pct(p, s, lvl);
-            else if (dru_kind(s->kind))
-                dmg_pct = dru_strike_pct(p, s, lvl);
-            else if (war_kind(s->kind))
-                dmg_pct = war_strike_pct(p, s, lvl);
-            break;
-        }
-    }
+    StrikeMods m = strike_mods(p, s, lvl, c);
+    int ar_pct = m.ar_pct, dmg_pct = m.dmg_pct, elo = m.elo, ehi = m.ehi, eelem = m.eelem;
+    int dmg_flat = s && s->kind == SK_LEAP_ATTACK ? roll(m.flat_lo, m.flat_hi) : m.flat_lo;
     if (opponent) {
         int ar = player_attack_rating(p) * (100 + ar_pct) / 100;
         if (!(s && s->kind == SK_SMITE) && !pvp_hit_roll(opponent, ar, p->level_num, 0))
@@ -601,7 +612,7 @@ static void melee_strike(Player *p, int target)
         if (!kick)
             wear_item(p, weapon, 4);
         audio_play_name(k_impact_sounds[weapon_hit_class(p)], ux, uy);
-        pvp_damage(opponent, physical, elemental, 0);
+        pvp_damage(opponent, physical, elemental, 0, p);
         return;
     }
     if (units_is_undead(target)) { /* Santuario: contra los no muertos */
@@ -662,7 +673,7 @@ static void melee_strike(Player *p, int target)
     int lifetap = units_lifetap(target); /* Robar vida: cura una parte de lo que le pega */
     int exp = !kick ? item_crushing_blow(p, target, 0) : 0;
     if (!exp)
-        exp = units_damage(target, dmg);
+        exp = player_hit_unit(p, target, dmg);
     ass_venom(p, target, exp > 0); /* Veneno */
     if (p->cls == 6)
         dru_hit_effects(p, target, phys, exp > 0); /* Furia salvaje roba vida, Vapulear aturde */
@@ -1144,7 +1155,7 @@ static void burst_explode(Player *p, const Missile *mi)
     int ids[32], n = units_enemies_near(mi->x, mi->y, r > 1.0f ? r : 1.0f, ids, 32);
     for (int k = 0; k < n; k++) {
         int elem = (mi->flags & MF_FREEZE_BURST) ? ELEM_COLD : ELEM_FIRE;
-        int exp = units_damage(ids[k], s_one_hit ? 1 << 20 : spell_resist((int)(p - s_pl), ids[k], elem, roll(mi->emin, mi->emax)));
+        int exp = player_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : spell_resist((int)(p - s_pl), ids[k], elem, roll(mi->emin, mi->emax)));
         if (exp > 0)
             award_kill(p, ids[k], exp);
         else if (mi->flags & MF_FREEZE_BURST)
@@ -1195,7 +1206,7 @@ static void burn_tick(Missile *mi)
             pvp_elemental(mi, &s_pl[i], elem, d, 0);
     int ids[16], n = units_enemies_near(mi->x, mi->y, mi->radius10 / 10.0f, ids, 16);
     for (int k = 0; k < n; k++) {
-        int exp = units_damage(ids[k], units_resist(ids[k], dmg_elem, d));
+        int exp = player_hit_unit(&s_pl[mi->owner], ids[k], units_resist(ids[k], dmg_elem, d));
         if (exp > 0)
             award_kill(&s_pl[mi->owner], ids[k], exp);
     }

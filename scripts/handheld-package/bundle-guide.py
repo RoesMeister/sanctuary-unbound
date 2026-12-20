@@ -18,7 +18,7 @@ for name in images:
 
 source, target = map(Path, sys.argv[1:])
 with ZipFile(source) as src:
-    if not {"Sanctuary Unbound.sh", "sanctuaryunbound/migrate-saves", "sanctuaryunbound/sanctuaryunbound.aarch64"}.issubset(src.namelist()):
+    if not {"Diablo II - Sanctuary Unbound.sh", "sanctuaryunbound/migrate-saves", "sanctuaryunbound/sanctuaryunbound.aarch64"}.issubset(src.namelist()):
         raise ValueError("Expected the Sanctuary Unbound PortMaster package")
     with ZipFile(target, "x", ZIP_DEFLATED) as out:
         for item in src.infolist():

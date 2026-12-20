@@ -12,6 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef __linux__
+#include <dirent.h>
+#endif
 
 #include "recording.inc"
 
@@ -73,14 +76,80 @@ static void crt_prepare_mesh(float curve, int fill)
    cuadros: se esconde y además se cambia por uno transparente. */
 static void hide_cursor(void)
 {
+#if !(defined(__linux__) && defined(__aarch64__))
+    /* PortMaster SDL drivers can crash freeing an active custom cursor at
+       shutdown. On handhelds use only SDL's built-in visibility control. */
     if (!s_blank_cursor) {
         static const Uint8 none[8] = { 0 };
         s_blank_cursor = SDL_CreateCursor(none, none, 8, 8, 0, 0);
     }
     if (s_blank_cursor)
         SDL_SetCursor(s_blank_cursor);
+#endif
     SDL_ShowCursor(SDL_DISABLE);
 }
+
+#ifdef D2_DESKTOP_CURSOR
+static SDL_Cursor *s_gauntlet;
+static int s_cursor_tried;
+
+static SDL_Cursor *load_gauntlet(void)
+{
+    size_t n;
+    uint32_t pal[256];
+    uint8_t *data = fs_read("data/global/palette/units/pal.dat", &n);
+    int ok = data && pal_load(data, n, pal) == 0;
+    free(data);
+    if (!ok)
+        return NULL;
+    Sprite sprite = {0};
+    data = fs_read("data/global/ui/cursor/gaunt.dc6", &n);
+    ok = data && dc6_load(data, n, &sprite) == 0;
+    free(data);
+    if (!ok)
+        return NULL;
+    SDL_Cursor *cursor = NULL;
+    const SpriteFrame *f = sprite.frames;
+    if (f && f->pixels && f->width > 0 && f->height > 0 && f->width <= 128 && f->height <= 128) {
+        SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, f->width, f->height, 32, SDL_PIXELFORMAT_ARGB8888);
+        if (surface) {
+            for (int y = 0; y < f->height; y++) {
+                Uint32 *row = (Uint32 *)((Uint8 *)surface->pixels + y * surface->pitch);
+                for (int x = 0; x < f->width; x++) {
+                    int index = f->pixels[y * f->width + x];
+                    /* gaunt.dc6 uses palette entry 15 for its opaque matte.
+                       Keep the usual transparent DC6 skips (index 0) too. */
+                    row[x] = (index == 0 || index == 15) ? 0 : (pal[index] | 0xff000000u);
+                }
+            }
+            cursor = SDL_CreateColorCursor(surface, 0, 0);
+            SDL_FreeSurface(surface);
+        }
+    }
+    sprite_free(&sprite);
+    return cursor;
+}
+
+void video_mouse_visible(int visible)
+{
+    if (!s_win)
+        return;
+    visible = visible || getenv("D2_SHOW_CURSOR");
+    if (s_hide_cursor == !visible && (!visible || s_cursor_tried))
+        return;
+    s_hide_cursor = !visible;
+    if (!visible) {
+        hide_cursor();
+        return;
+    }
+    if (!s_cursor_tried) {
+        s_gauntlet = load_gauntlet();
+        s_cursor_tried = 1;
+    }
+    SDL_SetCursor(s_gauntlet ? s_gauntlet : SDL_GetDefaultCursor());
+    SDL_ShowCursor(SDL_ENABLE);
+}
+#endif
 
 /* Rango visible de cada fila; una fila vacía tiene x0 > x1 */
 static int16_t s_clip_x0[SCREEN_MAX_H];
@@ -158,9 +227,8 @@ int video_init(int headless, int fullscreen, int scale)
     win_h = SCREEN_H;
 #endif
 
-#ifdef _WIN32
-    s_hide_cursor = 0;
-    SDL_ShowCursor(SDL_ENABLE);
+#ifdef D2_DESKTOP_CURSOR
+    s_hide_cursor = !getenv("D2_SHOW_CURSOR");
 #else
     s_hide_cursor = fullscreen && !getenv("D2_SHOW_CURSOR");
 #endif
@@ -241,6 +309,14 @@ int video_init(int headless, int fullscreen, int scale)
 
 void video_shutdown(void)
 {
+#ifdef D2_DESKTOP_CURSOR
+    if (s_gauntlet || s_blank_cursor)
+        SDL_SetCursor(SDL_GetDefaultCursor());
+    if (s_gauntlet)
+        SDL_FreeCursor(s_gauntlet);
+    s_gauntlet = NULL;
+    s_cursor_tried = 0;
+#endif
     if (s_blank_cursor)
         SDL_FreeCursor(s_blank_cursor);
     s_blank_cursor = NULL;
@@ -559,6 +635,114 @@ int video_text_glyph(const uint8_t *pixels, int width, int height, int x, int y,
 #endif
 }
 
+static int battery_percent = -1, battery_external_power;
+
+#ifdef __linux__
+/* Some handheld kernels expose a system battery but no SDL power provider. */
+static int power_field(const char *device, const char *field, char *out, size_t size)
+{
+    char path[384];
+    snprintf(path, sizeof path, "/sys/class/power_supply/%s/%s", device, field);
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return 0;
+    int ok = fgets(out, (int)size, f) != NULL;
+    fclose(f);
+    if (ok)
+        out[strcspn(out, "\r\n")] = 0;
+    return ok;
+}
+
+static void read_handheld_battery(void)
+{
+    DIR *dir = opendir("/sys/class/power_supply");
+    if (!dir)
+        return;
+    struct dirent *entry;
+    while ((entry = readdir(dir))) {
+        const char *name = entry->d_name;
+        char value[64], *end;
+        if (*name == '.' || !power_field(name, "type", value, sizeof value) ||
+            strcmp(value, "Battery") ||
+            (power_field(name, "scope", value, sizeof value) && !strcmp(value, "Device")) ||
+            (power_field(name, "present", value, sizeof value) && !strcmp(value, "0")) ||
+            !power_field(name, "capacity", value, sizeof value))
+            continue;
+        long pct = strtol(value, &end, 10);
+        if (end == value || *end || pct < 0 || pct > 100)
+            continue;
+        battery_percent = (int)pct;
+        battery_external_power = power_field(name, "status", value, sizeof value) && !strcmp(value, "Charging");
+        break;
+    }
+    closedir(dir);
+}
+#endif
+
+int video_battery_width(void)
+{
+    static Uint32 last;
+    static int checked;
+    Uint32 now = SDL_GetTicks();
+#ifdef _WIN32
+    const Uint32 interval = 1000;
+#else
+    const Uint32 interval = 15000;
+#endif
+    if (!checked || now - last >= interval) {
+        checked = 1;
+        last = now;
+        int pct = -1;
+        SDL_PowerState state = SDL_GetPowerInfo(NULL, &pct);
+        battery_external_power = state == SDL_POWERSTATE_CHARGING;
+        battery_percent = (battery_external_power || state == SDL_POWERSTATE_ON_BATTERY ||
+                           state == SDL_POWERSTATE_CHARGED) && pct >= 0 && pct <= 100 ? pct : -1;
+#ifdef _WIN32
+        /* A laptop at its charge limit still runs on external power. */
+        int online = compat_ac_online();
+        if (online >= 0)
+            battery_external_power = online;
+#endif
+#ifdef __linux__
+        if (battery_percent < 0)
+            read_handheld_battery();
+#endif
+    }
+    return battery_percent < 0 ? 0 : 80;
+}
+
+/* Once per display, after local views, screenshots and game recordings. */
+void video_draw_battery(void)
+{
+    int w = video_battery_width();
+    if (!w)
+        return;
+    clip_reset();
+    int x = SCREEN_W - w - 4, y = 2;
+    uint8_t border = COL(R_GRAY, 15), dark = COL(R_GRAY, 0);
+    uint8_t fill = COL(battery_external_power ? R_BUTTON_GREEN : battery_percent <= 15 ? R_BUTTON_RED :
+                       battery_percent <= 30 ? R_GOLD : R_BUTTON_GREEN, 15);
+    char label[8];
+    snprintf(label, sizeof label, "%d%%", battery_percent);
+    int font = font_width(label, 2) <= w - 38 ? 2 : 1;
+    fb_shade_rect(x, y, w, 20, 20);
+    font_draw(x + w - 36 - font_width(label, font), y + (20 - font_height(font)) / 2,
+              label, font, battery_percent <= 15 && !battery_external_power ? fill : border);
+    x += w - 31;
+    fb_fill_rect(x, y + 3, 24, 14, border);
+    fb_fill_rect(x + 24, y + 7, 3, 6, border);
+    fb_fill_rect(x + 1, y + 4, 22, 12, dark);
+    if (battery_percent)
+        fb_fill_rect(x + 2, y + 5, (battery_percent + 4) / 5, 10, fill);
+    if (battery_external_power) {
+        for (int i = 0; i < 12; i++) {
+            int dx = (i < 6 ? 13 : 17) - i;
+            fb_fill_rect(x + dx - 1, y + 4 + i, 5, 1, dark);
+            fb_fill_rect(x + dx, y + 4 + i, 3, 1, COL(R_GOLD, 15));
+        }
+    }
+}
+
 void video_present(void)
 {
     if (!s_tex)
@@ -742,9 +926,7 @@ void video_toggle_fullscreen(void)
         return;
     int full = (SDL_GetWindowFlags(s_win) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
     SDL_SetWindowFullscreen(s_win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
-#ifdef _WIN32
-    s_hide_cursor = 0;
-#else
+#ifndef D2_DESKTOP_CURSOR
     s_hide_cursor = !full && !getenv("D2_SHOW_CURSOR");
 #endif
     if (s_hide_cursor)
@@ -1716,6 +1898,51 @@ void fb_copy_view(uint8_t *dst, int pitch, int x, int w, int h)
 }
 
 /* Use the split viewport's HUD scale over the existing shared world view. */
+/* Build a keepsake from the unfiltered scene, without resizing the live window. */
+int video_memorial(const char *path, void (*draw)(void *), void *context)
+{
+    enum { W = 800, H = 1200 };
+    SDL_Surface *card = SDL_CreateRGBSurfaceWithFormat(0, W, H, 8, SDL_PIXELFORMAT_INDEX8);
+    if (!card || card->pitch != W) {
+        SDL_FreeSurface(card);
+        return -1;
+    }
+    SDL_Color palette[256];
+    for (int i = 0; i < 256; i++) {
+        uint32_t rgb = g_fb.pal[i];
+        palette[i] = (SDL_Color){rgb >> 16, rgb >> 8, rgb, 255};
+    }
+    SDL_SetPaletteColors(card->format->palette, palette, 0, 256);
+    int w = SCREEN_W, h = SCREEN_H, sw = W - 48, sh = sw * h / w;
+    if (sh > 380) {
+        sh = 380;
+        sw = sh * w / h;
+    }
+    uint8_t *pixels = card->pixels, *screen = s_px;
+    memset(pixels, 0, W * H);
+    for (int y = 0; y < sh; y++) {
+        int row = y * h / sh;
+        dark_resolve(row, 0, w - 1);
+        for (int x = 0; x < sw; x++)
+            pixels[(88 + (380 - sh) / 2 + y) * W + (W - sw) / 2 + x] = screen[row * w + x * w / sw];
+    }
+    int ndark = s_ndark;
+    s_ndark = 0;
+    s_px = pixels;
+    g_screen_width = W;
+    g_screen_height = H;
+    clip_reset();
+    draw(context);
+    s_px = screen;
+    s_ndark = ndark;
+    g_screen_width = w;
+    g_screen_height = h;
+    clip_reset();
+    int result = SDL_SaveBMP(card, path);
+    SDL_FreeSurface(card);
+    return result;
+}
+
 void fb_draw_hud_view(int x, int width, void (*draw)(void *), void *context)
 {
     enum { SOURCE_H = 280 };

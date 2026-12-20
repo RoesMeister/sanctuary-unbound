@@ -36,6 +36,8 @@ if [ ! -f "data/global/palette/act1/pal.dat" ] && [ ! -f "data.zip" ]; then
   exit 1
 fi
 
+chmod +x ./sanctuaryunbound.aarch64
+
 # Native Start + Select also works without gptokeyb2.
 if [ -n "$GPTOKEYB2" ]; then
   $GPTOKEYB2 "sanctuaryunbound.aarch64" &

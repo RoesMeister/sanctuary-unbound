@@ -491,6 +491,11 @@ const char *missiles_clt_hit_sub(const Missile *mi)
     return mi->def->clt_hit[0] ? mi->def->clt_hit : NULL;
 }
 
+const char *missiles_key(const Missile *mi)
+{
+    return mi && mi->def ? mi->def->name : "";
+}
+
 int missiles_is(const Missile *mi, const char *name)
 {
     return strcmp(mi->def->name, name) == 0;

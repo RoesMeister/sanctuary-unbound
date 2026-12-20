@@ -47,9 +47,15 @@ extern uint8_t *g_blend[BLEND_COUNT];
 extern uint32_t g_text_rgb[TEXT_COLORS];
 
 int  video_init(int headless, int fullscreen, int scale);
+#if defined(_WIN32) || (defined(__linux__) && defined(__x86_64__) && !defined(D2_PORTMASTER))
+#define D2_DESKTOP_CURSOR 1
+void video_mouse_visible(int visible);
+#endif
 void video_shutdown(void);
 int  video_has_vsync(void);
 void video_present(void);
+int  video_battery_width(void);
+void video_draw_battery(void);
 void video_text_view(int x, int y, int width, int height, int output_width, int output_height);
 int video_text_position(int *x, int *y, int *zoom, int width, int height, int align);
 int video_text_mark(void);
@@ -61,6 +67,7 @@ void video_refresh_scaling(void);
 double video_upload_ms(void); /* cuánto tardó la última subida del cuadro a la GPU */
 void video_set_565(int on);    /* textura de 16 bits (más rápida en la Pi) o de 32 */
 int  video_is_565(void);
+int  video_memorial(const char *path, void (*draw)(void *), void *context);
 int  video_save_bmp(const char *path);
 void video_grab_argb(uint32_t *dst); /* el cuadro de ahora en ARGB (para grabar un video) */
 enum { RECORD_IDLE, RECORD_ACTIVE, RECORD_FINISHING, RECORD_SAVED, RECORD_LIMIT, RECORD_SLOW, RECORD_FAILED };

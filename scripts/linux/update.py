@@ -14,11 +14,11 @@ import tempfile
 import time
 from urllib.request import Request, urlopen
 
-REPOS = ("RoesMeister/sanctuary-unbound", "RoesMeister/diablo-ii-reimagined")
+REPOS = ("RoesMeister/sanctuary-unbound",)
 INSTALL_DIR = Path(__file__).resolve().parent
 FILES = {
     "d2port": 0o755,
-    "Diablo II Reimagined.sh": 0o755,
+    "Sanctuary Unbound.sh": 0o755,
     "update.py": 0o644,
     "UpdateMessages.json": 0o644,
     "update-icon.png": 0o644,
@@ -54,7 +54,7 @@ def find_update(current, include_tests):
         if (not target or target <= current or release.get("draft") or
                 (not include_tests and (release.get("prerelease") or target[3] < 10000))):
             continue
-        name = f"Reimagined-Port-{tag}-Linux-x86_64.tar.gz"
+        name = f"Sanctuary-Unbound-{tag}-Linux-x86_64.tar.gz"
         urls = tuple(f"https://github.com/{repo}/releases/download/{tag}/{name}" for repo in REPOS)
         for asset in release.get("assets", []):
             size = asset.get("size", 0)
@@ -85,7 +85,7 @@ def download(asset, destination):
 
 def stage(archive, tag, directory):
     # Read only the managed files. Archive paths and symlinks never become local paths.
-    prefix = f"Reimagined-Port-{tag}-Linux-x86_64/"
+    prefix = f"Sanctuary-Unbound-{tag}-Linux-x86_64/"
     found = set()
     with tarfile.open(archive, "r|gz") as package:
         for entry in package:

@@ -72,6 +72,7 @@ int  net_request_guest_join(NetHostJoin join);
 int  net_guest_join_pending(void);
 int  net_take_host_join(uint32_t tick, NetHostJoin *join); /* caller frees save */
 void net_send_hash(uint32_t tick, uint64_t hash);
+const char *net_mismatch(void);
 const char *net_error(void); /* NULL = bien; si no, por qué se cortó */
 void net_close(void);
 /* Buscar partidas en la red local (UDP): manda la pregunta y junta las respuestas */

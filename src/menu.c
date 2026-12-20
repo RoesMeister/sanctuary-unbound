@@ -25,7 +25,8 @@
    - Elegir personaje: la pantalla de selección con las seis partidas.
    - Clase del personaje nuevo, y confirmar el borrado. */
 
-enum { MS_MAIN, MS_SLOTS, MS_CLASS, MS_NAME, MS_DELETE, MS_CINEMA, MS_DIFF, MS_CONTROLS, MS_LANG, MS_PLAY, MS_SEATS, MS_NET, MS_FIND,
+static int s_stats_page;
+enum { MS_MAIN, MS_STATS, MS_SLOTS, MS_CLASS, MS_NAME, MS_HARDCORE, MS_DELETE, MS_CINEMA, MS_DIFF, MS_CONTROLS, MS_LANG, MS_PLAY, MS_SEATS, MS_NET, MS_FIND,
        MS_LOBBY };
 enum { MODE_STORY, MODE_ECO, MODE_NET_HOST, MODE_NET_JOIN };
 
@@ -69,6 +70,7 @@ static int      s_creator = -1, s_name_key;
 static uint32_t s_class_selected_at;
 static int      s_creation_light;
 static int      s_creation_hardcore, s_join_hardcore;
+static int      s_confirm_hardcore;
 static char     s_creation_name[CHARACTER_NAME_MAX + 1];
 /* Amazon, Assassin, Necromancer, Barbarian, Paladin, Sorceress, Warlock, Druid. */
 static const int k_creation_order[] = { 1, 5, 4, 0, 3, 2, 7, 6 };
@@ -154,6 +156,28 @@ static int save_grid_enabled(void)
     return !s_dual && s_players == 1;
 }
 
+enum { SAVE_HINT_Y = 539 };
+
+static const char *save_stats_hint(void)
+{
+    return tr("Up/Down: Browse   A: Select   X: Delete   Y: Stats   B: Back");
+}
+
+/* Measure the translated, remapped labels so only the Stats hint is clickable. */
+static int save_stats_clicked(const InputState *in)
+{
+    if (!in->mouse_pressed || in->mouse_y < SAVE_HINT_Y - 6)
+        return 0;
+    const char *hint = save_stats_hint();
+    int scale = font_fit(hint, 2, SCREEN_W - 48);
+    const char *stats = strstr(hint, "Y:");
+    const char *back = stats ? strstr(stats, "B:") : NULL;
+    int right = SCREEN_W / 2 + (font_width(hint, scale) + 1) / 2;
+    return stats && back && in->mouse_y < SAVE_HINT_Y + font_height(scale) + 6 &&
+           in->mouse_x >= right - font_width(stats, scale) &&
+           in->mouse_x < right - font_width(back, scale);
+}
+
 static int save_grid_columns(void)
 {
     return SCREEN_W > SCREEN_BASE_W ? 6 : 3;
@@ -211,6 +235,7 @@ void menu_open(void)
     input_mapping_clear_bindings();
     pal_load_menu();
     s_ticks = 0;
+    game_stats_close();
     s_state = MS_MAIN;
     game_previews_changed();
     read_slots();
@@ -531,6 +556,26 @@ static int taken_by_other(int slot)
     return 0;
 }
 
+static MenuResult finish_creation(void)
+{
+    int cls = k_creation_order[s_class_sel];
+    game_set_creation_name(s_creation_slot + 1, s_creation_name);
+    game_set_creation_hardcore(s_creation_slot + 1, s_creation_hardcore);
+    pal_load_menu();
+    if (s_creator >= 0) {
+        s_pk[s_creator].cls = cls;
+        s_pk[s_creator].sel = s_creation_slot;
+        s_pk[s_creator].stage = PK_READY;
+        s_state = MS_SLOTS;
+        return MENU_NONE;
+    }
+    return picked(s_creation_slot + 1, cls);
+}
+
+#define HC_TOP ((SCREEN_H - 260) / 2)
+#define HC_CHOICE_Y (HC_TOP + 158)
+#define HC_ROW 40
+
 MenuResult menu_tick(const InputState *in)
 {
     s_ticks++;
@@ -538,8 +583,8 @@ MenuResult menu_tick(const InputState *in)
         s_note_ticks--;
     const InputState *raw = in;
     InputState selected_input;
-    if (!s_dual && (s_state == MS_SLOTS || s_state == MS_CLASS ||
-                    s_state == MS_NAME || s_state == MS_DELETE)) {
+    if (!s_dual && (s_state == MS_STATS || s_state == MS_SLOTS || s_state == MS_CLASS ||
+                    s_state == MS_NAME || s_state == MS_HARDCORE || s_state == MS_DELETE)) {
         const PlayerInput *p = &in->player[s_picking];
         selected_input = (InputState){
             .menu_up = p->nav_up, .menu_down = p->nav_down,
@@ -707,6 +752,17 @@ MenuResult menu_tick(const InputState *in)
         return MENU_NONE;
     }
 
+    case MS_STATS:
+        if (back || raw->mouse_pressed) {
+            click();
+            game_stats_close();
+            s_state = MS_SLOTS;
+        } else if (in->menu_left || in->menu_right || in->confirm) {
+            click();
+            s_stats_page = (s_stats_page + (in->menu_left ? 2 : 1)) % 3;
+        }
+        return MENU_NONE;
+
     case MS_SLOTS: {
         if (s_dual)
             return slots_dual_tick(in);
@@ -772,6 +828,17 @@ MenuResult menu_tick(const InputState *in)
                 clicked = 1;
             }
         }
+        if (save_grid_enabled() && s_slot_sel != CREATE_ROW &&
+            (raw->player[s_picking].button[3] || raw->player[s_picking].stats_page ||
+             save_stats_clicked(raw) ||
+             (s_info[s_slot_sel].fallen && (clicked || in->confirm || in->start)))) {
+            if (game_stats_open(s_slot_sel + 1)) {
+                click();
+                s_stats_page = s_info[s_slot_sel].fallen ? 2 : 0;
+                s_state = MS_STATS;
+            } else note("Damaged save");
+            return MENU_NONE;
+        }
         if (clicked || in->confirm || in->start) {
             if (s_slot_sel == CREATE_ROW) {
                 creation_open(-1, s_picking > 0 ? s_slots[0] - 1 : CREATE_ROW);
@@ -790,12 +857,34 @@ MenuResult menu_tick(const InputState *in)
         return MENU_NONE;
     }
 
+    case MS_HARDCORE:
     case MS_CLASS:
     case MS_NAME: {
         const PlayerInput *p = s_creator >= 0 ? &in->player[s_creator] : NULL;
         int dx = p ? p->nav_right - p->nav_left : in->menu_right - in->menu_left;
         int dy = p ? p->nav_down - p->nav_up : in->menu_down - in->menu_up;
         int accept = p ? p->action : in->confirm;
+        if (s_state == MS_HARDCORE) {
+            int cancel = in->escape || (p ? p->back : back);
+            if (raw->mouse_pressed) {
+                int y = raw->mouse_y - HC_CHOICE_Y;
+                if (abs(raw->mouse_x - SCREEN_W / 2) > 160 || y < 0 || y >= 2 * HC_ROW)
+                    return MENU_NONE;
+                s_confirm_hardcore = y / HC_ROW;
+                accept = 1;
+            } else if (!cancel && (dx || dy)) {
+                s_confirm_hardcore ^= 1;
+                click();
+                return MENU_NONE;
+            }
+            if (!cancel && !accept)
+                return MENU_NONE;
+            click();
+            if (!cancel && s_confirm_hardcore)
+                return finish_creation();
+            s_state = MS_CLASS;
+            return MENU_NONE;
+        }
         if (in->escape || (p ? p->back : back)) {
             click();
             if (s_state == MS_NAME) {
@@ -865,19 +954,13 @@ MenuResult menu_tick(const InputState *in)
             } else if (s_name_key == NAME_ERASE && len) {
                 s_creation_name[len - 1] = '\0';
             } else if (s_name_key == NAME_DONE && len >= 2) {
-                int cls = k_creation_order[s_class_sel];
-                game_set_creation_name(s_creation_slot + 1, s_creation_name);
-                game_set_creation_hardcore(s_creation_slot + 1, s_creation_hardcore);
                 input_name_entry(0);
-                pal_load_menu();
-                if (s_creator >= 0) {
-                    s_pk[s_creator].cls = cls;
-                    s_pk[s_creator].sel = s_creation_slot;
-                    s_pk[s_creator].stage = PK_READY;
-                    s_state = MS_SLOTS;
+                if (s_creation_hardcore) {
+                    s_confirm_hardcore = 0;
+                    s_state = MS_HARDCORE;
                     return MENU_NONE;
                 }
-                return picked(s_creation_slot + 1, cls);
+                return finish_creation();
             }
         }
         return MENU_NONE;
@@ -1224,7 +1307,7 @@ static void draw_slots(void)
 {
     draw_menu_background();
     int grid = save_grid_enabled();
-    int panel_height = grid ? 486 : 521;
+    int panel_height = grid ? 501 : 521;
     ui_dark_box(20, 24, SCREEN_W - 40, panel_height);
     draw_select_outline(20, 24, SCREEN_W - 40, panel_height);
     char title[64];
@@ -1249,8 +1332,10 @@ static void draw_slots(void)
         draw_character_list(34, SCREEN_W - 68, s_slot_sel, -1);
     }
     if (grid) {
-        const char *hint = tr("A: Select     X: Delete     B: Back");
-        font_draw_centered(SCREEN_W / 2, 524, hint, font_fit(hint, 2, SCREEN_W - 48), COL(R_GRAY, 15));
+        const char *hint = s_slot_sel == CREATE_ROW
+            ? tr("Up / Down: Browse     A: Select     X: Delete     B: Back")
+            : save_stats_hint();
+        font_draw_centered(SCREEN_W / 2, SAVE_HINT_Y, hint, font_fit(hint, 2, SCREEN_W - 48), COL(R_GRAY, 15));
     } else {
         font_draw_centered(SCREEN_W / 2, 555, "Up / Down: Browse     A: Select     X: Delete     B: Back",
                            2, COL(R_GRAY, 15));
@@ -1262,7 +1347,7 @@ static void draw_slots(void)
         footer = record;
     }
     if (footer) {
-        int note_y = grid ? 473 : 511;
+        int note_y = grid ? 471 : 511;
         ui_dark_box(56, note_y, SCREEN_W - 112, 31);
         font_draw_centered(SCREEN_W / 2, note_y + 8, footer, font_fit(footer, 2, SCREEN_W - 132), COL(R_RED, 13));
     }
@@ -1530,6 +1615,30 @@ static void draw_cinema(void)
     }
     font_draw_centered(SCREEN_W / 2, SCREEN_H - 30, "A: ver     B: volver     (las que todavía no se vieron no se pueden elegir)",
                        1, COL(R_GRAY, 13));
+}
+
+static void draw_hardcore_warning(void)
+{
+    draw_class_choice();
+    if (s_creation_light)
+        fb_shade_rect(0, 0, SCREEN_W, SCREEN_H, 16);
+    const int cx = SCREEN_W / 2, w = SCREEN_W < 680 ? SCREEN_W - 40 : 640;
+    ui_dark_box(cx - w / 2, HC_TOP, w, 260);
+    font_draw_centered(cx, HC_TOP + 16, tr("Hardcore"), FONT_EXOCET, COL(R_RED, 15));
+    font_draw_centered(cx, HC_TOP + 50, s_creation_name, 3, COL(R_GOLD, 15));
+    const char *lines[] = { tr("Death is permanent. You cannot respawn."),
+                            tr("Hardcore and Softcore have separate shared stashes.") };
+    for (int i = 0; i < 2; i++)
+        font_draw_centered(cx, HC_TOP + 89 + i * 30, lines[i], font_fit(lines[i], 3, w - 24), COL(R_GRAY, 15));
+    const char *choices[] = { tr("VOLVER"), tr("Create Hardcore character") };
+    for (int i = 0; i < 2; i++) {
+        int font = font_fit(choices[i], 3, 312);
+        int mid = HC_CHOICE_Y + i * HC_ROW + HC_ROW / 2;
+        font_draw_centered(cx, mid - font_height(font) / 2, choices[i], font,
+                           i == s_confirm_hardcore ? COL(R_GOLD, 15) : COL(R_GRAY, 13));
+        if (i == s_confirm_hardcore)
+            draw_pentagrams(cx, mid, font_width(choices[i], font), 22);
+    }
 }
 
 static void draw_delete(void)
@@ -2155,9 +2264,11 @@ void menu_render(void)
     fb_clear(0);
     switch (s_state) {
     case MS_MAIN:   draw_main(); break;
+    case MS_STATS: draw_menu_background(); game_stats_draw(s_stats_page); break;
     case MS_SLOTS:  draw_slots(); break;
     case MS_CLASS:  draw_class_choice(); break;
     case MS_NAME:   draw_character_name(); break;
+    case MS_HARDCORE: draw_hardcore_warning(); break;
     case MS_DELETE: draw_delete(); break;
     case MS_CINEMA: draw_cinema(); break;
     case MS_DIFF:   draw_difficulty(); break;

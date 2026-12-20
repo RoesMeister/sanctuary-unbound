@@ -8,7 +8,6 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $repo = 'RoesMeister/sanctuary-unbound'
-$legacyRepo = 'RoesMeister/diablo-ii-reimagined'
 $root = $PSScriptRoot
 $options = Join-Path $root 'include-test-updates'
 $caption = 'Sanctuary Unbound'
@@ -208,10 +207,9 @@ try {
         if ($release.draft -or !$version -or $version -le $current -or
             (!$includeTests -and ($release.prerelease -or $version.Revision -lt 10000))) { continue }
         $asset = $release.assets | Where-Object {
-            $_.name -ceq "Reimagined-Port-$tag-Windows.zip" -and $_.state -eq 'uploaded' -and
+            $_.name -ceq "Sanctuary-Unbound-$tag-Windows.zip" -and $_.state -eq 'uploaded' -and
             $_.size -gt 0 -and $_.size -le 128MB -and $_.digest -match '^sha256:[0-9a-f]{64}$' -and
-            ($_.browser_download_url -ceq "https://github.com/$repo/releases/download/$tag/$($_.name)" -or
-             $_.browser_download_url -ceq "https://github.com/$legacyRepo/releases/download/$tag/$($_.name)")
+            ($_.browser_download_url -ceq "https://github.com/$repo/releases/download/$tag/$($_.name)")
         } | Select-Object -First 1
         if ($asset) { [pscustomobject]@{ Version = $version; Tag = $tag; Asset = $asset } }
     }
@@ -238,7 +236,7 @@ try {
         'SDL2.dll' = 'SDL2.dll'
         'UpdateMessages.json' = 'UpdateMessages.json'
         'Update.ps1' = 'Update.ps1'
-        'Diablo II Reimagined.exe' = $GameExe
+        'Sanctuary Unbound.exe' = $GameExe
     }
     try {
         foreach ($file in $files.Keys) {

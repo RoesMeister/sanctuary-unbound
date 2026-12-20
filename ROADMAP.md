@@ -1,6 +1,6 @@
 # Roadmap
 
-These priorities and ideas may change. See [GitHub Releases](https://github.com/RoesMeister/diablo-ii-reimagined/releases) for shipped changes and [Platforms](README.md#platforms) for current support.
+These priorities and ideas may change. See [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases) for shipped changes and [Platforms](README.md#platforms) for current support.
 
 ## Current testing priorities
 
@@ -21,10 +21,10 @@ We want to keep these features optional so you can choose what helps you and kee
 ### Maintainer’s favorites
 
 - **Death Recap.** Show which enemies hit you and how much damage you took by type in the last few seconds before death.
-- **Loot beams.** Mark selected drops with colored beams tied to your loot filter.
+- **Loot beams (available in v0.602).** Test visibility and performance on compact displays.
 - **Loot sounds.** Play a distinct sound for drops you care about, independently of loot beams.
 - **Runeword Encyclopedia.** Browse recipes in-game, check rune order and compatible bases, and see which runes you already have.
-- **Advanced character statistics.** Show totals for bonuses such as Magic Find, life steal and cast speed, with breakpoints where we can verify them.
+- **Advanced character statistics (first version in v0.602).** Show totals for bonuses such as Magic Find, life steal and cast speed, with breakpoints where we can verify them.
 
 ### More ideas
 
@@ -61,4 +61,4 @@ If the starting player leaves, the next local player on the host device takes ov
 
 ## Suggestions welcome
 
-[Open an issue](https://github.com/RoesMeister/diablo-ii-reimagined/issues/new) with a short title starting with **Suggestion**. Describe what you’d like to do, which device or platform you use, and what would make the feature useful to you. Screenshots or examples are welcome. Ideas here are open for discussion and have no scheduled release.
+[Open an issue](https://github.com/RoesMeister/sanctuary-unbound/issues/new) with a short title starting with **Suggestion**. Describe what you’d like to do, which device or platform you use, and what would make the feature useful to you. Screenshots or examples are welcome. Ideas here are open for discussion and have no scheduled release.

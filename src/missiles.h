@@ -58,6 +58,7 @@ typedef struct {
     int   life, age;  /* ticks que le quedan y que lleva */
     int   flags;
     int   thrown_potion;
+    int   weapon_shot; /* arrows, bolts and thrown weapons */
     int   owner;      /* jugador que lo tiró (0, 1...) o -1 si es de un monstruo */
     int   source;     /* monstruo que lo tiró */
     int   ar, level;  /* para la probabilidad de pegar */
@@ -163,6 +164,7 @@ void missiles_poison_total(const char *name, int *emin, int *emax);
 /* Param1 de missiles.txt (las nubes de gas: con qué velocidad se abren) */
 int missiles_param1(const char *name);
 int missiles_param2(const char *name);
+const char *missiles_key(const Missile *mi);
 int missiles_is(const Missile *mi, const char *name); /* ¿es ese proyectil de missiles.txt? */ /* Param2 de missiles.txt (el largo de las llamas del aliento) */
 /* Subtiles por tick de una unidad de Vel de missiles.txt */
 float missiles_vel_scale(void);
