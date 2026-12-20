@@ -1,5 +1,19 @@
 # Sanctuary Unbound release history
 
+## v0.602
+
+[Release notes](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.602) · [Current save migration guide](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md#handheld-save-migration)
+
+- Open character statistics and death history from the save screen. Confirm Hardcore before starting.
+- Configure loot beams and sounds separately. Belt columns refill independently.
+- Updated controller assignments, split-screen menus, summon spacing, map markers and battery display.
+- Fixed missing corpses after reloading. Added separate LAN logs to help diagnose disconnects.
+- On PortMaster, use `Diablo II - Sanctuary Unbound.sh` with `ports/sanctuaryunbound/`. Older entries below describe the paths used at the time.
+
+## v0.601
+
+[New characters and demo mode start beside the campfire again.](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.601)
+
 ## v0.600 | Sanctuary Unbound
 
 Sanctuary Unbound is the new name for Diablo II Reimagined, an unofficial Diablo II port for PC and handhelds. Bring your own Diablo II: Resurrected data. This beta is independent of Blizzard Entertainment. The PortMaster installation folder is now `ports/sanctuary_unbound/`.

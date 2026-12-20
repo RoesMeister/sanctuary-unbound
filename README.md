@@ -10,6 +10,19 @@
 
 **Known LAN issue.** Moving far apart can cause a disconnect. If this happens, please include the matching lan-host and lan-guest logs from the game folders.
 
+## Highlights in v0.602
+
+| Spot valuable drops | Check a character’s progress |
+| --- | --- |
+| [![Beams over a rare item, a set ring, a unique shield and a rune](docs/screenshots/loot-beams.png)](docs/screenshots/README.md#loot-beams) | [![Lifetime statistics showing kills, time and distance](docs/screenshots/lifetime-statistics.png)](docs/screenshots/README.md#character-records) |
+| Open **Loot Filter** to choose which drops get a beam. Turn on extra sound alerts independently. | Highlight a single-player save and choose **Stats** to see lifetime records and death history without loading the game. |
+
+- **Hardcore** asks for confirmation before you start. Death is permanent. Select a fallen hero to view their [memorial](docs/screenshots/README.md#hardcore-memorial).
+- **Potion belts** refill from your inventory. Each column has its own timer, so one spare potion only starts one refill.
+- **Controllers** use consistent button positions across layouts. The right button confirms and the bottom button goes back. Choose dual-stick, single-stick or stickless controls.
+
+[Controls and gameplay settings](docs/install/INSTALL.md#first-launch-and-controls) · [All changes in v0.602](docs/release-v0602.md#changes-since-v0601)
+
 ## Platforms
 
 | Platform | Status | Setup |

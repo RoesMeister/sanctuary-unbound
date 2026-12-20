@@ -22,7 +22,7 @@ We want to keep these features optional so you can choose what helps you and kee
 
 - **Death Recap.** Show which enemies hit you and how much damage you took by type in the last few seconds before death.
 - **Loot beams (available in v0.602).** Test visibility and performance on compact displays.
-- **Loot sounds.** Play a distinct sound for drops you care about, independently of loot beams.
+- **Loot sounds (available in v0.602).** Test the optional alerts alongside the existing rune and jewel sounds on handheld speakers.
 - **Runeword Encyclopedia.** Browse recipes in-game, check rune order and compatible bases, and see which runes you already have.
 - **Advanced character statistics (first version in v0.602).** Show totals for bonuses such as Magic Find, life steal and cast speed, with breakpoints where we can verify them.
 

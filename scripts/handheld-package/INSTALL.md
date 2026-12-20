@@ -237,6 +237,44 @@ Select a saved character or the campfire card to create one. Open **Controls** t
 
 ![Controller diagram showing the actions assigned to each button](controller-layout.png)
 
+### Default face buttons
+
+Use the physical position to find an action when switching controllers. Custom mappings can change these defaults.
+
+| Position | Xbox | Nintendo | Action |
+| --- | --- | --- | --- |
+| Right | B | A | Confirm, interact or use Skill 1 |
+| Bottom | A | B | Back or Skill 2 |
+| Left | X | Y | Swap, sell or use Skill 3 |
+| Top | Y | X | Cycle panels or use Skill 4 |
+
+### Character statistics and Hardcore
+
+On the single-player **Choose Character** screen, highlight a save and press the top face button for **Stats**. Use left and right to check attributes, lifetime records and death history. In game, compare your base attributes with equipment bonuses and check the four skills in your active set.
+
+**Hardcore death is permanent.** Check the confirmation before starting. Selecting a fallen hero opens their memorial. Hardcore and regular characters have separate shared stashes.
+
+### Loot beams and sounds
+
+Pause and open **Loot Filter**. Set **Loot beams** for the selected profile.
+
+| Mode | Drops with beams |
+| --- | --- |
+| Off | None |
+| Rare+ (default) | Rare, crafted, set and unique items, runes, runewords, quest items and highlighted drops |
+| Magic+ | Everything above plus magic items |
+| All gear | Also includes normal equipment and gems |
+
+Hidden items stay hidden. **Loot sounds** adds nearby drop alerts independently of the beam setting. Runes and jewels keep their own sounds.
+
+### Potion refills
+
+Open **Gameplay → Potion Auto-Fill**. Choose **Strongest** to use the strongest compatible potion in your inventory or **Same Tier** to match the belt slot.
+
+Each column reserves one spare potion at a time. Two columns can refill together if you have two suitable potions. Refilling pauses while the inventory is open. In town refills are immediate. Outside town a full refill timer takes about 10 seconds at peace or 30 seconds in combat. The faster rate returns five seconds after combat ends.
+
+[See example drops, lifetime records and a Hardcore memorial](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/screenshots/README.md)
+
 ## Windows updates
 
 The Windows port checks GitHub Releases in the background when it starts. Offline play starts normally. If a newer Windows package is available, the updater asks before downloading or installing it. Save and exit when the download is ready. The updater replaces the Windows program files and keeps your saves, settings, recordings and game data.
