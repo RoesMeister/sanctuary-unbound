@@ -45,7 +45,10 @@ Linux desktop gameplay, controllers, audio, display modes, recording, LAN and th
 
 ### PortMaster handhelds
 
-Download [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/latest/download/sanctuaryunbound.zip) for ARM64 handhelds. Install it in `ports/`. The game uses `ports/sanctuaryunbound/`.
+- [Download the latest PortMaster version for ARM64 handhelds (sanctuaryunbound.zip)](https://github.com/RoesMeister/sanctuary-unbound/releases/latest/download/sanctuaryunbound.zip)
+- [View release notes and all downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest)
+
+Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunbound/`.
 
 **Launcher update.** Before updating, back up your `save/` folder and the old `Sanctuary Unbound.sh` outside the ports folder. Start `Diablo II - Sanctuary Unbound.sh` and check your characters and stash. Once everything works, manually delete only the old `Sanctuary Unbound.sh` from the launcher folder (`ports/` or `ROMS/Ports/` on muOS). Refresh the games list if both entries appear. Keep the new launcher, game folders, saves and data. Automatic save import leaves the old launcher untouched.
 

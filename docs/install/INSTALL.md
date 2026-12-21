@@ -70,7 +70,10 @@ For [cutscenes](#optional-cinematics), use the matching language's video audio t
 
 ### PortMaster handheld
 
-Download [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/latest/download/sanctuaryunbound.zip) for ARM64 handhelds. If you have played before, [back up your saves and check the migration steps](#handheld-save-migration) first.
+- [Download the latest PortMaster version for ARM64 handhelds (sanctuaryunbound.zip)](https://github.com/RoesMeister/sanctuary-unbound/releases/latest/download/sanctuaryunbound.zip)
+- [View release notes and all downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest)
+
+If you have played before, [back up your saves and check the migration steps](#handheld-save-migration) first.
 
 | Item | Location on the games card |
 | --- | --- |
