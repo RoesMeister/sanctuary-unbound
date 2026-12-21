@@ -29,7 +29,7 @@ Choose **one** package for your device. If you're updating, **back up your entir
 
 - **Hardcore** asks for confirmation before you start. Death is permanent. Select a fallen hero to view their [memorial](docs/screenshots/README.md#hardcore-memorial).
 - **Potion belts** refill from your inventory. Each column has its own timer, so one spare potion only starts one refill.
-- **Controllers** use consistent button positions across layouts. The right button confirms and the bottom button goes back. Choose dual-stick, single-stick or stickless controls.
+- **[Xbox, Nintendo and PlayStation controllers](docs/install/INSTALL.md#default-face-buttons)** use consistent button positions across layouts. The right button confirms and the bottom button goes back. Choose dual-stick, single-stick or stickless controls.
 
 [Controls and gameplay settings](docs/install/INSTALL.md#first-launch-and-controls) · [All changes in v0.602](docs/release-v0602.md#changes-since-v0601)
 
@@ -71,6 +71,7 @@ Download [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound
 - **Dynamic split-screen.** Share a view when nearby. The screen splits as players move apart or open individual menus.
 - **LAN cross-play.** Up to eight players can play together across Windows PCs and PortMaster handhelds. Use the same release on every device. Linux Desktop LAN is experimental.
 - **Join in the lobby.** All devices must connect before the game starts. A device cannot join or reconnect to a running session. Reconnecting a local controller is a separate action.
+- **[Keyboard controls](docs/install/INSTALL.md#keyboard-controls-experimental) are experimental.** Play solo or share one keyboard in local co-op. One player uses WASD and the other uses the arrow keys.
 - **Set up your controller.** Remap buttons and assign primary and secondary skill sets. Adjust the HUD and display for your screen, with optional scanlines and CRT curvature.
 - **Manage loot on a small screen.** Set loot filters per character, name your stash tabs and configure how the belt refills potions.
 - **Capture gameplay.** Use the pause menu to take screenshots or record short gameplay clips on supported setups.

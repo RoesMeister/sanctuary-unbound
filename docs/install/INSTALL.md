@@ -314,12 +314,28 @@ Select a saved character or the campfire card to create one. Open **Controls** t
 
 Use the physical position to find an action when switching controllers. Custom mappings can change these defaults.
 
-| Position | Xbox | Nintendo | Action |
-| --- | --- | --- | --- |
-| Right | B | A | Confirm, interact or use Skill 1 |
-| Bottom | A | B | Back or Skill 2 |
-| Left | X | Y | Swap, sell or use Skill 3 |
-| Top | Y | X | Cycle panels or use Skill 4 |
+| Position | Xbox | Nintendo | PlayStation | Action |
+| --- | --- | --- | --- | --- |
+| Right | B | A | ○ Circle | Confirm, interact or use Skill 1 |
+| Bottom | A | B | ✕ Cross | Back or Skill 2 |
+| Left | X | Y | □ Square | Swap, sell or use Skill 3 |
+| Top | Y | X | △ Triangle | Cycle panels or use Skill 4 |
+
+### Keyboard controls (experimental)
+
+You can play solo or share one keyboard between two players in local co-op. Keyboard controls are still experimental.
+
+In the local co-op lobby, press **Enter** for the WASD layout. When the next player slot is ready, press **Right Ctrl** or **numpad Enter** for the arrow-key layout. Each layout can be assigned to one player at a time.
+
+| Default controls | WASD layout | Arrow-key layout |
+| --- | --- | --- |
+| Move | W, A, S, D | Arrow keys |
+| Walk/run | Left Shift | Right Shift |
+| Skills 1–4 | Space, E, R, F | Right Ctrl, J, L, O (letter) |
+| Inventory | I | P |
+| Skill tree | T | U |
+| Character stats | G | H |
+| Back | Backspace | Delete |
 
 ### Character statistics and Hardcore
 
