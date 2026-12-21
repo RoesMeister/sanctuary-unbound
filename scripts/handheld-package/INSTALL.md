@@ -13,7 +13,15 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 - Install your own copy of Diablo II: Resurrected on the PC you will use for the export. [Diablo II: Resurrected on Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected)
 - Download the Windows build of CASC Modern from the author's release page. The steps below use version 0.4.0. [CASC Modern releases](https://github.com/TrayHard/casc-modern/releases)
 - For a handheld, install PortMaster if your firmware does not already have it. [Official PortMaster setup guide](https://portmaster.games/installation/installing-portmaster/)
-- Under **Assets**, download the archive for your platform. Skip the two **Source code** links. Use the [PortMaster ARM64 ZIP](#portmaster-handheld) for your handheld, Windows x64 ZIP for Windows or Linux x86-64 archive for Linux Desktop. The downloads contain the port. The game data comes from your installed copy.
+- Open [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) and expand **Assets**. Choose one download below. The examples use v0.602. For later releases, use the version number shown there.
+
+| Device | Download | Start the game with |
+| --- | --- | --- |
+| PortMaster ARM64 | `sanctuaryunbound.zip` | `Diablo II - Sanctuary Unbound.sh` |
+| Windows x64 | `Sanctuary-Unbound-v0.602-Windows.zip` | `Sanctuary Unbound.exe` |
+| Linux x86-64 | `Sanctuary-Unbound-v0.602-Linux-x86_64.tar.gz` | `Sanctuary Unbound.sh` |
+
+Files starting with `Reimagined-Port-` are duplicates for older automatic updaters. Skip them, the **Source code** archives and the optional checksum list for a normal installation.
 
 ## 2. Open your copy of Resurrected
 
@@ -148,7 +156,7 @@ You can copy a single `data.zip` to your device instead of copying the exported 
 
 1. Finish [exporting the folders](#3-export-the-folders). In File Explorer, open the folder that directly contains `global` and `local`. Click the address bar and copy its full path.
 2. Find `pack-game-data.ps1` in the extracted Windows release or [open the script on GitHub](https://github.com/RoesMeister/sanctuary-unbound/blob/main/tools/pack-game-data.ps1) and choose **Download raw file**.
-3. Open the folder containing the script in File Explorer. Type `powershell` in the address bar and press Enter.
+3. Open the folder containing the script in File Explorer. Press **Alt+D**, type `powershell` in the address bar and press Enter. Run `dir .\pack-game-data.ps1` to check that PowerShell can see the file.
 4. **Replace both example paths below with your own paths.** Keep the quotes around paths with spaces.
 
 | Parameter | What to enter |
@@ -163,6 +171,18 @@ You can copy a single `data.zip` to your device instead of copying the exported 
 ![PowerShell example showing the source folder, output folder and finished data.zip](pack-data.svg)
 
 In this example the result is `C:\Sanctuary Unbound\data.zip`. If that file already exists, the script stops. Keep your previous ZIP somewhere safe or choose another output folder.
+
+#### If Windows says "running scripts is disabled on this system"
+
+**Only the optional ZIP packer uses a script.** For movies, skip straight to [Optional cinematics](#optional-cinematics). You can also use [manual packing](#manual-packing-and-optional-files) or copy the loose folders without changing any settings.
+
+On your own PC, if you have checked the script from the release and trust it:
+
+1. In the PowerShell window you opened in step 3, type `Get-ExecutionPolicy`. If it says `Restricted`, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned` and confirm if prompted. This applies only to this window. Leave managed PC policies alone.
+2. If Windows says the downloaded script is **not digitally signed**, right-click only `pack-game-data.ps1` in Explorer, choose **Properties → General → Unblock → Apply** if available. This unblocks that file permanently.
+3. Run the pack command again in the same window. Check for `data.zip` in your output folder, then close PowerShell. If still blocked, use [manual packing](#manual-packing-and-optional-files).
+
+[Microsoft's guide to PowerShell execution policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)
 
 ### Copy the finished ZIP
 
@@ -191,35 +211,88 @@ The port uses fallback art when an optional file is missing.
 
 ## Optional cinematics
 
-Export the corresponding WEBM video and FLAC audio from your game. Look under `data/global/video` for video and `data/local/video` or `data/hd/local/video` for audio. Check the act subfolders. For Windows conversion, choose a Windows executable build listed on [FFmpeg's official download page](https://ffmpeg.org/download.html).
+Use a Windows PC to combine the movie (`.webm`) and its soundtrack (`.flac`) into one playable `.mpg`. **You can do this in Command Prompt without enabling PowerShell scripts.** This example uses Act II.
 
-### Prepare a conversion folder on Windows
+### 1. Put three files in one folder
 
-1. Extract FFmpeg. Copy `bin\ffmpeg.exe` into an empty working folder. Put the matching video and audio there too. Choose the FLAC track for the language you want.
-2. For the Act II example, check that the folder contains the three files pictured below. In File Explorer, enable **File name extensions** so you can see the full names.
-3. Click the folder’s address bar, type `powershell` and press Enter. Run **one** command below, according to where you will play. For a different cutscene, change both input names and the output name. The two examples write the same filename, so keep separate output copies if you need both.
+Create an empty folder, for example `C:\Games\Cutscenes`. In File Explorer, enable **View → Show → File name extensions**. Copy these files into it:
+
+| File | Where to find it |
+| --- | --- |
+| `ffmpeg.exe` | Choose a Windows build from [FFmpeg downloads](https://ffmpeg.org/download.html), extract it and open its `bin` folder. |
+| `act02start.webm` | Export `data/global/video/act2/act02start.webm` in CASC Modern. |
+| `act02start.flac` | Export `data/local/video/act2/act02start.flac`. If missing, also check `data/hd/local/video/` and the language folders in CASC Modern. Choose the matching scene and spoken language. |
+
+Copy the three files side by side. Leave the act folders in your original export.
 
 ![Matching WEBM and FLAC files go into FFmpeg. Only the resulting MPG goes into the loose video folder.](convert-video.svg)
 
-### Desktop cutscenes
+### 2. Open a terminal in that folder
+
+Click the **address bar** at the top of the folder showing those three files (or press **Alt+D**). Type `cmd` and press **Enter**. In the window that opens, type `dir /b` and press Enter. You should see all three names, in any order.
+
+![Press Alt+D in the folder, enter cmd, then run dir /b to check the three files](cutscene-terminal.svg)
+
+If any are missing, check the folder and spelling before continuing. You can also open `powershell` there and use `Get-ChildItem -Name` instead.
+
+### 3. Convert for your device
+
+Copy **one** command below, paste it into that window and press Enter. Wait until the prompt returns. Both commands use the same output name. Move the first result before making another version.
+
+#### Handheld cutscenes
+
+Export at 640×360 to reduce decoding work and file size on handhelds.
+
+```powershell
+.\ffmpeg.exe -i act02start.webm -i act02start.flac -map 0:v:0 -map 1:a:0 -vf "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2" -r 24 -c:v mpeg1video -q:v 5 -c:a mp2 -b:a 128k -ac 2 -ar 44100 -f mpeg ".\act02start.mpg"
+```
+
+#### Desktop cutscenes
 
 For Linux Desktop, try the same conversion on Windows and copy the result beside the Linux launcher under `data/global/video/`. Linux playback still needs testing.
 
 Keep the source resolution. The Act II source tested with v0.500 was 1920×1080 at 24 fps. The Windows build decoded it with MP2 audio. This profile produces larger files than the handheld profile.
 
 ```powershell
-.\ffmpeg.exe -i act02start.webm -i act02start.flac -map 0:v:0 -map 1:a:0 -r 24 -c:v mpeg1video -q:v 3 -maxrate 12M -bufsize 1792k -c:a mp2 -b:a 192k -ac 2 -ar 44100 -f mpeg act02start.mpg
+.\ffmpeg.exe -i act02start.webm -i act02start.flac -map 0:v:0 -map 1:a:0 -r 24 -c:v mpeg1video -q:v 3 -maxrate 12M -bufsize 1792k -c:a mp2 -b:a 192k -ac 2 -ar 44100 -f mpeg ".\act02start.mpg"
 ```
 
-### Handheld cutscenes
+### 4. Find the movie and check the sound
 
-Export at 640×360 to reduce decoding work and file size on handhelds.
+The last argument, `".\act02start.mpg"`, saves the movie **in the terminal's current folder**. In this example you now have a fourth file, **`C:\Games\Cutscenes\act02start.mpg`**. Run `explorer.exe .` (include the dot) to open that folder.
 
-```powershell
-.\ffmpeg.exe -i act02start.webm -i act02start.flac -map 0:v:0 -map 1:a:0 -vf "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2" -r 24 -c:v mpeg1video -q:v 5 -c:a mp2 -b:a 128k -ac 2 -ar 44100 -f mpeg act02start.mpg
-```
+- Play the **MPG** on your PC. Check that you see the scene and hear the right language. The original WEBM may be silent.
+- **No file?** Check the last error in the terminal. If it says “No such file or directory”, check both input names and extensions against step 1.
+- **Prefer another output folder?** Create it first. Replace only the final quoted filename with a full path, for example `"C:\Games\My Videos\act02start.mpg"`. Keep the quotes around paths with spaces.
 
-Create `data/global/video/` inside the port if needed. Copy only the resulting `.mpg` there, even when using `data.zip`. The example file is `data/global/video/act02start.mpg` relative to the port folder on every platform. Recognized names include `d2intro.mpg`, `act02start.mpg`, `act03start.mpg`, `act04start.mpg`, `act04end.mpg`, `d2x_intro.mpg` and `d2x_out.mpg`. FFmpeg on the PC is only needed for this conversion step. In-game handheld recording separately uses a compatible FFmpeg from the firmware or next to the port binary.
+### 5. Copy the finished movie
+
+Create missing folders and copy only the MPG. Keep it outside `data.zip` even if you packed the rest of the game.
+
+| Device | Final location |
+| --- | --- |
+| PortMaster | `ports/sanctuaryunbound/data/global/video/act02start.mpg` on your games card |
+| Windows or Linux | `data/global/video/act02start.mpg` inside the folder containing the game launcher |
+
+![Copy the finished MPG beside the other movies in the loose video folder on the card](cutscene-copy.svg)
+
+### 6. Repeat for the other movies
+
+The first two columns show example paths **relative to** `data/global/video/` for video and `data/local/video/` for sound. Copy each pair into your working folder. In the command, replace `act02start` in all three places with the new name. For example, use `d2intro.webm`, `d2intro.flac` and `d2intro.mpg` for the opening movie.
+
+| Video source | Sound source | Finished file in `data/global/video/` |
+| --- | --- | --- |
+| `d2intro.webm` | `d2intro.flac` | `d2intro.mpg` |
+| `act2/act02start.webm` | `act2/act02start.flac` | `act02start.mpg` |
+| `act3/act03start.webm` | `act3/act03start.flac` | `act03start.mpg` |
+| `act4/act04start.webm` | `act4/act04start.flac` | `act04start.mpg` |
+| `act4/act04end.webm` | `act4/act04end.flac` | `act04end.mpg` |
+| `d2x_intro.webm` | `d2x_intro.flac` | `d2x_intro.mpg` |
+| `act5/d2x_out.webm` | `act5/d2x_out.flac` | `d2x_out.mpg` |
+
+Keep the finished filenames lowercase. All seven MPG files go directly into the same `video/` folder. If a movie plays on your PC but the game skips it, check for an extra act folder or a double extension such as `.mpg.mpg`.
+
+**Playback on handhelds:** Leave `ffmpeg.exe` on your PC. You only need a separate handheld FFmpeg for gameplay recording.
 
 ## Optional gameplay recording
 

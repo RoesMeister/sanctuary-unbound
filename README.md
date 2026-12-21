@@ -55,9 +55,13 @@ Download [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound
 
 1. [Download the archive for your platform](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) under **Assets**.
 2. [Export the game folders](docs/install/INSTALL.md#3-export-the-folders) from your own copy of Diablo II: Resurrected on a Windows PC.
-3. [Install the port](docs/install/INSTALL.md#4-install-on-your-platform) and copy your exported folder or [create a single data.zip](docs/install/INSTALL.md#optional-single-file-game-data). [Cutscenes](docs/install/INSTALL.md#optional-cinematics) are optional.
+3. [Install the port](docs/install/INSTALL.md#4-install-on-your-platform) and copy your exported folder or [create a single data.zip](docs/install/INSTALL.md#optional-single-file-game-data).
 
-[Optional localized voices](docs/install/INSTALL.md#optional-in-game-voices) can be added later without repacking your game data.
+### Optional extras
+
+- [Convert cutscenes with sound, step by step](docs/install/INSTALL.md#optional-cinematics). Use Command Prompt on Windows. The illustrated guide covers all seven filenames and shows where to copy the MPG files, even with `data.zip`.
+- [Pack your game data](docs/install/INSTALL.md#optional-single-file-game-data). Use the PowerShell helper or pack manually if scripts are disabled.
+- [Add localized voices](docs/install/INSTALL.md#optional-in-game-voices), [install Warlock icons](docs/install/INSTALL.md#optional-warlock-skill-icons-and-panels) or [record gameplay](docs/install/INSTALL.md#optional-gameplay-recording).
 
 ![Choose an existing character or the campfire card to create a new one](docs/screenshots/character-select.png)
 

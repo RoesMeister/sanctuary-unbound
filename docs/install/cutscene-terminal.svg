@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="330" viewBox="0 0 1000 330" font-family="Segoe UI,Arial,sans-serif">
+<title>Windows   /   Open Command Prompt in the right folder</title>
+<rect width="1000" height="330" rx="18" fill="#1c101b"/>
+<text x="29" y="46" font-size="25" fill="#ffce78" font-weight="bold">Windows   /   Open Command Prompt in the right folder</text>
+<rect x="28" y="70" width="405" height="232" rx="10" fill="#301e2b" stroke="#975f46"/>
+<text x="48" y="108" font-size="20" font-weight="bold" fill="#ffcf82">File Explorer   ·   Alt+D</text>
+<text x="48" y="146" font-family="Consolas,monospace" font-size="18" fill="#fff2df" xml:space="preserve">C:\Games\Cutscenes</text>
+<text x="48" y="178" font-family="Consolas,monospace" font-size="18" fill="#fff2df" xml:space="preserve"></text>
+<text x="48" y="210" font-family="Consolas,monospace" font-size="18" fill="#fff2df" xml:space="preserve">Type in the address bar</text>
+<text x="48" y="242" font-family="Consolas,monospace" font-size="18" fill="#a4e7ca" xml:space="preserve">cmd</text>
+<text x="48" y="274" font-family="Consolas,monospace" font-size="18" fill="#fff2df" xml:space="preserve">Press Enter</text>
+<rect x="451" y="70" width="520" height="232" rx="10" fill="#301e2b" stroke="#975f46"/>
+<text x="471" y="108" font-size="20" font-weight="bold" fill="#ffcf82">Command Prompt   ·   Check the files</text>
+<text x="471" y="146" font-family="Consolas,monospace" font-size="18" fill="#fff2df" xml:space="preserve">C:\Games\Cutscenes&gt;dir /b</text>
+<text x="471" y="178" font-family="Consolas,monospace" font-size="18" fill="#a4e7ca" xml:space="preserve">act02start.flac</text>
+<text x="471" y="210" font-family="Consolas,monospace" font-size="18" fill="#a4e7ca" xml:space="preserve">act02start.webm</text>
+<text x="471" y="242" font-family="Consolas,monospace" font-size="18" fill="#a4e7ca" xml:space="preserve">ffmpeg.exe</text>
+<text x="471" y="274" font-family="Consolas,monospace" font-size="18" fill="#fff2df" xml:space="preserve">C:\Games\Cutscenes&gt;</text>
+</svg>
