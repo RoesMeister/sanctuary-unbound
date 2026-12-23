@@ -12,8 +12,8 @@ Version 0.603 introduced an experimental Android build. A four-device LAN sessio
 ### Android control goals
 
 - Refine movement, skill switching and the Menu and Inventory controls for different aspect ratios.
-- Tap the health and mana orbs to drink potions. Support direct taps on menu tabs and stat upgrades, with directional navigation as a fallback.
-- Let players adjust touch control size, placement and opacity. Hide the overlay when a controller connects and restore it on disconnect.
+- Test the existing potion orbs and level-up shortcuts on more screen sizes. Extend direct touch selection to more tabs and keep directional navigation available.
+- Let players adjust touch control size, placement and opacity. Check that the overlay returns reliably after disconnecting a controller.
 
 ## Current testing priorities
 
@@ -36,7 +36,7 @@ We want to keep these features optional so you can choose what helps you and kee
 - **Death Recap.** Show which enemies hit you and how much damage you took by type in the last few seconds before death.
 - **Loot beams (available in v0.602).** Test visibility and performance on compact displays.
 - **Loot sounds (available in v0.602).** Test the optional alerts alongside the existing rune and jewel sounds on handheld speakers.
-- **Runeword Encyclopedia.** Browse recipes in-game, check rune order and compatible bases, and see which runes you already have.
+- **[Runeword Encyclopedia and Horadric Cube Guide](docs/install/INSTALL.md#crafting-guides) (available in v0.603).** Test ingredient detection and item transfers with full inventories.
 - **Advanced character statistics (first version in v0.602).** Show totals for bonuses such as Magic Find, life steal and cast speed, with breakpoints where we can verify them.
 
 ### More ideas
@@ -45,7 +45,7 @@ We want to keep these features optional so you can choose what helps you and kee
 - **Controller-friendly stash filters.** Cycle through item categories and dim unrelated items without moving anything.
 - **Built-in loot filter presets.** Offer starting profiles for beginners, leveling, endgame and stricter filtering.
 - **Web-based loot filter editor.** Build a filter in a browser and export it for use on a PC or handheld.
-- **Companion positioning.** Give summons room to spread out while following and fighting. Test mixed groups in narrow passages and keep gameplay rules synchronized across LAN players.
+- **Companion positioning (improved in v0.603).** Test mixed groups in narrow passages and check that movement stays synchronized across LAN players.
 
 ### Research — higher-resolution sprites
 
@@ -66,7 +66,7 @@ If the starting player leaves, the next local player on the host device takes ov
 
 ## Ideas to explore
 
-- **Classic MPQ archives.** Investigate direct loading alongside loose files and the existing uncompressed ZIP option. MPQ loading is not currently supported.
+- **Classic Diablo II + Lord of Destruction files (research).** Investigate importing a player's own MPQ archives, including classic audio, text and cinematics. Test whether both data sources can share a LAN session. The current release still requires Resurrected files.
 - **More platforms.** Investigate a macOS build and test packaging, controller support and performance.
 - **Borrow or transfer a character over LAN.** In the character picker, browse characters offered by another device on the local network. The owner gets a **Borrow / Transfer / Decline** prompt. **Borrow** lets a guest play their character on the host's TV, including split-screen, while their handheld can be off. When the session ends, the host keeps the temporary save and prompts the guest to reopen the game on their device. Sync XP, inventory and personal stash back, keeping the guest’s own campaign intact, then remove the temporary character from the host's list once the handoff is confirmed. Keep the original save on the owner's device until sync succeeds. **Transfer** permanently moves the character to the receiving player profile after the destination confirms it saved the character. The host can also use this flow while setting up a solo session. Shared stash contents stay with the host's game.
 - **Sync your own character across devices.** Pick up where you left off when moving between your PC and handheld. Explore local-network sync with a clear choice if both devices have played the character since the last sync.

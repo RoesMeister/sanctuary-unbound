@@ -2,6 +2,8 @@
 
 ## Which version should I download?
 
+**Game files required.** Use your own PC copy of Diablo II: Resurrected from either [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both work. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali. [How to export your game files](docs/install/INSTALL.md#2-open-your-copy-of-resurrected)
+
 > **Installing for the first time or updating manually?** On Windows and Linux, choose the file starting with **Sanctuary-Unbound**. Skip both `Reimagined-Port` files. They contain the same game and are only there for older automatic updaters.
 
 Choose **one** package for your device. If you're updating, **back up your entire `save/` folder first**.
@@ -19,7 +21,7 @@ Choose **one** package for your device. If you're updating, **back up your entir
 
 [Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Release notes for v0.603](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.603) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
 
-**LAN cross-play tested on four devices in one session** — Windows, PortMaster, Android and a Lenovo Legion Go running SteamOS. Use v0.603 on every device and connect before starting. On the Legion Go, explicitly select **Enable Steam Input** in the game's Steam controller properties.
+**LAN cross-play** works across Windows, PortMaster, Linux Desktop and Android. [See the four-device test and how to set up a session](#lan-cross-play).
 
 ## Highlights in v0.603
 
@@ -42,7 +44,13 @@ Choose **one** package for your device. If you're updating, **back up your entir
 - **Potion belts** refill from your inventory. Each column has its own timer, so one spare potion only starts one refill.
 - **[Xbox, Nintendo and PlayStation controllers](docs/install/INSTALL.md#default-face-buttons)** use consistent button positions across layouts. The right button confirms and the bottom button goes back. Choose dual-stick, single-stick or stickless controls.
 
-[Previous release notes](docs/release-v0602.md#changes-since-v0601)
+### Explore and craft
+
+[![Original automap showing the camp, river, waypoint and NPCs](docs/screenshots/automap.png)](docs/install/INSTALL.md#original-automap-graphics)
+
+The full map and corner map use the original artwork. If you see simple outlines, [add the three automap files](docs/install/INSTALL.md#original-automap-graphics).
+
+In single-player, open the **Horadric Cube Guide** from the Cube or the **Runeword Encyclopedia** from your stash. [Check ingredients and transfer items](docs/install/INSTALL.md#crafting-guides).
 
 ## Platforms
 
@@ -84,7 +92,7 @@ Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunboun
 
 - **Local co-op.** Play with up to two people on compact displays. Four-player local co-op is experimental on supported widescreen setups.
 - **Dynamic split-screen.** Share a view when nearby. The screen splits as players move apart or open individual menus.
-- **LAN cross-play.** Up to eight players can play together across Windows PCs and PortMaster handhelds. Use the same release on every device. Linux Desktop LAN is experimental.
+- **[LAN cross-play](#lan-cross-play).** Play with up to eight people across devices. Linux Desktop and Android support is experimental.
 - **Join in the lobby.** All devices must connect before the game starts. A device cannot join or reconnect to a running session. Reconnecting a local controller is a separate action.
 - **[Keyboard controls](docs/install/INSTALL.md#keyboard-controls-experimental) are experimental.** Play solo or share one keyboard in local co-op. One player uses WASD and the other uses the arrow keys.
 - **Set up your controller.** Remap buttons and assign primary and secondary skill sets. Adjust the HUD and display for your screen, with optional scanlines and CRT curvature.
@@ -98,13 +106,30 @@ Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunboun
 
 [See the controller layout, languages and more gameplay screenshots](docs/screenshots/README.md)
 
-### Share your character — preview
+### LAN cross-play
 
-The next update lets you export a PNG from **Stats**. A living hero appears in their equipped gear. A fallen Hardcore hero's memorial shows the moment they died. Both include lifetime records, gear and defeated bosses.
+<a href="docs/screenshots/lan-crossplay.jpg"><img align="right" width="230" src="docs/screenshots/lan-crossplay.jpg" alt="The Rogue Encampment on a Windows PC, a PortMaster handheld and a Legion Go running SteamOS"></a>
 
-<a href="docs/screenshots/README.md#shareable-character-cards"><img src="docs/screenshots/softcore-profile.png" width="360" alt="Softcore character profile with equipped gear and lifetime records"></a>
+We tested four devices in one game. The photo shows Windows, a PortMaster handheld and a Lenovo Legion Go running SteamOS. An Android phone joined the same session and took the photo.
 
-[Compare the Softcore, Hardcore and memorial examples](docs/screenshots/README.md#shareable-character-cards). These previews use simulated statistics from a test build.
+1. Connect every device to the same local network and run the same game version.
+2. Host a LAN game on one device. Join from the others and choose characters in the lobby.
+3. Start once everyone is ready. A new or disconnected device cannot join a game already in progress.
+
+**Legion Go on SteamOS:** In Steam, open the game's controller properties and select **Enable Steam Input**. The default setting gave us inconsistent controls. [Linux setup](docs/install/INSTALL-LINUX.md)
+
+<br clear="right">
+
+### Share your character
+
+On **Choose Character**, highlight a single-player save and choose **Stats → Export PNG**. Find your card in `screenshots/profiles/`. Living heroes appear in their equipped gear. A fallen Hardcore hero's memorial shows the fatal hit.
+
+| Softcore | Hardcore | Hardcore memorial |
+| --- | --- | --- |
+
+| [![Softcore profile](docs/screenshots/softcore-profile.png)](docs/screenshots/softcore-profile.png) | [![Living Hardcore hero](docs/screenshots/hardcore-profile.png)](docs/screenshots/hardcore-profile.png) | [![Hardcore memorial](docs/screenshots/fallen-hardcore.png)](docs/screenshots/fallen-hardcore.png) |
+
+These examples use simulated records for the same test hero. [See what the cards include](docs/screenshots/README.md#shareable-character-cards) or [learn how to keep the death image when moving a save](docs/install/INSTALL.md#character-statistics-and-hardcore).
 
 ## Updates and community
 

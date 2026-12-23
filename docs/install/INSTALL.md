@@ -10,7 +10,7 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 
 ## 1. Get the software
 
-- Install your own copy of Diablo II: Resurrected on the PC you will use for the export. [Diablo II: Resurrected on Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected)
+- Install your own PC copy of Diablo II: Resurrected from [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both versions work with the same export steps. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali.
 - Download the Windows build of CASC Modern from the author's release page. The steps below use version 0.4.0. [CASC Modern releases](https://github.com/TrayHard/casc-modern/releases)
 - For a handheld, install PortMaster if your firmware does not already have it. [Official PortMaster setup guide](https://portmaster.games/installation/installing-portmaster/)
 - Open [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) and expand **Assets**. Choose one download below. The examples use v0.603. For later releases, use the version number shown there.
@@ -27,6 +27,7 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 ## 2. Open your copy of Resurrected
 
 1. Close Diablo II: Resurrected.
+   If you installed it through Steam, right-click the game in your Library and choose **Manage → Browse local files** to find the folder for step 3.
 2. Open CASC Modern and select **Open storage…**.
 3. Select the game installation folder itself, where you can see both `.build.info` and `Data`. The app will then show a virtual folder tree.
 4. Open `data` and locate `global`, `local` and `hd`. On some installations these appear under `data/data`.
@@ -262,6 +263,8 @@ The archive uses the ZIP Store method. This option bundles your files for copyin
 
 If the map already shows blue rivers, paths and detailed walls, you can skip this step. Older exports may only show simple outlines. The port falls back to those outlines if the map table or main graphics file is missing.
 
+![Detailed automap with the river, paths and waypoint in the Rogue Encampment](../screenshots/automap.png)
+
 ### Add the files alongside an existing data.zip
 
 These steps apply to PortMaster, Windows and Linux Desktop. **Keep your existing `data.zip` in place.** You can add just the three files below without unpacking or rebuilding it.
@@ -437,6 +440,17 @@ In the local co-op lobby, press **Enter** for the WASD layout. When the next pla
 On the single-player **Choose Character** screen, highlight a save and press the top face button for **Stats**. Use left and right to check attributes, lifetime records and death history. In game, compare your base attributes with equipment bonuses and check the four skills in your active set.
 
 **Hardcore death is permanent.** Check the confirmation before starting. Selecting a fallen hero opens their memorial. Hardcore and regular characters have separate shared stashes.
+
+The game automatically saves a Hardcore memorial in `screenshots/memorials/` when the character dies. Back up this folder along with `save/` to keep the death image when moving to another device.
+
+To share a card, open **Stats → Export PNG** from character selection. The PNG goes in `screenshots/profiles/`. You can inspect gear on both living and fallen heroes. [Compare the three example cards](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/screenshots/README.md#shareable-character-cards).
+
+### Crafting guides
+
+Both guides are available in single-player.
+
+- **Horadric Cube Guide** — Once you have the Cube, open it and select the guide. Pick a recipe, review the ingredients and confirm the transfer. In town you can draw from your stash. Outside town you can only use the Cube and inventory. Return to the Cube and press **Transmute** to craft.
+- **Runeword Encyclopedia** — Open the guide from your stash. Check the required base type, exact socket count and rune order. Transfer the runes to your inventory, then insert them into the non-magical socketed item in the listed order. Runewords do not use the Cube.
 
 ### Loot beams and sounds
 

@@ -2,7 +2,7 @@
 
 [Installation and controls](../install/INSTALL.md#first-launch-and-controls) · [Latest release](https://github.com/RoesMeister/sanctuary-unbound/releases/latest)
 
-These examples use test characters and staged drops. Button labels may vary with your layout.
+The LAN photo shows a real play session. The gameplay examples use test characters and staged drops. Button labels vary with your layout.
 
 ## Loot beams
 
@@ -24,7 +24,7 @@ Selecting a fallen Hardcore character opens their record. This simulated death s
 
 ## Shareable character cards
 
-**Preview of the next update.** These three PNGs use the same test hero and simulated records so you can compare the layouts. Select a card to see it at full size.
+Character cards are available in v0.603. These examples use the same test hero and simulated records. Select a card to view it at full size.
 
 | Softcore | Hardcore | Hardcore memorial |
 | --- | --- | --- |
@@ -49,6 +49,18 @@ Choose a class at the campfire before entering a name.
 ## First steps in Act I
 
 ![A new single-player Barbarian beside the fire in the Rogue Encampment](single-player.png)
+
+## Original automap
+
+The river, paths, tents, NPCs and waypoint are visible over the game world. [Restore the detailed map if you only see outlines](../install/INSTALL.md#original-automap-graphics).
+
+![The Rogue Encampment with the original automap enabled](automap.png)
+
+## LAN cross-play
+
+We played one session across Windows, PortMaster, SteamOS and Android. The Android phone took this photo, so three screens are visible. [Set up a LAN game](../../README.md#lan-cross-play).
+
+<a href="lan-crossplay.jpg"><img src="lan-crossplay.jpg" width="480" alt="A Windows laptop, PortMaster handheld and Legion Go in the same camp"></a>
 
 ## Four-player local co-op
 
