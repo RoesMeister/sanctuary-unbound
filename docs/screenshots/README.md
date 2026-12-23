@@ -22,6 +22,20 @@ Selecting a fallen Hardcore character opens their record. This simulated death s
 
 ![Example Hardcore memorial for Aldric with a screenshot and a summary of the fatal hit](hardcore-memorial.png)
 
+## Shareable character cards
+
+**Preview of the next update.** These three PNGs use the same test hero and simulated records so you can compare the layouts. Select a card to see it at full size.
+
+| Softcore | Hardcore | Hardcore memorial |
+| --- | --- | --- |
+| [![Softcore profile with six deaths](softcore-profile.png)](softcore-profile.png) | [![Living Hardcore Barbarian with equipped gear and assists used](hardcore-profile.png)](hardcore-profile.png) | [![Fallen Hardcore Barbarian with a screenshot of the fatal hit](fallen-hardcore.png)](fallen-hardcore.png) |
+
+Select a single-player save, open **Stats** and choose **Export PNG**. The game saves the image in `screenshots/profiles/` inside the game folder. You choose whether to share it.
+
+- **Character Profile** shows your hero wearing their saved gear. Softcore or Hardcore identifies the character mode. Normal, Nightmare or Hell is the difficulty.
+- **Hardcore Memorial** uses the original death screenshot and records the fatal hit. Keep the matching file in `screenshots/memorials/` when moving a fallen hero to another device.
+- Both cards show your biggest hits, closest call, highest rune, total runes collected and other records. Only bosses and named enemies you have defeated appear by name.
+
 ## Character selection
 
 Choose a saved character or select the campfire card to create one.

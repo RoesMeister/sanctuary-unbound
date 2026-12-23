@@ -86,6 +86,14 @@ Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunboun
 
 [See the controller layout, languages and more gameplay screenshots](docs/screenshots/README.md)
 
+### Share your character — preview
+
+The next update lets you export a PNG from **Stats**. A living hero appears in their equipped gear. A fallen Hardcore hero's memorial shows the moment they died. Both include lifetime records, gear and defeated bosses.
+
+<a href="docs/screenshots/README.md#shareable-character-cards"><img src="docs/screenshots/softcore-profile.png" width="360" alt="Softcore character profile with equipped gear and lifetime records"></a>
+
+[Compare the Softcore, Hardcore and memorial examples](docs/screenshots/README.md#shareable-character-cards). These previews use simulated statistics from a test build.
+
 ## Updates and community
 
 - [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases) lists downloads, changes and known issues by version. See also the [v0.600 renaming notes](docs/release-v0600.md) and [detailed changelog](scripts/handheld-package/CHANGELOG-AFTER-V0.302.md).
