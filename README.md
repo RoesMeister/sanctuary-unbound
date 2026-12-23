@@ -2,6 +2,8 @@
 
 ## Which version should I download?
 
+> **Installing for the first time or updating manually?** On Windows and Linux, choose the file starting with **Sanctuary-Unbound**. Skip both `Reimagined-Port` files. They contain the same game and are only there for older automatic updaters.
+
 Choose **one** package for your device. If you're updating, **back up your entire `save/` folder first**.
 
 | Platform | Download v0.603 |
@@ -9,9 +11,7 @@ Choose **one** package for your device. If you're updating, **back up your entir
 | Windows x64 | [Sanctuary-Unbound-v0.603-Windows.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Windows.zip) |
 | Linux Desktop x86-64 (experimental) | [Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz) |
 | PortMaster ARM64 | [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/sanctuaryunbound.zip) |
-| Android ARM64 (experimental) | [Android 8+ APK](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) · [Setup](docs/install/INSTALL.md#android-arm64-experimental) |
-
-> **Installing manually?** Ignore the two files starting with `Reimagined-Port`. They contain the same game builds under the old names so older automatic updaters can still find them.
+| Android ARM64 (experimental) | [Android 8+ APK](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) · [Setup](docs/install/INSTALL.md#android-arm64-experimental) · [Touch controls](docs/install/INSTALL.md#android-touch-controls-experimental) |
 
 ![Sanctuary Unbound](assets/branding-v0600/GitHub.png)
 
@@ -23,7 +23,7 @@ Choose **one** package for your device. If you're updating, **back up your entir
 
 ## Highlights in v0.603
 
-- **Android preview** with landscape touch controls and physical controller support.
+- **Android preview** with the [first experimental touch layout](docs/install/INSTALL.md#android-touch-controls-experimental) and physical controller support.
 - **Original automap graphics** on the full and corner maps. [Add missing files without rebuilding your desktop or PortMaster ZIP](docs/install/INSTALL.md#original-automap-graphics).
 - **Smoother split-screen transitions**, widescreen HUD improvements, three video scaling modes and a fix for a LAN desync when players move apart.
 - **Singleplayer crafting guides** in the Horadric Cube and stash. Check ingredients and move them into place before crafting.

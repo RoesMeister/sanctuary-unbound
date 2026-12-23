@@ -1,6 +1,13 @@
 ## Sanctuary Unbound v0.603
 
-**Manual downloads** — Choose the Sanctuary-Unbound Windows ZIP, Linux tar.gz, Android ARM64 APK or `sanctuaryunbound.zip` for PortMaster. The two `Reimagined-Port` packages support older desktop updaters. [Installation guide](https://github.com/RoesMeister/sanctuary-unbound/blob/v0.603/docs/install/INSTALL.md)
+**Installing for the first time or updating manually?** On Windows and Linux, choose the file starting with **Sanctuary-Unbound**. Skip both `Reimagined-Port` files. They contain the same game and are only there for older automatic updaters.
+
+- **Windows** — [`Sanctuary-Unbound-v0.603-Windows.zip`](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Windows.zip)
+- **Linux / SteamOS** — [`Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz`](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz)
+- **PortMaster** — [`sanctuaryunbound.zip`](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/sanctuaryunbound.zip)
+- **Android** — [`Sanctuary-Unbound-Android-ARM64-experimental-10.apk`](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk)
+
+[Installation guide](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md) · [Android step by step](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md#android-arm64-experimental) · [Touch controls diagram](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md#android-touch-controls-experimental)
 
 **Before updating**, back up your entire `save/` folder, including your shared stash. Keep your existing game data and use the same version on every device for LAN play.
 
@@ -19,6 +26,8 @@ On PortMaster, both `data/` and `data.zip` go in `ports/sanctuaryunbound/`. Loos
 [Step-by-step instructions and folder layout](https://github.com/RoesMeister/sanctuary-unbound/blob/v0.603/docs/install/INSTALL.md#original-automap-graphics)
 
 ### Android preview · ARM64
+
+This is the first experimental touch layout. Feedback on button placement and size is welcome.
 
 - Import your own uncompressed `data.zip` (Store mode, with `data/` at the top level). Android keeps the imported copy in private app storage. Install updates over the existing app. Uninstalling can erase your saves.
 - Play in landscape with touch controls or a controller. Connecting a controller hides the touch overlay.

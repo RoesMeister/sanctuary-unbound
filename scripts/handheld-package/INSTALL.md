@@ -2,7 +2,7 @@
 
 Sanctuary Unbound is an unofficial Diablo II port. You need your own game files. **Upgrading? Back up the entire save folder before installation.** See [Updating an existing installation](#updating-an-existing-installation).
 
-**First install?** Export the game data once on a Windows PC. Choose [loose files](#4-install-on-your-platform) for the simplest setup or [one data.zip](#optional-single-file-game-data) for an easier transfer. Both methods work on all three platforms.
+**First install?** Export the game data once on a Windows PC. Choose [loose files](#4-install-on-your-platform) for the simplest setup or [one data.zip](#optional-single-file-game-data) for an easier transfer. Windows, Linux and PortMaster support both methods. **Android requires an uncompressed ZIP.** [Follow the Android instructions](#android-arm64-experimental).
 
 [Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](INSTALL-LINUX.md) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Android](#android-arm64-experimental) · [Automap](#original-automap-graphics) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
 
@@ -22,7 +22,7 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 | Linux x86-64 | `Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz` | `Sanctuary Unbound.sh` |
 | Android 8+ ARM64 | `Sanctuary-Unbound-Android-ARM64-experimental-10.apk` | [Install the APK](#android-arm64-experimental) |
 
-Files starting with `Reimagined-Port-` are duplicates for older automatic updaters. Skip them, the **Source code** archives and the optional checksum list for a normal installation.
+**Installing for the first time or updating manually?** On Windows and Linux, choose the file starting with **Sanctuary-Unbound**. Skip both `Reimagined-Port` files. They contain the same game and are only there for older automatic updaters. Skip the **Source code** archives and checksum list for a normal installation.
 
 ## 2. Open your copy of Resurrected
 
@@ -100,13 +100,55 @@ Copy your exported `data/` folder or your [packed data.zip](#optional-single-fil
 
 ### Android ARM64 (experimental)
 
-1. On your PC, [create a Store mode data.zip](#optional-single-file-game-data) from your own Resurrected export. The archive must contain `data/global/` and `data/local/`. Include the [automap files](#original-automap-graphics) before packing.
-2. Copy the ZIP and the [v0.603 APK](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) to Downloads on your Android device. Allow enough space for a second copy of the ZIP.
-3. Open the APK and confirm installation. If prompted, allow your file manager to install this app. You can turn that permission off afterwards.
-4. Launch the app, tap **data.zip** and select the archive. Wait for the import to finish. Once the game starts, you can delete the copy in Downloads. The game uses its private copy.
-5. Play in landscape. A controller hides the touch controls. Tap the life and mana globes to use potions and the red + buttons to spend points.
+You need an ARM64 Android device running Android 8.0 or later, the **APK** (the app) and **data.zip** (your own game files). Game data is not included in the APK.
 
-**Updates and saves.** Install a newer signed APK over the existing installation. Uninstalling or clearing app storage can erase saves and imported data. Android uses its own imported archive. Adding loose files to Downloads does not update it.
+#### 1. Prepare data.zip on your PC
+
+Already using a working, uncompressed `data.zip` on PC or PortMaster? You can reuse it. Check that it includes any [automap files](#original-automap-graphics) or other extras you keep outside the ZIP. Android only imports the archive.
+
+1. Follow [steps 2 and 3](#2-open-your-copy-of-resurrected) to export `global` and `local` from your own copy of Diablo II: Resurrected using CASC Modern.
+2. Add any optional files before packing. Use the [Windows packing guide](#create-datazip-with-powershell-on-windows) or select the **data** folder in 7-Zip, choose **Add to archive…**, set **Archive format** to **zip** and **Compression level** to **Store**. Name it `data.zip`.
+3. Open the ZIP to check the layout. You should see one `data` folder at the top. Both `global` and `local` must contain files.
+
+```text
+data.zip
+└── data/
+    ├── global/
+    ├── local/
+    └── hd/        (optional)
+```
+
+#### 2. Transfer the files
+
+1. Download [Sanctuary-Unbound-Android-ARM64-experimental-10.apk](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) for v0.603.
+2. Connect your phone to your PC by USB, unlock it and choose **File transfer** in the USB notification.
+3. Copy the APK and `data.zip` into **Download** on the phone. Leave the ZIP intact. If you downloaded the APK on your phone, only copy the ZIP.
+4. Allow room for two copies of the archive during import. A 3 GB ZIP needs about 6 GB free before transfer, plus space for the app and saves.
+
+#### 3. Install and start the game
+
+1. Open **Files → Downloads** on your phone and tap the APK.
+2. If Android asks for permission, open **Settings**, allow this file manager to install apps from this source, then return and tap **Install**. You can turn the permission off again after installation.
+3. Tap **Open**. On the first screen, tap **data.zip** and select **Downloads → data.zip**.
+4. Wait while the counter increases. The game starts automatically after the import. Once you reach the main menu, you can delete the ZIP and APK from Downloads. Keep your original ZIP on your PC.
+
+**Import failed?** Check free internal storage, confirm that you used **Store** and check for an extra folder such as `data/data/global/`. Correct the ZIP and tap **data.zip** again.
+
+#### 4. Controls and updates
+
+- [See the Android touch controls](#android-touch-controls-experimental). Connecting a gamepad hides the touch controls automatically.
+- For LAN play, use the same release on every device and join the lobby before starting.
+- When the app offers an update, tap **OK** to download it. Open the new APK from **Downloads** and choose **Update**. Tap **Cancel** to keep playing.
+- **Keep the existing app installed.** Uninstalling or clearing app storage can erase your characters and imported data. Replacing the ZIP in Downloads after the first import does not change the app’s private copy.
+
+#### Android troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| Import fails | Free up internal storage. Check that the ZIP uses Store and contains files under both `data/global/` and `data/local/`. |
+| Only simple map outlines appear | Include the [automap files](#original-automap-graphics) when preparing your ZIP. |
+| Touch buttons are missing | Disconnect your gamepad or tap the small + if you hid the controls. |
+| Cannot join a LAN game | Connect to the same local network, use the same release and join the lobby before the game starts. |
 
 ### Linux Desktop (experimental)
 
@@ -354,6 +396,14 @@ In the pause menu, choose **Record Gameplay**, return to the game, and then choo
 Select a saved character or the campfire card to create one. Open **Controls** to check your assigned buttons. The controller diagram below shows an example layout. If you have only one stick or no sticks, choose the corresponding layout under **Button Mapping**.
 
 ![Controller diagram showing the actions assigned to each button](controller-layout.png)
+
+### Android touch controls (experimental)
+
+This is the first version of the Android touch layout. Button placement and size may change based on your feedback. Connect a controller to hide the touch controls automatically.
+
+![Android touch controls with labelled buttons](android-controls.png)
+
+In menus, the movement stick becomes a D-pad. With the default layout, tap the right button to confirm or the bottom button to go back. Tap a red **+** when you level up to spend attribute or skill points.
 
 ### Default face buttons
 
