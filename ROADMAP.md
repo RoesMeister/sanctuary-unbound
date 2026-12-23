@@ -2,6 +2,18 @@
 
 These priorities and ideas may change. See [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases) for shipped changes and [Platforms](README.md#platforms) for current support.
 
+## Release order
+
+1. **Stabilize the next release.** Verify controller input on SteamOS and Linux Desktop, LAN stability on real devices, split-screen cameras and HUDs, summons, character profiles, Hardcore memorials and both recipe guides. Run the startup and multiplayer checks before releasing Windows, Linux Desktop and PortMaster together.
+2. **Improve LAN play across devices.** Support joining, leaving and reconnecting during a session, including split-screen guests on connected devices. Allow up to eight simultaneous players, reuse free slots for different characters and keep the session running while at least one player remains on the host device. Test the world progression options below.
+3. **Android after the LAN improvements.** Aim for an APK with optional touchscreen controls, automatic switching to regular gamepads, compatible saves and the same game data layout, including `data.zip`. Verify LAN cross-play with Windows, Linux and PortMaster. Early input prototypes may be tested separately before Android is ready for release.
+
+### Android control goals
+
+- Use a left movement stick, four skill buttons, a secondary skill switch, a weapon switch and Start and Select at the top.
+- Tap the health and mana orbs to drink potions. Support direct taps on menu tabs and stat upgrades, with directional navigation as a fallback.
+- Let players adjust touch control size, placement and opacity. Hide the overlay when a controller connects and restore it on disconnect.
+
 ## Current testing priorities
 
 - **Four-player local co-op.** Test controller assignment and local controller reconnection, split-screen transitions, menus and performance on widescreen devices.
@@ -54,7 +66,7 @@ If the starting player leaves, the next local player on the host device takes ov
 ## Ideas to explore
 
 - **Classic MPQ archives.** Investigate direct loading alongside loose files and the existing uncompressed ZIP option. MPQ loading is not currently supported.
-- **More platforms.** Investigate macOS and Android handheld builds. Each needs its own packaging, controller and performance testing.
+- **More platforms.** Investigate a macOS build and test packaging, controller support and performance.
 - **Borrow or transfer a character over LAN.** In the character picker, browse characters offered by another device on the local network. The owner gets a **Borrow / Transfer / Decline** prompt. **Borrow** lets a guest play their character on the host's TV, including split-screen, while their handheld can be off. When the session ends, the host keeps the temporary save and prompts the guest to reopen the game on their device. Sync XP, inventory and personal stash back, keeping the guest’s own campaign intact, then remove the temporary character from the host's list once the handoff is confirmed. Keep the original save on the owner's device until sync succeeds. **Transfer** permanently moves the character to the receiving player profile after the destination confirms it saved the character. The host can also use this flow while setting up a solo session. Shared stash contents stay with the host's game.
 - **Sync your own character across devices.** Pick up where you left off when moving between your PC and handheld. Explore local-network sync with a clear choice if both devices have played the character since the last sync.
 - **Offline device-to-device play.** Explore whether a direct wired connection can support LAN play on handhelds without a Wi-Fi network.
