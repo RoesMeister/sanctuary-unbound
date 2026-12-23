@@ -1,7 +1,9 @@
 #ifndef MENU_H
 #define MENU_H
 
+#include <stdint.h>
 #include "input.h"
+void menu_profile_ground(int cls,int x,int y,uint8_t *pixels);
 
 typedef enum {
     MENU_NONE,

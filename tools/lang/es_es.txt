@@ -423,3 +423,99 @@
 1241	La muerte es permanente. No podrás resucitar.
 1242	Hardcore y Softcore tienen alijos compartidos distintos.
 1243	Crear personaje Hardcore
+1244	Sin desgaste
+1245	Se registra para siempre para todos
+1246	A: Activar   B: Cancelar
+1247	Ayudas usadas
+1248	Sin EXP ni botín salvo objetos de misión.
+1249	Mitad de EXP y mitad de daño en ataques con maná.
+1250	Sin bonificaciones al correr.
+1251	Cae un 10% menos de oro.
+1252	No: cae un 25% menos de oro.
+1253	BATERÍA
+1254	Mostrar el icono y el porcentaje de batería.
+1255	ESCALADO
+1256	Nítido
+1257	Píxel exacto
+1258	Suave
+1259	Para ver píxeles cuadrados en Píxel exacto, pon la curvatura CRT a cero.
+1260	Enciclopedia de palabras rúnicas
+1261	Consulta el orden de las runas, las bases y los bonus.
+1262	Verde: en el inventario o en el cubo
+1263	armas
+1264	espadas
+1265	hachas
+1266	mazas
+1267	porras
+1268	martillos
+1269	cetros
+1270	dagas
+1271	lanzas
+1272	bastones
+1273	varitas
+1274	garras
+1275	armaduras
+1276	cascos
+1277	escudos
+1278	grimorios
+1279	Solo en la ciudad
+1280	Lleva el cubo en el inventario
+1281	Guarda primero el objeto que llevas en la mano
+1282	Faltan ingredientes
+1283	Error de transferencia
+1284	No hay espacio suficiente
+1285	Cubo listo
+1286	Verde: disponible   A: Llenar cubo
+1287	¿Llenar el cubo?
+1288	Los demás objetos irán al alijo o al inventario.
+1289	A: Llenar cubo   B: Cancelar
+1290	Marco verde: tienes todos los ingredientes.
+1291	1. Elige un objeto no mágico del tipo indicado.
+1292	2. Debe tener el número exacto de huecos, todos vacíos.
+1293	3. Pasa las runas del alijo al inventario.
+1294	4. Engarza las runas en orden, de izquierda a derecha.
+1295	La última activa la palabra. No uses el cubo.
+1296	El nivel solo importa al equipar el objeto.
+1297	Verde: runas y base   A: Recoger runas
+1298	Solo se mueven las runas. Tú eliges la base.
+1299	¿Recoger runas?
+1300	A: Recoger runas   B: Cancelar
+1301	LB/RB: pestañas. Pulsa arriba en la primera receta para ir a ellas.
+1302	Arriba/abajo: receta   Izq./der.: objeto   LB/RB: pestañas   B: volver
+1303	Élites abatidos
+1304	Campeones
+1305	Únicos
+1306	Jefes con nombre
+1307	Aún no se han registrado jefes con nombre.
+1308	Clon de Diablo
+1309	Uber Diablo
+1310	Uber Baal
+1311	Uber Mefisto
+1312	Uber Izual
+1313	Uber Duriel
+1314	Élites con nombre
+1315	Vida perdida
+1316	Maná gastado
+1317	Orejas recogidas
+1318	Vida mínima
+1319	Daño infligido
+1320	Golpes críticos
+1321	Únicos hallados
+1322	Runas halladas
+1323	Runa más alta
+1324	Jugadores abatidos
+1325	Muertes del mercenario
+1326	Perfil del personaje
+1327	Equipo
+1328	Y: Exportar PNG
+1329	PNG guardado en screenshots/profiles/
+1330	No se pudo exportar el PNG
+1331	A: Ver equipo
+1332	Arriba/Abajo: Objeto   B: Volver
+1333	A: Página siguiente
+1334	Durabilidad: %d / %d
+1335	Izq./der. o LB/RB: pestañas   Arriba/abajo: receta   B: volver
+1336	Solo puedes usar el alijo en la ciudad.
+1337	Fuera de la ciudad, lo que sobra va al inventario.
+1338	Verde: inventario o cubo   A: Llenar cubo
+1339	Menú

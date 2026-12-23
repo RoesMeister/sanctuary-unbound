@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">Elige tu data.zip sin comprimir. Se copiará al espacio privado de la aplicación.</string>
+    <string name="failed">Error de importación. Comprueba el espacio libre y las carpetas data/global y data/local del ZIP sin comprimir.</string>
+    <string name="update_apk">¿Descargar la actualización de GitHub? Abre el APK en Descargas para instalarla. Cancela para seguir jugando.</string>
+</resources>

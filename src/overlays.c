@@ -133,6 +133,9 @@ void overlays_add(const char *name, int at, int id, float x, float y, int ticks)
         }
     if (slot >= 0 && ticks > 0) {
         s_ov[slot].ticks = s_ov[slot].age + ticks;
+        /* A fresh application also confirms ownership after a warp. */
+        s_ov[slot].x = x;
+        s_ov[slot].y = y;
         return;
     }
     static uint32_t seed = 12345u;

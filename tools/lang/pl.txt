@@ -895,7 +895,30 @@
 894	Czekam na gracza %d
 895	Do sieci lokalnej otwórz grę przez d2port-servidor
 
+896	Ten najemnik nie może używać tarczy
+897	Wskrześ najemnika u werbownika
+898	Włócznia lub broń drzewcowa
+899	Tarcza (niedostępna)
+900	Prędkość chodu
+901	Prędkość biegu
+902	Bez wytrzymałości
+903	Tylko %s
+904	Identyfikacja
+905	Bez identyfikacji
+906	Rozmiar opisów
+907	Zidentyfikuj przedmioty
+908	Niezidentyfikowany
+909	Niezidentyfikowany przedmiot
+910	Zidentyfikowano przedmiot
+911	Zidentyfikowano przedmioty
+912	Wszystkie przedmioty zidentyfikowane
+913	Brak zwoju identyfikacji w ekwipunku
+914	A: Podnieś  X: Identyfikuj  RB: Wyrzuć  B: Zamknij
 915	TRYB BOGA
+916	Rozmiar nazw łupów
+917	Ukryj łupy
+918	Rozmiar minimapy
+919	Inne kolory mapy
 920	FILTR ŁUPÓW
 921	ZAWSZE POKAZUJ SPRZĘT Z GNIAZDAMI
 922	ZRÓB ZRZUT EKRANU
@@ -1236,3 +1259,99 @@
 1241	Śmierć jest ostateczna. Nie możesz się odrodzić.
 1242	Tryby Hardcore i Softcore mają osobne wspólne skrytki.
 1243	Stwórz postać Hardcore
+1244	Bez zużycia
+1245	Trwały wpis dla wszystkich graczy
+1246	A: Włącz   B: Anuluj
+1247	Użyte ułatwienia
+1248	Bez PD i łupów poza przedmiotami zadań.
+1249	Połowa PD i połowa obrażeń ataków z maną.
+1250	Bez premii do biegu.
+1251	O 10% mniej złota z łupów.
+1252	Wył.: o 25% mniej złota z łupów.
+1253	BATERIA
+1254	Pokazuj ikonę baterii i procent naładowania.
+1255	SKALOWANIE
+1256	Ostry
+1257	Pikselowy
+1258	Gładki
+1259	Aby zachować kwadratowe piksele w trybie pikselowym, ustaw krzywiznę CRT na zero.
+1260	Encyklopedia słów runicznych
+1261	Sprawdź kolejność run, przedmioty bazowe i premie.
+1262	Zielony: w ekwipunku lub kostce
+1263	bronie
+1264	miecze
+1265	topory
+1266	buławy
+1267	maczugi
+1268	młoty
+1269	berła
+1270	sztylety
+1271	włócznie
+1272	kostury
+1273	różdżki
+1274	szpony
+1275	pancerze
+1276	hełmy
+1277	tarcze
+1278	grymuary
+1279	Tylko w mieście
+1280	Trzymaj kostkę w ekwipunku
+1281	Najpierw odłóż trzymany przedmiot
+1282	Brakuje składników
+1283	Przenoszenie nie powiodło się
+1284	Za mało miejsca
+1285	Kostka gotowa
+1286	Zielony: dostępne   A: Wypełnij kostkę
+1287	Wypełnić kostkę?
+1288	Pozostałe przedmioty trafią do skrytki lub ekwipunku.
+1289	A: Wypełnij kostkę   B: Anuluj
+1290	Zielona ramka: masz wszystkie składniki.
+1291	1. Wybierz niemagiczny przedmiot wskazanego typu.
+1292	2. Liczba gniazd musi się zgadzać. Wszystkie muszą być puste.
+1293	3. Przenieś runy ze skrytki do ekwipunku.
+1294	4. Wstawiaj runy po kolei od lewej do prawej.
+1295	Ostatnia aktywuje słowo. Nie używaj kostki.
+1296	Poziom ma znaczenie tylko przy zakładaniu przedmiotu.
+1297	Zielony: runy i baza   A: Weź runy
+1298	Przenoszone są tylko runy. Ty wybierasz bazę.
+1299	Wziąć runy?
+1300	A: Weź runy   B: Anuluj
+1301	LB/RB: karty. Naciśnij w górę na pierwszej recepturze, aby wybrać kartę.
+1302	Góra/dół: przepis   Lewo/prawo: przedmiot   LB/RB: karty   B: wróć
+1303	Zabite elity
+1304	Czempioni
+1305	Unikatowe
+1306	Imienni bossowie
+1307	Nie odnotowano jeszcze żadnego imiennego bossa.
+1308	Klon Diablo
+1309	Uber Diablo
+1310	Uber Baal
+1311	Uber Mefisto
+1312	Uber Izual
+1313	Uber Duriel
+1314	Imienne elity
+1315	Utracone życie
+1316	Zużyta mana
+1317	Zebrane uszy
+1318	Minimum życia
+1319	Zadane obrażenia
+1320	Ciosy krytyczne
+1321	Znalezione unikaty
+1322	Znalezione runy
+1323	Najwyższa runa
+1324	Zabici gracze
+1325	Zgony najemnika
+1326	Profil postaci
+1327	Ekwipunek
+1328	Y: Eksportuj PNG
+1329	Zapisano PNG w screenshots/profiles/
+1330	Nie udało się wyeksportować PNG
+1331	A: Sprawdź sprzęt
+1332	Góra/Dół: Przedmiot   B: Wróć
+1333	A: Następna strona
+1334	Trwałość: %d / %d
+1335	Lewo/prawo lub LB/RB: karty   Góra/dół: przepis   B: wróć
+1336	Skrytka jest dostępna tylko w mieście.
+1337	Poza miastem nadmiar trafia do ekwipunku.
+1338	Zielone: ekwipunek lub kostka   A: Wypełnij kostkę
+1339	Menu

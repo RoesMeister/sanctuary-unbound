@@ -933,7 +933,7 @@ static void a5_quest_tick(void)
                     const CharClass *c = &s_classes[p->cls];
                     if (p->level_num < 99) {
                         uint32_t band = c->exp_next[p->level_num] - (p->level_num > 1 ? c->exp_next[p->level_num - 1] : 0);
-                        gain_exp(p, band < k_cap[s_diff] ? band : k_cap[s_diff]);
+                        gain_exp(p, earned_xp(band < k_cap[s_diff] ? band : k_cap[s_diff]));
                     }
                 }
                 p->a5_flags |= A5F_ANCIENTS;

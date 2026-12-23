@@ -29,6 +29,7 @@ typedef struct {
     int         waypoint;  /* número del waypoint del nivel (levels.txt Waypoint), -1 = no tiene */
     int         pal;       /* su paleta (Pal de levels.txt: 0..4 = act1..act5; los infiernos del Acto 5 usan la 3) */
     int         id;        /* levels.txt Id */
+    int         map_type;  /* levels.txt LevelType */
     int         vis[8];    /* adónde lleva cada estilo de salto (levels.txt Vis0..7, Id de nivel; 0 = nada) */
     int         noint;     /* los estilos cuyo salto es una trampilla (lvlwarp.txt NoInteract): se usan con A */
     uint8_t     objgrp[8], objprb[8]; /* los grupos de objetos al azar (ObjGrp0..7 de objgroup.txt) y su % por sala */

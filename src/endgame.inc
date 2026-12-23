@@ -332,7 +332,7 @@ static void colossal_drops(void)
     Item drops[4];
     int n = items_roll_drop(s_col_tc[s_col_last], UBER_LEVEL, 0, drops, 4);
     for (int i = 0; i < n; i++)
-        items_ground_add(&drops[i], x + 0.6f * (float)i, y);
+        drop_reward(&drops[i], x + 0.6f * (float)i, y);
 }
 
 static void uber_tick(void)
@@ -368,7 +368,7 @@ static void uber_tick(void)
     if (t) { /* la Antorcha: el único amuleto grande único de nivel 110 */
         Item it = items_make(t);
         if (items_make_unique(&it, UBER_LEVEL))
-            items_ground_add(&it, x, y);
+            drop_reward(&it, x, y);
     }
     for (int i = 0; i < s_num_players; i++) /* y un Estandarte de los héroes por jugador */
         drop_at("std", 0, x + 0.8f * (float)(i + 1), y + 0.5f);

@@ -29,7 +29,6 @@
      alrededor un rato). */
 
 enum { PK_RAVEN = 10, PK_VINE, PK_SWOLF, PK_DWOLF, PK_GRIZZLY, PK_SPIRIT };
-#define DRU_SPIRIT_FOLLOW 12.0f /* el espíritu se acerca si el Druida se aleja más */
 #define DRU_VINE_EAT      (2 * TICK_RATE) /* la enredadera come un cadáver cada tanto */
 
 static int dru_kind(int kind)
@@ -47,7 +46,7 @@ static void dru_damage(Player *p, int unit, int elem, int amount)
 {
     if (!units_alive_enemy(unit) || amount <= 0)
         return;
-    int exp = player_hit_unit(p, unit, s_one_hit ? 1 << 20 : elem == ELEM_NONE ? units_resist(unit, ELEM_NONE, amount)
+    int exp = spell_hit_unit(p, unit, s_one_hit ? 1 << 20 : elem == ELEM_NONE ? units_resist(unit, ELEM_NONE, amount)
                                                                            : spell_resist((int)(p - s_pl), unit, elem, amount));
     if (exp > 0)
         award_kill(p, unit, exp);
@@ -118,6 +117,8 @@ static void charge_overlay(Player *p, const char *name, int n, int ticks)
         char ov[24];
         snprintf(ov, sizeof ov, "%s%d", name, n > 5 ? 5 : n);
         overlays_add(ov, OV_AT_PLAYER, me, p->x, p->y, ticks);
+        snprintf(ov, sizeof ov, "%s%dback", name, n > 5 ? 5 : n);
+        overlays_add(ov, OV_AT_PLAYER, me, p->x, p->y, ticks);
     }
 }
 
@@ -187,7 +188,7 @@ static int dru_auto_morph(Player *p, const SkillDef *s)
         int cost = skill_mana(skills_get(p->cls, fs), eff_lvl(p, fs));
         if (p->mana < cost)
             continue;
-        p->mana -= cost;
+        spend_mana(p, cost);
         return dru_morph(p, fs);
     }
     show_message(p, forms[0] == FORM_BEAR ? "Necesitás la forma de oso" : "Necesitás la forma de lobo");
@@ -254,6 +255,8 @@ static int dru_summon(Player *p, const SkillDef *s, int lvl)
     int pl = skill_has(s, SC_CALC2) ? skill_calc(s, SC_CALC2, lvl, &c) : p->level_num;
     ps.level = pl < 1 ? 1 : pl > 99 ? 99 : pl;
     ps.hp_pct = skill_calc(s, SC_CALC1, lvl, &c);
+    ps.pack = kind == PK_RAVEN ? DRU_PACK_RAVEN :
+              kind == PK_SPIRIT ? PACK_SPIRIT : DRU_PACK_GROUND;
     ps.monlvl = kind == PK_SWOLF || kind == PK_DWOLF || kind == PK_GRIZZLY || kind == PK_RAVEN;
     for (int k = 0; k < 5; k++) {
         if (k < 3 && s->aurastat[k][0])
@@ -335,7 +338,7 @@ static int dru_pet(const Player *p, int kind)
 }
 
 /* Los espíritus: lo que dan a los jugadores de alrededor (como un aura) */
-static void dru_spirit_give(Player *o)
+static void dru_spirit_give(Player *o, int at, int id)
 {
     for (int ci = 0; ci < s_num_players; ci++) {
         const Player *c = &s_pl[ci];
@@ -352,16 +355,19 @@ static void dru_spirit_give(Player *o)
             continue;
         switch (s->kind) {
         case SK_OAK_SAGE: { /* + ln12 % de vida */
+            overlays_add("oak_sage", at, id, o->x, o->y, AURA_SHOW + 1);
             int v = skill_ln(s, 1, 2, lvl);
             if (v > o->au_life_pct)
                 o->au_life_pct = v;
             break;
         }
         case SK_HEART_WOLVERINE: /* + ln56 % de daño y + ln34 % de puntería */
+            overlays_add("heart_of_wolverine", at, id, o->x, o->y, AURA_SHOW + 1);
             o->au_dmg_pct += skill_ln(s, 5, 6, lvl);
             o->au_ar_pct += skill_ln(s, 3, 4, lvl);
             break;
         case SK_SPIRIT_BARBS: { /* el que pega recibe pnma de daño */
+            overlays_add("spirit_of_barbs", at, id, o->x, o->y, AURA_SHOW + 1);
             int lo, hi;
             skill_phys_syn(s, lvl, &x, &lo, &hi);
             o->au_thorns_flat += lo;
@@ -397,7 +403,7 @@ static int dru_start(Player *p, int skill, int cost)
     case SK_MAUL:
     case SK_FIRE_CLAWS:
         start_attack(p, skill);
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_RABIES: /* el mordisco (S3) */
     case SK_HUNGER:
@@ -406,13 +412,13 @@ static int dru_start(Player *p, int skill, int cost)
             p->mode = MODE_S3;
             p->anim_acc = 0;
         }
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_FURY: /* varios golpes rebobinando la animación (como Celo) */
         start_attack(p, skill);
         p->seq_loops = skill_calc(s, SC_CALC1, lvl, &c);
         p->seq_hits = 0;
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_ARCTIC_BLAST: /* con la secuencia del original (S1) */
         pal_aim(p, AIM_RANGE);
@@ -422,7 +428,7 @@ static int dru_start(Player *p, int skill, int cost)
         }
         if (s->seqnum > 0 && start_seq(p, skill)) {
             play_skill_sound(p, s);
-            p->mana -= cost;
+            spend_mana(p, cost);
             return 1;
         }
         break;
@@ -437,7 +443,7 @@ static int dru_start(Player *p, int skill, int cost)
     p->attack_skill = skill;
     p->hits_done = 0;
     play_skill_sound(p, s);
-    p->mana -= cost;
+    spend_mana(p, cost);
     if (!player_anim(p, MODE_SC)->ok) {
         cast_effect(p);
         return 1;
@@ -651,7 +657,7 @@ static void dru_after_hit(Player *p, const SkillDef *s, int lvl, int target, int
         for (int k = 0; k < n; k++) {
             if (ids[k] == target && killed)
                 continue;
-            if (units_poison(ids[k], roll(lo, hi), len > 0 ? len : 100, me)) {
+            if (units_poison(ids[k], mana_damage(roll(lo, hi)), len > 0 ? len : 100, me)) {
                 float x, y;
                 units_position(ids[k], 1.0f, &x, &y);
                 overlays_add("rabiesplague", OV_AT_UNIT, ids[k], x, y, len > 0 ? len : 100);
@@ -731,6 +737,8 @@ static void dru_tick(Player *p)
         int k = p->cyclone * 3 > p->cyclone_max * 2 ? 1 : p->cyclone * 3 > p->cyclone_max ? 2 : 3;
         char ov[24];
         snprintf(ov, sizeof ov, "cyclonearmor%dfront", k);
+        overlays_add(ov, OV_AT_PLAYER, me, p->x, p->y, 6);
+        snprintf(ov, sizeof ov, "cyclonearmor%dback", k);
         overlays_add(ov, OV_AT_PLAYER, me, p->x, p->y, 6);
     }
     /* Ráfaga ártica: un chorro de frío hacia el monstruo; daña por segundo y enfría */
@@ -857,21 +865,8 @@ static void dru_tick(Player *p)
             }
         }
     }
-    /* El espíritu se queda cerca del Druida */
-    if (p->spirit_unit >= 0) {
-        if (!units_pet_alive(p->spirit_unit)) {
-            p->spirit_unit = -1;
-        } else {
-            float sx, sy;
-            units_position(p->spirit_unit, 1.0f, &sx, &sy);
-            float dx = sx - p->x, dy = sy - p->y;
-            if (dx * dx + dy * dy > DRU_SPIRIT_FOLLOW * DRU_SPIRIT_FOLLOW) {
-                float x = p->x + 1.0f, y = p->y - 1.0f;
-                find_free_spot(&x, &y);
-                units_pet_place(p->spirit_unit, x, y);
-            }
-        }
-    }
+    if (p->spirit_unit >= 0 && !units_pet_alive(p->spirit_unit))
+        p->spirit_unit = -1;
     /* Las lianas no tienen dibujo propio (los de monsters/k9 son cuadros
        vacíos): se ven por el rastro de lianas que dejan donde están, como en
        el original (vines trail, plague vines trail). Si no se movió, el

@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">無圧縮の data.zip を選択してください。アプリ専用の領域にコピーします。</string>
+    <string name="failed">読み込めません。空き容量と無圧縮 ZIP 内の data/global と data/local を確認してください。</string>
+    <string name="update_apk">GitHub から更新をダウンロードしますか？ダウンロードした APK を開いてインストールしてください。キャンセルするとゲームを続けます。</string>
+</resources>

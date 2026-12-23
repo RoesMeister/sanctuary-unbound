@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">Choisissez votre fichier data.zip non compressé. Il sera copié dans le stockage privé de l’application.</string>
+    <string name="failed">Échec de la copie. Vérifiez l’espace libre et les dossiers data/global et data/local du ZIP non compressé.</string>
+    <string name="update_apk">Télécharger la mise à jour depuis GitHub ? Ouvre le fichier APK dans Téléchargements pour installer la mise à jour. Annule pour continuer à jouer.</string>
+</resources>

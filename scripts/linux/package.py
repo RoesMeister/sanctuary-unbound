@@ -27,6 +27,7 @@ def main():
     archive_path = args.output_directory / f"{root}.tar.gz"
     files = {
         "d2port": args.executable,
+        "Add to Steam.sh": scripts / "Add to Steam.sh",
         "Sanctuary Unbound.sh": scripts / "Sanctuary Unbound.sh",
         "update.py": scripts / "update.py",
         "UpdateMessages.json": scripts.parent / "windows/UpdateMessages.json",
@@ -47,7 +48,7 @@ def main():
             contents = source.read_bytes()
             if name.endswith(".sh"):
                 contents = contents.replace(b"\r\n", b"\n")
-            add(archive, f"{root}/{name}", contents, 0o755 if name in ("d2port", "Sanctuary Unbound.sh") else 0o644)
+            add(archive, f"{root}/{name}", contents, 0o755 if name in ("d2port", "Sanctuary Unbound.sh", "Add to Steam.sh") else 0o644)
         add(archive, f"{root}/version.txt", (args.version + "\n").encode("ascii"), 0o644)
     print(archive_path)
 

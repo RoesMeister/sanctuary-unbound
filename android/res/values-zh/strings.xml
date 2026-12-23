@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">请选择未压缩的 data.zip。游戏会将其复制到应用专用存储空间。</string>
+    <string name="failed">导入失败。请检查可用空间和未压缩 ZIP 中的 data/global 与 data/local 文件夹。</string>
+    <string name="update_apk">从 GitHub 下载更新吗？在下载文件夹中打开 APK 安装。取消可继续游戏。</string>
+</resources>

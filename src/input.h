@@ -45,6 +45,7 @@ typedef struct {
    cuatro casilleros de habilidad (teclado: Espacio, E, R, F para el 1 y
    Enter, J, L, O para el 2). */
 typedef struct {
+    int guide_tab[MAX_PLAYERS]; /* Physical shoulder edge, independent of gameplay bindings. */
     int panel_left[MAX_PLAYERS], panel_right[MAX_PLAYERS]; /* local trigger edges */
     PlayerInput player[MAX_PLAYERS]; /* los joysticks llenan los primeros MAX_LOCAL; en red, todos los de la partida */
 
@@ -53,6 +54,7 @@ typedef struct {
     int mouse_down;
     char name_text[32];
     int name_accept, name_erase, name_click;
+    int name_dx, name_dy;
     float right_y[MAX_LOCAL]; /* local right-stick axis for reading NPC dialogue */
 
     /* Eventos de menú: vienen de cualquier teclado o joystick */

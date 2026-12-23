@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">Выберите свой data.zip без сжатия. Игра скопирует его в хранилище приложения.</string>
+    <string name="failed">Ошибка импорта. Проверьте свободное место и папки data/global и data/local в ZIP без сжатия.</string>
+    <string name="update_apk">Скачать обновление с GitHub? Для установки откройте APK в папке загрузок. Отмените, чтобы продолжить игру.</string>
+</resources>

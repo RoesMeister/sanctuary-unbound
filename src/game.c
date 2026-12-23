@@ -1,4 +1,5 @@
 #include "game.h"
+#include "menu.h"
 
 #include "audio.h"
 #include "bot.h"
@@ -54,10 +55,6 @@
    puntos por segundo). Al agotarse, la barra tarda esto en llenarse y
    recién ahí se puede volver a correr. */
 #define STAMINA_REFILL_SECONDS 15.0f
-
-/* Pantalla partida: cada jugador queda a esta fracción del camino entre el
-   centro y el borde de la pantalla, en la dirección del otro jugador. */
-#define SPLIT_FACTOR 0.5f
 
 #define MELEE_RANGE       2.2f  /* distancia (subtiles) para elegir a quién pegar */
 #define RESPAWN_SECONDS   3     /* después de morir, se reaparece en el pueblo */
@@ -217,6 +214,7 @@ typedef struct {
     /* Combate */
     int     state;
     int     hardcore, fallen, death_act, death_diff;
+    unsigned assists_used;
     unsigned hostile_to;
     int pvp_poison, pvp_receiving_hit;
     uint32_t hostility_travel_until;
@@ -226,7 +224,11 @@ typedef struct {
     int fatal_damage;
     char fatal_attack[80], poison_source[80];
     unsigned deaths, boss_kills, potions_used;
-    unsigned long long gold_found;
+    unsigned champion_kills, unique_kills, named_count;
+    struct { char key[40]; unsigned kills; } named[128];
+    unsigned long long damage_dealt, critical_hits, uniques_found, runes_found, player_kills, merc_deaths;
+    unsigned closest_call, highest_rune;
+    unsigned long long gold_found, life_lost, mana_spent, ears_collected;
     struct { int level, diff; unsigned loss; char area[80], source[80]; } history[5];
     int peak_attack, peak_survived, memorial_pending;
     char peak_enemy[80], peak_source[80], fatal_source[80];
@@ -565,7 +567,8 @@ enum { PAGE_INVENTORY, PAGE_SKILLS, PAGE_BUTTONS, PAGE_STATS, PAGE_MERC, PAGE_QU
 #define INV_STAB0   (INV_STASH0 + STASH_CELLS) /* sus pestañas (y la de comprar otra) */
 #define INV_GOLD_IN (INV_STAB0 + STASH_LABELS)   /* guardar el oro */
 #define INV_GOLD_OUT (INV_GOLD_IN + 1)         /* sacarlo */
-#define INV_ENTRIES (INV_GOLD_OUT + 1)
+#define INV_BOOK (INV_GOLD_OUT + 1)
+#define INV_ENTRIES (INV_BOOK + 1)
 #define CUBE_X      119 /* la grilla del cubo en el panel, donde va el equipo */
 #define CUBE_Y      52
 #define STASH_GX    19  /* la grilla del cofre, debajo de sus pestañas */
@@ -582,7 +585,7 @@ enum { SHOP_ARMOR, SHOP_WEAPONS, SHOP_MISC, SHOP_SELL, SHOP_TABS };
 #define ORB_SIZE     80
 #define SKILL_SIZE   48
 #define BELT_STEP    31
-#define STRIP_FROM   103 /* con dos jugadores, lo que se usa de la barra del medio */
+#define STRIP_FROM   90  /* Include the walk/run toggle beside the stamina gauge. */
 #define STRIP_TO     381
 
 
@@ -626,10 +629,14 @@ static Player    s_pl[MAX_PLAYERS];
    pantalla partida). Sin red son los primeros de la partida; en red, los que le tocan */
 static int  s_local[MAX_LOCAL] = { 0, 1 };
 static int  s_num_local = 1;
+static int local_slot(const Player *p);
 /* Lo que define dónde van los paneles de cada jugador, igual en todas las máquinas de una partida en red: cuántos
    juegan en su máquina (1 o 2) y su lugar en ella (con dos, el primero siempre a la izquierda y el segundo a la
    derecha: sus paneles no cambian de lado aunque se crucen) */
 static int  s_lay_n[MAX_PLAYERS], s_lay_slot[MAX_PLAYERS], s_lay_owner[MAX_PLAYERS];
+static int s_hardcore_session;
+enum { HC_STAMINA = 1, HC_IDENTIFY = 2, HC_REPAIR = 4, HC_SCROLLS = 8, HC_ALL = 15 };
+static unsigned s_hc_assists; /* Shared session rules, never inherited from Softcore. */
 static int  s_net_local; /* 1 = s_local lo puso la red */
 static int  s_net_world; /* en red: el mundo se arma de nuevo con la semilla del anfitrión (game_start_slots) */
 static int  s_zb_wait_zone = -1; /* la zona que espera a sus DT1 para empezar a armarse (zones_tick) */
@@ -737,7 +744,7 @@ static const char *const k_wp_objects[] = { "WaypointOutsideAct1", "WaypointInsi
 
 /* Pausa: el menú de Start (volver al juego, volumen, guardar y salir) */
 enum { PAUSE_RESUME, PAUSE_SCREENSHOT, PAUSE_SFX, PAUSE_MUSIC, PAUSE_RUN, PAUSE_POS, PAUSE_PERF, PAUSE_COLOR16, PAUSE_LOOT_TEXT, PAUSE_TOOLTIP_SIZE,
-       PAUSE_GRAPHICS, PAUSE_COMBAT_LOOT, PAUSE_MAP_SIZE, PAUSE_MAP_PALETTE, PAUSE_GAMEPLAY, PAUSE_LOOT, PAUSE_CONTROLS, PAUSE_GUIDE,
+       PAUSE_GRAPHICS, PAUSE_COMBAT_LOOT, PAUSE_MAP_SIZE, PAUSE_MAP_PALETTE, PAUSE_GAMEPLAY, PAUSE_LOOT, PAUSE_CONTROLS,
        PAUSE_QUIT, PAUSE_LOOT_PROFILE, PAUSE_LOOT_ENABLED, PAUSE_BEAMS, PAUSE_CUES, PAUSE_AUTO_GOLD, PAUSE_AUTO_POTIONS, PAUSE_AUTO_SCROLLS, PAUSE_AUTO_KEYS, PAUSE_AUTO_QUEST,
        PAUSE_SHOW_NORMAL, PAUSE_SHOW_MAGIC, PAUSE_SHOW_RARE, PAUSE_SHOW_SET, PAUSE_SHOW_UNIQUE, PAUSE_SHOW_SOCKETED,
        PAUSE_LOOT_RULES, PAUSE_LOOT_RELOAD, PAUSE_RULE_NUMBER, PAUSE_RULE_ACTION,
@@ -747,12 +754,15 @@ enum { PAUSE_RESUME, PAUSE_SCREENSHOT, PAUSE_SFX, PAUSE_MUSIC, PAUSE_RUN, PAUSE_
        PAUSE_COLOR_FILTER, PAUSE_GRAPHICS_RESET, PAUSE_SETTINGS, PAUSE_SOUND, PAUSE_INTERFACE, PAUSE_VOICE, PAUSE_SUBTITLES,
        PAUSE_RECORD, PAUSE_SKILL_SWITCH, PAUSE_DEATH_GOLD, PAUSE_DEATH_GEAR, PAUSE_DEATH_XP, PAUSE_POTION_REFILL,
        PAUSE_PERSONAL_TEXT, PAUSE_PERSONAL_MAP, PAUSE_FULL_MAP_SIZE, PAUSE_PERSONAL_FULL_MAP,
-       PAUSE_RUN_SWITCH, PAUSE_HOSTILITY, PAUSE_COUNT };
+       PAUSE_RUN_SWITCH, PAUSE_HOSTILITY, PAUSE_BATTERY, PAUSE_SCALING, PAUSE_COUNT };
 enum { SKILL_SET_KEEP, SKILL_SET_PRIMARY, SKILL_SET_SECONDARY, SKILL_SET_TOGGLE };
 typedef struct {
     int paused, pause_sel, gameplay_open, graphics_open;
+    int assist_prompt;
     int settings_open, settings_page, loot_open, loot_rule_row;
-    int guide_open, guide_cat, guide_sel, guide_top, controls_open;
+    int guide_open, guide_cat, guide_sel, guide_top, guide_part, guide_on_tabs, controls_open;
+    int guide_confirm, guide_runes, guide_cached[9], guide_key[9], guide_have[9][7], guide_complete[9];
+    const char *guide_notice;
     int mapping_row, mapping_wait;
     int hostility_target;
     KeyboardControls keyboard;
@@ -770,6 +780,18 @@ static int s_join_waiting;
 static SlotInfo s_join_info;
 static int s_mouse_skill_bank;
 static int s_seat_view[MAX_LOCAL][4];
+
+/* Render-only state, independent for the full screen and each pair. */
+typedef struct {
+    double last, pending_since;
+    float progress;
+    int open, pending;
+} SplitGate;
+static struct {
+    unsigned active;
+    SplitGate root, side[2];
+} s_split;
+
 static int s_render_slots[MAX_LOCAL], s_render_view = -1;
 static int s_viewport_x, s_viewport_y, s_viewport_w, s_viewport_h, s_output_width, s_output_height;
 static int s_output_player_names;
@@ -808,6 +830,8 @@ static int personal_pause_guest(void)
 
 static int pause_row_visible(int row)
 {
+    if (s_hardcore_session && (row == PAUSE_GOD || row == PAUSE_MANA))
+        return 0;
     if (s_pause->gameplay_open && personal_pause_guest())
         return row == PAUSE_RUN || row == PAUSE_RUN_SWITCH;
     if (s_pause->gameplay_open)
@@ -815,7 +839,7 @@ static int pause_row_visible(int row)
                ((!s_net_local || s_net_host) && ((row >= PAUSE_WALK_SPEED && row <= PAUSE_SCROLL_STACKS) ||
                (row >= PAUSE_DEATH_GOLD && row <= PAUSE_POTION_REFILL)));
     if (s_pause->graphics_open)
-        return row == PAUSE_COLOR16 || (row >= PAUSE_SCANLINES && row <= PAUSE_GRAPHICS_RESET);
+        return row == PAUSE_SCALING || row == PAUSE_COLOR16 || (row >= PAUSE_SCANLINES && row <= PAUSE_GRAPHICS_RESET);
     if (s_pause->loot_open == 2)
         return row >= PAUSE_RULE_NUMBER && row <= PAUSE_RULE_STACK;
     if (s_pause->loot_open)
@@ -825,7 +849,7 @@ static int pause_row_visible(int row)
         return row == PAUSE_SFX || row == PAUSE_MUSIC || row == PAUSE_VOICE || row == PAUSE_SUBTITLES;
     if (s_pause->settings_page == PAUSE_INTERFACE)
         return row == PAUSE_PERSONAL_TEXT || row == PAUSE_PERSONAL_MAP || row == PAUSE_PERSONAL_FULL_MAP ||
-               (!personal_pause_guest() && (row == PAUSE_MAP_PALETTE || row == PAUSE_POS || row == PAUSE_PERF ||
+               (!personal_pause_guest() && (row == PAUSE_MAP_PALETTE || row == PAUSE_POS || row == PAUSE_PERF || row == PAUSE_BATTERY ||
                 (s_pause != &s_main_pause && (row == PAUSE_TOOLTIP_SIZE || row == PAUSE_MAP_SIZE ||
                                               row == PAUSE_FULL_MAP_SIZE))));
     if (s_pause->settings_open && personal_pause_guest())
@@ -835,7 +859,7 @@ static int pause_row_visible(int row)
                row == PAUSE_CONTROLS || row == PAUSE_GAMEPLAY;
     if (personal_pause_guest())
         return row == PAUSE_RESUME || row == PAUSE_SETTINGS || row == PAUSE_HOSTILITY || row == PAUSE_QUIT;
-    return row == PAUSE_RESUME || row == PAUSE_SETTINGS || (row == PAUSE_GUIDE && s_pause == &s_main_pause) || row == PAUSE_SCREENSHOT ||
+    return row == PAUSE_RESUME || row == PAUSE_SETTINGS || row == PAUSE_SCREENSHOT ||
            row == PAUSE_RECORD || (row == PAUSE_HOSTILITY && s_pause != &s_main_pause) || row == PAUSE_QUIT;
 }
 
@@ -843,7 +867,7 @@ static int pause_menu_rows(int rows[PAUSE_COUNT])
 {
     static const int first[] = { PAUSE_RESUME, PAUSE_SETTINGS, PAUSE_GRAPHICS, PAUSE_SOUND,
                                  PAUSE_CONTROLS, PAUSE_SKILL_SWITCH, PAUSE_GAMEPLAY, PAUSE_LOOT, PAUSE_INTERFACE,
-                                 PAUSE_GUIDE, PAUSE_SCREENSHOT, PAUSE_RECORD, PAUSE_HOSTILITY, PAUSE_QUIT, PAUSE_RUN, PAUSE_RUN_SWITCH };
+                                 PAUSE_SCREENSHOT, PAUSE_RECORD, PAUSE_HOSTILITY, PAUSE_QUIT, PAUSE_RUN, PAUSE_RUN_SWITCH, PAUSE_SCALING };
     int n = 0;
     for (unsigned i = 0; i < sizeof first / sizeof *first; i++)
         if (pause_row_visible(first[i]))
@@ -888,7 +912,15 @@ GameplaySettings game_local_gameplay_settings(void)
 
 static GameplaySettings active_gameplay(void)
 {
-    return s_net_local ? s_host_gameplay : game_local_gameplay_settings();
+    GameplaySettings rules = s_net_local ? s_host_gameplay : game_local_gameplay_settings();
+    if (s_hardcore_session) {
+        rules.god_mode = rules.unlimited_mana = 0;
+        rules.no_stamina = !!(s_hc_assists & HC_STAMINA);
+        rules.identification = !(s_hc_assists & HC_IDENTIFY);
+        rules.durability = !(s_hc_assists & HC_REPAIR);
+        rules.scroll_stacks = !!(s_hc_assists & HC_SCROLLS);
+    }
+    return rules;
 }
 
 static uint32_t rnd(void);
@@ -923,6 +955,7 @@ static int s_show_pos;   /* opción: la zona y la posición en las esquinas (par
 enum { PERF_OFF, PERF_FULL, PERF_COMPACT, PERF_COUNT };
 static int s_show_perf;
 static int s_color16 = -1; /* opción: textura de 16 bits (-1 = lo que diga D2_RGB565) */
+static int s_scaling = SCALE_DEFAULT;
 static int s_scanlines, s_curvature, s_crt_fill = 1, s_brightness = 100, s_color_filter;
 
 static int graphics_limit(int value, int lo, int hi)
@@ -932,7 +965,7 @@ static int graphics_limit(int value, int lo, int hi)
 
 static void apply_graphics(void)
 {
-    video_set_graphics(s_scanlines, s_curvature, s_crt_fill, s_brightness, s_color_filter);
+    video_set_graphics(s_scanlines, s_curvature, s_crt_fill, s_brightness, s_color_filter, s_scaling);
 }
 static float s_perf[6];    /* fps, lógica, la peor lógica, dibujo, subida y presentación (ms) */
 
@@ -1091,7 +1124,6 @@ static const PlayerInput *s_frame; /* en red: los controles de todos para este t
 static int  s_hash_every; /* D2_HASH=N: imprime el resumen del estado cada N ticks (game_state_hash) */
 static long long s_epoch;  /* en red, los segundos (desde 1970) al empezar la partida: las zonas de terror rotan con los ticks */
 static int  s_net_epoch;   /* 1 = s_epoch lo puso la red */
-static int s_hardcore_session;
 static int  s_eco;       /* eco.inc: el modo (game_set_mode): una corrida del Eco del Odio */
 static int  s_eco_world; /* el mundo armado es el de las arenas (world_set_arena) */
 static int  s_eco_exit;  /* se usó el portal del final: al menú */
@@ -2554,8 +2586,38 @@ static void camp_start(float *x, float *y)
     fprintf(stderr, "RogueBonfire missing, using camp center\n");
 }
 
+/* Menu preference only. Keep character files and network state independent. */
+int game_last_solo_slot(void)
+{
+    char path[300];
+    if (!s_save_dir[0]) return 0;
+    snprintf(path, sizeof path, "%s/last-solo.txt", s_save_dir);
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    int slot = 0;
+    int ok = fscanf(f, "%4d", &slot);
+    fclose(f);
+    return ok == 1 && slot >= 1 && slot <= SAVE_SLOTS ? slot : 0;
+}
+
+static void remember_solo_slot(int slot)
+{
+    if (!s_save_dir[0] || slot < 1 || slot > SAVE_SLOTS || slot == game_last_solo_slot()) return;
+    char path[300], tmp[320];
+    snprintf(path, sizeof path, "%s/last-solo.txt", s_save_dir);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    int ok = fprintf(f, "%d\n", slot) > 0;
+    if (fclose(f) != 0 || !ok || compat_replace(tmp, path) != 0) remove(tmp);
+}
+
+static int s_pad_missing;
+
 void game_start_slots(int num_players, const int *slots, const int *classes)
 {
+    s_pad_missing = 0;
+    s_hc_assists = 0;
     items_begin_game();
     input_roster_enter_game();
     memset(s_hostility_request, 0, sizeof s_hostility_request);
@@ -2578,6 +2640,7 @@ void game_start_slots(int num_players, const int *slots, const int *classes)
     s_join_waiting = 0;
     s_mouse_skill_bank = 0;
     memset(s_seat_view, 0, sizeof s_seat_view);
+    memset(&s_split, 0, sizeof s_split);
     input_mapping_clear_bindings();
     s_main_pause = (PauseMenu){ 0 };
     s_pause = &s_main_pause;
@@ -2593,6 +2656,7 @@ void game_start_slots(int num_players, const int *slots, const int *classes)
     if (getenv("D2_GUIDE")) { /* depuración: la Guía del cubo en "categoría,receta" */
         s_pause->paused = s_pause->guide_open = 1;
         sscanf(getenv("D2_GUIDE"), "%d,%d", &s_pause->guide_cat, &s_pause->guide_sel);
+        s_pause->guide_runes = s_pause->guide_cat == CUBE_CAT_RUNEWORDS;
     }
     s_num_players = num_players < 1 ? 1 : num_players > MAX_PLAYERS ? MAX_PLAYERS : num_players;
     units_set_player_count(s_num_players);
@@ -2773,6 +2837,8 @@ void game_start_slots(int num_players, const int *slots, const int *classes)
         loot_profile_load(&s_pl[s_local[i]], -1);
         bind_local_controller(i, &s_pl[s_local[i]]);
     }
+    if (!s_net_local && !s_demo && num_players == 1 && slots)
+        remember_solo_slot(slots[0]);
     if (s_diff > 0) { /* las tiendas otra vez, con el nivel de los personajes; y el cartel */
         generate_shops();
         s_quest_ticks = 4 * TICK_RATE;
@@ -3143,6 +3209,14 @@ static void set_player_state(Player *p, int state, int mode)
     p->charge_ticks = 0;
 }
 
+/* Reward modifiers belong on earned XP, never restored corpse XP or level fixtures. */
+static uint32_t earned_xp(uint32_t xp)
+{
+    GameplaySettings rules = active_gameplay();
+    if (rules.god_mode) return 0;
+    return rules.unlimited_mana ? xp / 2 : xp;
+}
+
 static void gain_exp(Player *p, uint32_t exp)
 {
     const CharClass *c = &s_classes[p->cls];
@@ -3159,7 +3233,8 @@ static void gain_exp(Player *p, uint32_t exp)
             p->merc_level++;
             merc_apply(p, -1);
         }
-        audio_play_name("cursor_level_up", AUDIO_NOPOS, AUDIO_NOPOS);
+        if (local_slot(p) >= 0)
+            audio_play_name("cursor_level_up", AUDIO_NOPOS, AUDIO_NOPOS);
         save_character(p);
     }
 }
@@ -3171,7 +3246,7 @@ static void share_exp(const Player *killer, int exp)
         Player *p = &s_pl[i];
         float dx = p->x - killer->x, dy = p->y - killer->y;
         if (p->state < PS_DYING && dx * dx + dy * dy <= EXP_SHARE_RANGE * EXP_SHARE_RANGE) /* (con el santuario de experiencia) */
-            gain_exp(p, p->shrine_ticks > 0 && p->shrine_kind == 15 ? exp * (100 + p->shrine_arg0) / 100 : exp);
+            gain_exp(p, earned_xp(p->shrine_ticks > 0 && p->shrine_kind == 15 ? exp * (100 + p->shrine_arg0) / 100 : exp));
     }
 }
 
@@ -4995,6 +5070,7 @@ static Item *cursor_item(Player *p)
 /* El botón Transmutar: si lo que hay en el cubo es una receta, se convierte */
 static void cube_transmute_now(Player *p)
 {
+    if (bag_index_of(p,"box") < 0) return;
     if (p->cube_count == 0) {
         show_message(p, "El cubo está vacío");
         return;
@@ -5406,7 +5482,7 @@ static void inventory_place(Player *p)
     Item *target = cursor_item(p);
     if (!p->shop_open && target && t->socket_filler && items_can_socket(target, &held)) {
         /* Una gema, runa o joya sobre un objeto con engarces libres: se engarza */
-        items_socket(target, &held);
+        if (!items_socket(target, &held)) return;
         memset(&p->held, 0, sizeof p->held);
         audio_play_name("item_gem", AUDIO_NOPOS, AUDIO_NOPOS);
         if (target->quality == QUALITY_RUNEWORD) {
@@ -5725,6 +5801,22 @@ static void stash_name_tick(Player *p, const PlayerInput *pi)
     }
 }
 
+static int guide_available(const Player *p)
+{
+    return !s_net_local && !s_demo && !s_frame && s_num_local == 1 && s_num_players == 1 &&
+           p == &s_pl[s_local[0]] && p->inv_open && p->inv_page == PAGE_INVENTORY &&
+           !p->shop_open && !p->stash_name_tab && (p->stash_open || (p->cube_open && bag_index_of(p,"box") >= 0));
+}
+
+static void guide_enter(Player *p)
+{
+    if (!guide_available(p) || p->held.type) return;
+    s_main_pause = (PauseMenu){ .paused = 1, .guide_open = 1, .guide_runes = !!p->stash_open,
+                                .guide_cat = CUBE_CAT_HOWTO };
+    s_pause = &s_main_pause;
+    audio_play_name("cursor_button_click", AUDIO_NOPOS, AUDIO_NOPOS);
+}
+
 static void inventory_tick(Player *p, const PlayerInput *pi)
 {
     int holding = p->held.type != NULL;
@@ -5796,6 +5888,10 @@ static void inventory_tick(Player *p, const PlayerInput *pi)
         }
         p->inv_sel = next;
         p->stash_confirm = 0;
+    }
+    if (p->inv_sel == INV_BOOK) {
+        if (pi->action || pi->drop) guide_enter(p);
+        return;
     }
     if (holding && (pi->action || pi->drop))
         inventory_place(p);
@@ -8009,10 +8105,11 @@ static void tick_potions(Player *p)
 
         if (p->pvp_poison && p->hp == 1)
             p->poison_acc = 0;
-        if (p->hp <= 0 && (s_god || active_gameplay().god_mode)) {
+        if (p->hp <= 0 && (!s_hardcore_session && !p->hardcore && (s_god || active_gameplay().god_mode))) {
             p->hp = 1;
             s_god_saves[p - s_pl]++;
         }
+        if (!s_eco && hp_before_poison > p->hp) p->life_lost += hp_before_poison - p->hp;
         if (p->hp <= 0) {
             p->hp = 0;
             p->fatal_damage = hp_before_poison;
@@ -8034,12 +8131,67 @@ static void tick_potions(Player *p)
 /* Lo que suelta un monstruo al morir, desparramado alrededor. Las armas y
    armaduras pueden salir mágicas (más seguido de los únicos y campeones, y
    con la "búsqueda de magia" del que lo mató). */
+static int is_quest_item(const ItemType *t);
+
+/* Only newly generated rewards pass here. Never tax a dropped possession, a
+   player's gold on death, stash transfers, repairs or merchant transactions. */
+static int reward_amount(const ItemType *type, int amount)
+{
+    GameplaySettings rules = active_gameplay();
+    if (rules.god_mode && !type->quest && !is_quest_item(type) && strcmp(type->code, "leg"))
+        return -1;
+    if (!strcmp(type->code, "gld")) {
+        int percent = 100 - (!rules.durability ? 25 : 0) - (!rules.identification ? 10 : 0);
+        if (percent < 100 && amount > 0) {
+            amount = (int)((int64_t)amount * percent / 100);
+            if (!amount) amount = 1;
+        }
+    }
+    return amount;
+}
+
+static void drop_reward(const Item *it, float x, float y)
+{
+    if (!it->type) return;
+    int amount = reward_amount(it->type, it->amount);
+    if (amount < 0) return;
+    Item drop = *it;
+    drop.amount = amount;
+    items_drop_reward(&drop, x, y);
+}
+
+static void record_named_kill(Player *p, const char *key, unsigned amount)
+{
+    if (!amount || !key || !*key || strlen(key) >= sizeof p->named[0].key) return;
+    /* Monstats and SuperUniques use different keys for the same boss. */
+    if (!strcmp(key,"Summoner")) key = "The Summoner";
+    unsigned i = 0;
+    while (i < p->named_count && strcmp(p->named[i].key,key)) i++;
+    if (i == p->named_count) {
+        if (i >= sizeof p->named / sizeof p->named[0]) return;
+        strcpy(p->named[i].key,key);
+        p->named[i].kills = 0;
+        p->named_count++;
+    }
+    unsigned old = p->named[i].kills;
+    p->named[i].kills = amount > UINT_MAX-old ? UINT_MAX : old+amount;
+}
+
+static void record_monster_kill(Player *p, int monster)
+{
+    AutomapRank rank = units_automap_rank(monster);
+    if (p->kills < UINT_MAX) p->kills++;
+    /* Preserve the original automap-based total for older saves. */
+    if (rank == AUTOMAP_BOSS && p->boss_kills < UINT_MAX) p->boss_kills++;
+    const char *key = units_named_boss_key(monster);
+    if (key) record_named_kill(p,key,1);
+    else if (rank == AUTOMAP_CHAMPION && p->champion_kills < UINT_MAX) p->champion_kills++;
+    else if ((rank == AUTOMAP_UNIQUE || units_herald_tier(monster)) && p->unique_kills < UINT_MAX) p->unique_kills++;
+}
+
 static void drop_loot(int monster, Player *killer)
 {
-    if (!s_eco && killer && killer->kills < UINT_MAX)
-        killer->kills++;
-    if (!s_eco && killer && units_automap_rank(monster) == AUTOMAP_BOSS && killer->boss_kills < UINT_MAX)
-        killer->boss_kills++;
+    if (!s_eco && killer) record_monster_kill(killer,monster);
     Item drops[6];
     /* (el Rey Vaca y su escolta son "cowking" en monstats, con BaseId hellbovine) */
     const char *mid = units_id(monster);
@@ -8078,7 +8230,7 @@ static void drop_loot(int monster, Player *killer)
             px = x;
             py = y;
         }
-        items_ground_add(&drops[i], px, py);
+        drop_reward(&drops[i], px, py);
     }
 }
 
@@ -8131,7 +8283,7 @@ static int bone_armor_absorb(Player *p, int dmg);
 static void hit_from(Player *p, int physical, int elemental, int missile, int source, int multiple,
                      const char *attack, const Player *attacker, const Missile *projectile)
 {
-    if ((physical <= 0 && elemental <= 0) || p->state >= PS_DYING || s_god == 1)
+    if ((physical <= 0 && elemental <= 0) || p->state >= PS_DYING || (s_god == 1 && !s_hardcore_session && !p->hardcore))
         return;
     /* La Amazona: quieta o atacando esquiva los golpes (Esquivar) y los
        proyectiles (Evitar); caminando, los dos (Evadir) */
@@ -8188,11 +8340,15 @@ static void hit_from(Player *p, int physical, int elemental, int missile, int so
             }
         }
     }
+    if (!s_eco && dmg>0 && p->hp>dmg && (!p->closest_call || p->hp-dmg < p->closest_call))
+        p->closest_call=p->hp-dmg;
+    int before_hit = p->hp;
     p->hp -= dmg;
-    if (p->hp <= 0 && (s_god || active_gameplay().god_mode)) { /* la demostración: no muere */
+    if (p->hp <= 0 && (!s_hardcore_session && !p->hardcore && (s_god || active_gameplay().god_mode))) { /* la demostración: no muere */
         p->hp = 1;
         s_god_saves[p - s_pl]++;
     }
+    if (!s_eco && before_hit > p->hp && before_hit > 0) p->life_lost += before_hit - (p->hp > 0 ? p->hp : 0);
     if (p->hp <= 0) {
         p->hp = 0;
         set_player_state(p, PS_DYING, MODE_DT);
@@ -8289,8 +8445,26 @@ static int pvp_hit_roll(Player *target, int ar, int level, int missile)
     return 1;
 }
 
-static void pvp_damage(Player *target, int physical, int elemental, int missile, const Player *attacker)
+static int mana_damage(int amount)
 {
+    /* Positive hits still deal at least one point. */
+    return active_gameplay().unlimited_mana && amount > 1 ? amount / 2 : amount;
+}
+
+static int mana_attack(const SkillDef *skill, int level)
+{
+    return skill && level > 0 && skill_mana(skill, level) > 0;
+}
+
+static int projectile_damage(const Missile *mi, int amount)
+{
+    return mi->free_attack ? amount : mana_damage(amount);
+}
+
+static void pvp_damage(Player *target, int physical, int elemental, int missile, Player *attacker)
+{
+    if (target->state>=PS_DYING) return;
+    int before=target->hp;
     /* Player damage is reduced to 17 percent before the remaining defenses. */
     int phys = (int)((long long)physical * 17 / 100);
     if (phys == 0 && physical > 0)
@@ -8298,6 +8472,10 @@ static void pvp_damage(Player *target, int physical, int elemental, int missile,
     target->pvp_receiving_hit = 1;
     hit_from(target, phys, elemental, missile, -1, 0, missile ? tr("Projectile") : tr("Ataque"), attacker, NULL);
     target->pvp_receiving_hit = 0;
+    if (attacker && !s_eco && before>target->hp) {
+        attacker->damage_dealt+=before-target->hp;
+        if (target->state==PS_DYING) attacker->player_kills++;
+    }
     if (target->state != PS_DYING)
         return;
     const ItemType *ear = items_find("ear");
@@ -8306,7 +8484,7 @@ static void pvp_damage(Player *target, int physical, int elemental, int missile,
         trophy.ilvl = target->level_num;
         trophy.unique = target->cls; /* Ear metadata in the existing item record. */
         snprintf(trophy.name, sizeof trophy.name, "%s", target->name[0] ? target->name : s_classes[target->cls].title);
-        items_ground_add(&trophy, target->x, target->y);
+        items_drop_reward(&trophy, target->x, target->y);
     }
 }
 
@@ -8333,7 +8511,7 @@ static void pvp_elemental(const Missile *mi, Player *target, int elem, int raw, 
         if (ticks > target->chill_ticks)
             target->chill_ticks = ticks;
     }
-    pvp_damage(target, physical, damage, 0, mi->owner >= 0 && mi->owner < s_num_players ? &s_pl[mi->owner] : NULL);
+    pvp_damage(target, projectile_damage(mi, physical), projectile_damage(mi, damage), 0, mi->owner >= 0 && mi->owner < s_num_players ? &s_pl[mi->owner] : NULL);
 }
 
 static void face_unit(Player *p, int unit)
@@ -8553,6 +8731,7 @@ static void fire_ranged(Player *p)
             return;
         mi->owner = (int)(p - s_pl);
         mi->level = p->level_num;
+        mi->free_attack = 1;
         mi->thrown_potion = 1;
         mi->flags |= MF_NOHIT;
         missiles_base_damage(name, &mi->elem, &mi->emin, &mi->emax, &mi->dmin, &mi->dmax);
@@ -8651,6 +8830,7 @@ static void fire_ranged(Player *p)
         if (!mi)
             break;
         mi->owner = (int)(p - s_pl);
+        mi->free_attack = !mana_attack(s, lvl);
         mi->weapon_shot = 1;
         mi->ar = player_attack_rating(p) * (100 + ar_pct) / 100;
         mi->level = p->level_num;
@@ -8705,12 +8885,22 @@ static int crit_chance(const Player *p)
 /* "El atacante recibe N de daño" (y de rayo) */
 static int player_hit_unit(Player *p, int target, int amount)
 {
+    if (p && !s_eco && !s_one_hit && amount>0 && units_alive_enemy(target)) {
+        int hp, max_hp;
+        units_health(target,&hp,&max_hp);
+        if (hp>0) p->damage_dealt+=hp<amount?hp:amount;
+    }
     if (p && !s_eco && !s_one_hit && amount > p->peak_attack && units_alive_enemy(target)) {
         const char *name = units_display_name(target);
         p->peak_attack = amount;
         snprintf(p->peak_enemy, sizeof p->peak_enemy, "%s", name ? name : "?");
     }
     return units_damage(target, amount);
+}
+
+static int spell_hit_unit(Player *p, int target, int amount)
+{
+    return player_hit_unit(p, target, mana_damage(amount));
 }
 
 static void item_thorns(Player *p, int attacker)
@@ -8721,13 +8911,13 @@ static void item_thorns(Player *p, int attacker)
               units_resist(attacker, ELEM_LTNG, p->bonus[STAT_LTNG_THORNS]);
     if (dmg <= 0)
         return;
-    int exp = units_damage(attacker, s_one_hit ? 1 << 20 : dmg);
+    int exp = player_hit_unit(p, attacker, s_one_hit ? 1 << 20 : dmg);
     if (exp > 0)
         award_kill(p, attacker, exp);
 }
 
 /* Crushing Blow removes a share of the target's life before ordinary damage. */
-static int item_crushing_blow(const Player *p, int target, int ranged)
+static int item_crushing_blow(Player *p, int target, int ranged)
 {
     int chance = p->bonus[STAT_CRUSH];
     if (chance <= 0 || (int)(rnd() % 100) >= chance)
@@ -8741,7 +8931,7 @@ static int item_crushing_blow(const Player *p, int target, int ranged)
     int damage = units_resist(target, ELEM_NONE, amount);
     if (damage > amount)
         damage = amount; /* Negative physical resistance cannot amplify Crushing Blow. */
-    return damage > 0 ? units_damage(target, damage) : 0;
+    return damage > 0 ? player_hit_unit(p, target, damage) : 0;
 }
 
 /* Item effects on surviving targets. */
@@ -8805,7 +8995,7 @@ static void dru_after_hit(Player *p, const SkillDef *s, int lvl, int target, int
 static void dru_hit_effects(Player *p, int target, int phys, int killed);
 static void dru_seq_hit(Player *p, const SkillDef *s, int lvl);
 static void dru_tick(Player *p);
-static void dru_spirit_give(Player *o);
+static void dru_spirit_give(Player *o, int at, int id);
 static int  cyclone_absorb(Player *p, int dmg);
 static void dru_orbit_tick(Missile *mi);
 static int  war_kind(int kind);
@@ -8822,11 +9012,20 @@ static void war_passives(Player *p);
 static void war_tick(Player *p);
 static void war_world_tick(void);
 static void war_clear(Player *p);
-static void war_aura_give(Player *o);
+static void war_aura_give(Player *o, int at, int id);
 static int  war_ias(const Player *p);
 static int  war_missile_pct(const Missile *mi);
 static int  already_hit(Missile *mi, int id);
+#define AURA_SHOW 4 /* Refresh interval for recurring aura visuals. */
 #include "skillfx.inc"
+/* Count skill costs, including sustained skills and Energy Shield, never mana burn. */
+static void spend_mana(Player *p, int cost)
+{
+    if (!s_eco && cost > 0 && p->mana > 0)
+        p->mana_spent += cost < p->mana ? cost : p->mana;
+    p->mana -= cost;
+}
+
 #include "skillsor.inc"
 #include "skillpal.inc"
 #include "skillnec.inc"
@@ -8848,9 +9047,9 @@ static int missile_hit_unit(Missile *mi, int unit)
             return 0;
     }
     int phys = roll(mi->dmin, mi->dmax), merc = (mi->flags & MF_MERC) != 0;
-    if (!merc && phys > 0 &&
-        (mi->throw_crit ? mi->throw_crit == 2 : (int)(rnd() % 100) < crit_chance(p)))
-        phys *= 2;
+    int critical = !merc && phys > 0 &&
+        (mi->throw_crit ? mi->throw_crit == 2 : (int)(rnd() % 100) < crit_chance(p));
+    if (critical) phys *= 2;
     /* Cada parte con su resistencia; las explosiones (también la de Inmolación y
        la congelante, que incluyen al blanco) y el veneno se aplican aparte */
     int converted = (int)((int64_t)phys * mi->convert_physical / 100);
@@ -8870,8 +9069,11 @@ static int missile_hit_unit(Missile *mi, int unit)
     if (s_one_hit)
         dmg = 1 << 20;
     int exp = !merc && mi->dmax > 0 ? item_crushing_blow(p, unit, 1) : 0;
-    if (!exp)
-        exp = player_hit_unit(merc ? NULL : p, unit, dmg);
+    if (!exp) {
+        int amount=projectile_damage(mi,dmg);
+        if (critical && amount>0 && !s_eco && !s_one_hit && units_alive_enemy(unit)) p->critical_hits++;
+        exp = player_hit_unit(merc ? NULL : p, unit, amount);
+    }
     s_shown_target = unit;
     s_shown_ticks = 3 * TICK_RATE;
     const char *prog = missiles_prog_overlay(mi); /* ProgOverlay: el destello del rayo */
@@ -8911,7 +9113,7 @@ static int missile_hit_unit(Missile *mi, int unit)
         else
             units_chill(unit, mi->elen);
     } else if (mi->elem == ELEM_POIS) {
-        if (units_poison(unit, roll(mi->emin, mi->emax), mi->elen, mi->owner))
+        if (units_poison(unit, projectile_damage(mi, roll(mi->emin, mi->emax)), mi->elen, mi->owner))
             poison_fx(unit);
     }
     return 1;
@@ -8993,6 +9195,7 @@ static void spawn_cloud(const Missile *src, const char *name, float x, float y)
     if (!c)
         return;
     c->flags |= MF_EFFECT | MF_CLOUD;
+    c->free_attack = src->free_attack;
     c->owner = src->owner;
     c->emin = src->emin;
     c->emax = src->emax;
@@ -9019,6 +9222,7 @@ static void gas_clouds(const Missile *src)
         c->flags = MF_CLOUD; /* (sin MF_EFFECT: se mueve) */
         c->vx = (float)k_dx[k] / l * sp;
         c->vy = (float)k_dy[k] / l * sp;
+        c->free_attack = src->free_attack;
         c->owner = src->owner;
         c->source = src->source;
         c->ar = src->ar;
@@ -9088,7 +9292,7 @@ static void missile_impact(int i)
             int damage = spell_resist(mi->owner, u, mi->elem, roll(mi->emin, mi->emax) + fire);
             if (mi->thrown_potion)
                 damage += units_resist(u, ELEM_NONE, roll(mi->dmin, mi->dmax));
-            int exp = player_hit_unit(p, u, s_one_hit ? 1 << 20 : damage);
+            int exp = player_hit_unit(p, u, s_one_hit ? 1 << 20 : projectile_damage(mi, damage));
             if (exp > 0)
                 award_kill(p, u, exp);
         }
@@ -9197,6 +9401,7 @@ static void merc_tick_players(void)
             continue;
         if (!units_merc_alive(p->merc_unit)) {
             p->merc_dead = 1;
+            if (!s_eco) p->merc_deaths++;
             char msg[48];
             snprintf(msg, sizeof msg, tr("%s murió"), merc_name_of(p->merc_type, p->merc_name));
             show_message(p, msg);
@@ -9289,7 +9494,7 @@ static void pvp_poison_missile(Missile *mi, Player *target)
         ? mi->poison_rate256 / 256.0f * (100 - player_resist(target, 3)) / 100.0f
         : (float)player_elem_hit(target, ELEM_POIS, roll(mi->emin, mi->emax)) / (float)mi->elen;
     if (rate > 0)
-        player_poison(target, rate * 0.17f, mi->elen, 1, -1);
+        player_poison(target, rate * ((!mi->free_attack && active_gameplay().unlimited_mana) ? 0.085f : 0.17f), mi->elen, 1, -1);
 }
 
 static int pvp_missile_contact(Missile *mi, int (*cells)[2], int count, int size)
@@ -9317,7 +9522,7 @@ static int pvp_missile_contact(Missile *mi, int (*cells)[2], int count, int size
                 target->chill_ticks = target->thaw_ticks > 0 ? mi->elen / 2 : mi->elen;
             if (mi->weapon_fire_max > 0)
                 elem += pvp_elem_hit(target, ELEM_FIRE, roll(mi->weapon_fire_min, mi->weapon_fire_max));
-            pvp_damage(target, bone_armor_absorb(target, phys - converted), elem, 1, owner);
+            pvp_damage(target, bone_armor_absorb(target, projectile_damage(mi, phys - converted)), projectile_damage(mi, elem), 1, owner);
             return !(mi->flags & MF_PIERCE) && !pierce_roll(mi);
         }
     return 0;
@@ -9399,7 +9604,7 @@ static void tick_missiles(void)
                         continue;
                     units_position(u, 1.0f, &ux, &uy);
                     if ((ux - mi->x) * (ux - mi->x) + (uy - mi->y) * (uy - mi->y) <= rad * rad &&
-                        units_poison(u, roll(mi->emin, mi->emax), mi->elen, mi->owner))
+                        units_poison(u, projectile_damage(mi, roll(mi->emin, mi->emax)), mi->elen, mi->owner))
                         poison_fx(u);
                 }
             if (r)
@@ -9531,7 +9736,7 @@ static void find_on_corpse(Player *p, int corpse, int item)
         Item drops[6];
         int n = items_roll_drop(units_treasure_class(corpse), units_level(corpse), p->bonus[STAT_MAGIC_FIND], drops, 6);
         for (int i = 0; i < n; i++)
-            items_ground_add(&drops[i], x + 0.4f * (float)(i % 3), y + 0.4f * (float)(i / 3));
+            drop_reward(&drops[i], x + 0.4f * (float)(i % 3), y + 0.4f * (float)(i / 3));
         return;
     }
     /* Vida, maná o rejuvenecimiento, más fuertes con el nivel */
@@ -9544,7 +9749,7 @@ static void find_on_corpse(Player *p, int corpse, int item)
     const ItemType *t = items_find(code);
     if (t) {
         Item it = items_make(t);
-        items_ground_add(&it, x, y);
+        drop_reward(&it, x, y);
     }
 }
 
@@ -9635,7 +9840,7 @@ static void cast_effect(Player *p)
         for (int k = 0; k < n; k++) {
             float x, y;
             units_position(ids[k], 1.0f, &x, &y);
-            int exp = player_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], ELEM_NONE, roll(lo, hi)));
+            int exp = spell_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], ELEM_NONE, roll(lo, hi)));
             overlays_add("doubledamage1", OV_AT_UNIT, ids[k], x, y, 0); /* ProgOverlay de warcry */
             if (exp > 0) {
                 award_kill(p, ids[k], exp);
@@ -9736,7 +9941,7 @@ static int skill_start(Player *p, int skill)
     if (sorc_kind(s->kind)) { /* los hechizos de la Hechicera */
         if (!sorc_start(p, skill))
             return 0;
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     }
     if (pal_kind(s->kind)) /* las del Paladín (gasta el maná si arranca) */
@@ -9753,7 +9958,7 @@ static int skill_start(Player *p, int skill)
     if (kind != ATK_MELEE) {
         if (!start_ranged(p, skill, kind))
             return 0;
-        p->mana -= cost;
+        spend_mana(p, cost);
         play_skill_sound(p, s);
         return 1;
     }
@@ -9771,7 +9976,7 @@ static int skill_start(Player *p, int skill)
     case SK_STRAFE:
         if (!start_seq_skill(p, skill))
             return 0;
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     default:
         break;
@@ -9784,7 +9989,7 @@ static int skill_start(Player *p, int skill)
             return 0;
         }
     }
-    p->mana -= cost;
+    spend_mana(p, cost);
     switch (s->kind) {
     case SK_BASH:
     case SK_STUN:
@@ -9963,6 +10168,12 @@ static int cold_slow(const Player *p)
     return p->aura_slow > s ? p->aura_slow : s;
 }
 
+/* Only positive personal running bonuses are capped. World speed and slows are separate. */
+static int personal_speed_pct(int running, int unlimited, int bonus)
+{
+    return running && unlimited && bonus > 0 ? 100 : 100 + bonus;
+}
+
 static void player_move(Player *p, float sx, float sy, int sprint)
 {
     const CharClass *c = &s_classes[p->cls];
@@ -9973,10 +10184,12 @@ static void player_move(Player *p, float sx, float sy, int sprint)
     float wx, wy;
     screen_dir_to_world(sx, sy, &wx, &wy);
     float wl = sqrtf(wx * wx + wy * wy);
-    float step = (p->running ? c->run_speed * RUN_BONUS : c->walk_speed * WALK_BONUS) / TICK_RATE *
-                 (100 + p->bonus[STAT_MOVE] + p->sk_speed + p->au_speed + frenzy_bonus(p, 0) + p->quick_speed + p->dru_speed + (p->blaze_ticks > 0 ? p->blaze_speed : 0)) /
-                 100.0f * (float)(100 - cold_slow(p)) / 100.0f;
     GameplaySettings gameplay = active_gameplay();
+    int bonus = p->bonus[STAT_MOVE] + p->sk_speed + p->au_speed + frenzy_bonus(p, 0) +
+                p->quick_speed + p->dru_speed + (p->blaze_ticks > 0 ? p->blaze_speed : 0);
+    float step = (p->running ? c->run_speed * RUN_BONUS : c->walk_speed * WALK_BONUS) / TICK_RATE *
+                 personal_speed_pct(p->running, gameplay.no_stamina, bonus) /
+                 100.0f * (float)(100 - cold_slow(p)) / 100.0f;
     step *= (p->running ? gameplay.run_pct : gameplay.walk_pct) / 100.0f;
     wx = wx / wl * step;
     wy = wy / wl * step;
@@ -10145,6 +10358,18 @@ static int take_ground_loot(Player *p, int index)
     if (!item || (!pick_up(p, item) && (bag_index_of(p, "box") < 0 || !cube_add(p, item))))
         return 0;
     audio_play_name("item_pickup", p->x, p->y);
+    if (!s_eco && items_fresh_loot(index)) {
+        const char *code=item->type->code;
+        if (!strcmp(code,"ear")) p->ears_collected++;
+        else if (item->quality==QUALITY_UNIQUE) p->uniques_found++;
+        if (code[0]=='r' && code[1]>='0' && code[1]<='3' && code[2]>='0' && code[2]<='9' && !code[3]) {
+            unsigned rank=10*(code[1]-'0')+code[2]-'0';
+            if (rank && rank<=33) {
+                p->runes_found++;
+                if (rank>p->highest_rune) p->highest_rune=rank;
+            }
+        }
+    }
     items_ground_remove(index);
     p->ground_choice = 0;
     refresh_look(p);
@@ -10993,9 +11218,14 @@ static void load_options(void)
             s_show_perf = s_show_perf == PERF_COMPACT ? PERF_COMPACT : s_show_perf ? PERF_FULL : PERF_OFF;
         if (sscanf(line, "color16 %d", &s_color16) == 1)
             s_color16 = s_color16 != 0;
+        int show_battery;
+        if (sscanf(line, "show_battery %d", &show_battery) == 1)
+            video_set_battery_visible(show_battery);
         int legacy_crt;
         if (sscanf(line, "crt %d", &legacy_crt) == 1)
             s_scanlines = s_curvature = legacy_crt ? 100 : 0;
+        if (sscanf(line, "scaling %d", &s_scaling) == 1 && (unsigned)s_scaling >= SCALE_COUNT)
+            s_scaling = SCALE_DEFAULT;
         if (sscanf(line, "scanlines %d", &s_scanlines) == 1)
             s_scanlines = graphics_limit(s_scanlines, 0, 200);
         if (sscanf(line, "crt_curve %d", &s_curvature) == 1)
@@ -11065,6 +11295,7 @@ static void save_options(void)
     audio_get_volume(&sfx, &music);
     fprintf(f, "efectos %d\nmusica %d\ncorrer %d\nposicion %d\nrendimiento %d\n", sfx, music, s_always_run, s_show_pos,
             s_show_perf);
+    fprintf(f, "show_battery %d\n", video_battery_visible());
     if (s_voice_option >= 0)
         fprintf(f, "dialogue_volume %d\n", s_voice_option);
     fprintf(f, "gameplay_subtitles %d\n", s_subtitles);
@@ -11079,6 +11310,7 @@ static void save_options(void)
     fprintf(f, "auto_loot %d\nhidden_quality %d\n", s_auto_loot, s_hidden_quality);
     if (s_color16 >= 0)
         fprintf(f, "color16 %d\n", s_color16);
+    fprintf(f, "scaling %d\n", s_scaling);
     fprintf(f, "scanlines %d\ncrt_curve %d\ncrt_fill %d\nbrightness %d\ncolor_filter %d\n",
             s_scanlines, s_curvature, s_crt_fill, s_brightness, s_color_filter);
     if (s_lang_pref[0])
@@ -11227,6 +11459,11 @@ static void save_character_to(FILE *f, const Player *p)
     char line[1024];
     fprintf(f, "%s\nclass %s\nlevel %d\nexp %u\nlife %d\nmana %d\ngold %d\n", SAVE_MAGIC, s_classes[p->cls].token,
             p->level_num, (unsigned)p->exp, p->hp_base, p->mana_base, p->gold);
+    fprintf(f, "elites %u %u\n", p->champion_kills, p->unique_kills);
+    for (unsigned i=0; i<p->named_count; ++i)
+        fprintf(f, "bosskill %u %s\n", p->named[i].kills, p->named[i].key);
+    fprintf(f, "records %llu %llu %llu %llu %llu %llu %u %u\n", p->damage_dealt, p->critical_hits, p->uniques_found, p->runes_found, p->player_kills, p->merc_deaths, p->closest_call, p->highest_rune);
+    fprintf(f, "resources %llu %llu %llu\n", p->life_lost, p->mana_spent, p->ears_collected);
     fprintf(f, "career %u %u %u %llu %d\n", p->deaths, p->boss_kills, p->potions_used, p->gold_found, s_diff);
     for (int j = 0; j < 5 && p->history[j].level; j++)
         fprintf(f, "deathlog %d %d %d %u %.79s|%.79s\n", j, p->history[j].level, p->history[j].diff,
@@ -11238,6 +11475,8 @@ static void save_character_to(FILE *f, const Player *p)
             fprintf(f, "last_loss %u %.79s\n", p->final_loss, p->fatal_source);
     }
     fprintf(f, "distance_mm %llu\n", p->distance_mm);
+    if (p->hardcore && p->assists_used)
+        fprintf(f, "hc_assists %u\n", p->assists_used);
     if (p->fallen && p->fatal_time)
         fprintf(f, "fatal_hit %lld %llu %d %.79s\n", p->fatal_time, p->photo_id, p->fatal_damage, p->fatal_attack);
     fprintf(f, "play_record %u %u\n", p->kills, p->played_ticks);
@@ -11779,6 +12018,10 @@ static void save_character(const Player *p)
 /* Lee el personaje de `f` (y lo cierra); `path` es para los mensajes */
 static int load_character_from(FILE *f, Player *p, const char *path)
 {
+    p->damage_dealt = p->critical_hits = p->uniques_found = p->runes_found = p->player_kills = p->merc_deaths = p->closest_call = p->highest_rune = 0;
+    p->life_lost = p->mana_spent = p->ears_collected = 0;
+    p->assists_used = 0;
+    p->champion_kills = p->unique_kills = p->named_count = 0;
     int mapping_version = 0;
     char line[1024];
     if (!fgets(line, sizeof line, f) || strncmp(line, SAVE_MAGIC, strlen(SAVE_MAGIC)) != 0) {
@@ -11823,6 +12066,25 @@ static int load_character_from(FILE *f, Player *p, const char *path)
             p->corpses[a].weapon_set = q[0] != 0;
             continue;
         }
+        unsigned history_flags;
+        if (sscanf(line, "hc_assists %u", &history_flags) == 1) {
+            p->assists_used = history_flags & HC_ALL;
+            continue;
+        }
+        if (sscanf(line, "elites %u %u", &p->champion_kills, &p->unique_kills) == 2)
+            continue;
+        if (!strncmp(line,"bosskill ",9)) {
+            char key[40];
+            if (sscanf(line,"bosskill %u %39[^\r\n]",&u,key)==2)
+                record_named_kill(p,key,u);
+            continue;
+        }
+        if (sscanf(line, "records %llu %llu %llu %llu %llu %llu %u %u", &p->damage_dealt, &p->critical_hits, &p->uniques_found, &p->runes_found, &p->player_kills, &p->merc_deaths, &p->closest_call, &p->highest_rune) == 8) {
+            if (p->highest_rune>33) p->highest_rune=0;
+            continue;
+        }
+        if (sscanf(line, "resources %llu %llu %llu", &p->life_lost, &p->mana_spent, &p->ears_collected) == 3)
+            continue;
         if (sscanf(line, "career %u %u %u %llu", &p->deaths, &p->boss_kills, &p->potions_used, &p->gold_found) == 4)
             continue;
         if (sscanf(line, "deathlog %d %n", &a, &used) == 1 && a >= 0 && a < 5) {
@@ -15742,6 +16004,28 @@ static int pet_groups(const Player *p, PetGroup *g, int *lost)
 #include "autotest.inc"
 
 /* Headless regression checks use actual player positions, not the intended spawn. */
+/* Drive one real LAN seat through the exit. Never move a player directly. */
+int game_test_walk(InputState *in, int runner, int tick)
+{
+    Player *p = &s_pl[runner], *other = &s_pl[1-runner];
+    float dx = p->x-other->x, dy = p->y-other->y;
+    const Level *moor = world_level_named("Blood Moor");
+    if (!moor)
+        return -1;
+    if (tick % 100 == 0) {
+        printf("WALK t=%d pos=%.2f,%.2f distance=%.1f area=%s hp=%d\n", tick, p->x, p->y,
+               sqrtf(dx*dx+dy*dy), p->level ? p->level->name : "?", p->hp);
+        fflush(stdout);
+    }
+    if (tick >= 50 && game_local_player(0) == runner && p->hp > 0) {
+        float x = (moor->x0 + moor->x1) * TILE_SUB / 2.0f;
+        float y = (moor->y0 + moor->y1) * TILE_SUB / 2.0f;
+        level_free_spot(moor, &x, &y);
+        at_goto(&s_at.bot[runner], p, &in->player[runner], moor->zone, x, y, 2.0f);
+    }
+    return p->level == moor && other->level && other->level->town && dx*dx+dy*dy > 1600;
+}
+
 int game_check_start(int count, int local, int demo, int finished)
 {
     float fx, fy, ax, ay;
@@ -15924,6 +16208,8 @@ static void shop_test(void)
     printf("prueba de la tienda: %s (%d mal)\n", bad ? "FALLA" : "BIEN", bad);
 }
 
+static void test_hardcore_assists(int *bad);
+
 static void stash_test(void)
 {
     static int done;
@@ -15978,6 +16264,8 @@ static void stash_test(void)
     int bad = 0;
     printf("prueba del cofre (J1 en %s, acto %d, el más alto %d)\n", p->level ? p->level->name : "?", p->act, p->act_max);
 
+    if (s_num_players == 1 && !s_net_local && !s_hardcore_session)
+        test_hardcore_assists(&bad);
     int saved_scroll_stacks = s_scroll_stacks;
     s_scroll_stacks = 1;
     p->bag_count = 0;
@@ -16160,6 +16448,7 @@ static void stash_test(void)
     p->hardcore = p->fallen = 1;
     p->death_act = 4;
     p->death_diff = 1;
+    p->assists_used = HC_STAMINA | HC_REPAIR | HC_SCROLLS;
     p->peak_attack = 4827;
     p->peak_survived = 1243;
     p->final_loss = 570;
@@ -16183,8 +16472,18 @@ static void stash_test(void)
                 "Hardcore cannot respawn or use the Softcore shared stash", &bad);
     p->deaths = 7;
     p->boss_kills = 3;
+    p->champion_kills = 9;
+    p->unique_kills = 4;
+    p->named_count = 0;
+    record_named_kill(p,"The Countess",1);
+    record_named_kill(p,"The Countess",1);
+    record_named_kill(p,"Andariel",1);
+    record_named_kill(p,"Diablo",0);
     p->gold_found = 4294967300ULL;
     p->potions_used = 16;
+    p->damage_dealt=9345891732ULL; p->critical_hits=32; p->uniques_found=17; p->runes_found=45;
+    p->player_kills=5; p->merc_deaths=13; p->closest_call=2; p->highest_rune=31;
+    p->life_lost = 789; p->mana_spent = 4294967301ULL; p->ears_collected = 4;
     p->history[0].level = 24;
     p->history[0].loss = 120;
     strcpy(p->history[0].area, "Blood Moor");
@@ -16196,8 +16495,14 @@ static void stash_test(void)
     memset(&restored, 0, sizeof restored);
     restored.cls = p->cls;
     stash_check(soft_file && load_character_from(soft_file, &restored, "Career test") &&
-                !restored.hardcore && restored.distance_mm == 9123456789ULL && !restored.fatal_time &&
+                !restored.assists_used && !restored.hardcore && restored.distance_mm == 9123456789ULL && !restored.fatal_time &&
+                restored.damage_dealt==9345891732ULL && restored.critical_hits==32 && restored.uniques_found==17 && restored.runes_found==45 &&
+                restored.player_kills==5 && restored.merc_deaths==13 && restored.closest_call==2 && restored.highest_rune==31 &&
+                restored.life_lost == 789 && restored.mana_spent == 4294967301ULL && restored.ears_collected == 4 &&
                 restored.deaths == 7 && restored.boss_kills == 3 &&
+                restored.champion_kills == 9 && restored.unique_kills == 4 &&
+                restored.named_count == 2 && restored.named[0].kills == 2 &&
+                !strcmp(restored.named[0].key,"The Countess") && restored.named[1].kills == 1 &&
                 restored.gold_found == 4294967300ULL && restored.potions_used == 16 &&
                 restored.history[0].level == 24 && restored.history[0].loss == 120 &&
                 !strcmp(restored.history[0].source, "Corpsefire") && !strcmp(restored.history[0].area, "Blood Moor"),
@@ -16211,6 +16516,7 @@ static void stash_test(void)
     memset(&restored, 0, sizeof restored);
     restored.cls = p->cls;
     stash_check(hardcore_file && load_character_from(hardcore_file, &restored, "Hardcore test") &&
+                restored.assists_used == (HC_STAMINA | HC_REPAIR | HC_SCROLLS) &&
                 restored.hardcore && restored.fallen && restored.death_act == 4 && restored.death_diff == 1 &&
                 restored.peak_attack == 4827 && restored.peak_survived == 1243 && restored.final_loss == 570 &&
                 !strcmp(restored.peak_enemy, "Diablo") && !strcmp(restored.peak_source, "Baal") &&
@@ -16280,8 +16586,11 @@ static void stash_test(void)
         stash_check(pvp_can_hit(p, opponent), "PvP allows hits outside town between hostile players", &bad);
         pvp_damage(opponent, 100, 0, 0, p);
         stash_check(opponent->hp == 83 && items_find("ear") != NULL, "PvP scales damage and has the original ear item", &bad);
+        stash_check(p->player_kills==saved.player_kills && opponent->closest_call==83, "Nonfatal PvP hit records remaining life", &bad);
         opponent->hp = 1;
         pvp_damage(opponent, 100, 0, 0, p);
+        stash_check(p->player_kills==saved.player_kills+1 && p->damage_dealt==saved.damage_dealt+18,
+                    "PvP kills count before trophy pickup and damage excludes overkill", &bad);
         int trophy_ok = 0;
         for (int i = 0; i < items_ground_count(); i++) {
             const Item *ear = items_ground_item(i, NULL, NULL);
@@ -16292,10 +16601,32 @@ static void stash_test(void)
             items_to_text(ear, text, sizeof text);
             trophy_ok = items_from_text(text, &roundtrip) && roundtrip.ilvl == 9 &&
                         roundtrip.unique == 3 && !strcmp(roundtrip.name, "PvPTest");
-            items_ground_remove(i);
+            unsigned long long before = p->ears_collected;
+            p->bag_count = 0;
+            stash_check(take_ground_loot(p,i) && p->ears_collected == before+1, "First PvP trophy pickup counts", &bad);
+            if (trophy_ok) {
+                int dropped = items_ground_add(&roundtrip,p->x,p->y);
+                stash_check(take_ground_loot(p,dropped) && p->ears_collected == before+1, "Re-dropped ears do not count twice", &bad);
+            }
             break;
         }
         stash_check(opponent->state >= PS_DYING && trophy_ok, "PvP kill drops a persistent ear with name, class and level", &bad);
+        p->bag_count=0;
+        p->highest_rune=0;
+        p->runes_found=0;
+        const char *test_codes[]={"r29","r01","r29"};
+        for (int k=0;k<3;k++) {
+            Item sample=items_make(items_find(test_codes[k]));
+            items_drop_reward(&sample,p->x,p->y);
+            for (int i=0;i<items_ground_count();i++) {
+                const Item *r=items_ground_item(i,NULL,NULL);
+                if (r && r->type==sample.type && items_fresh_loot(i)) {
+                    take_ground_loot(p,i);
+                    break;
+                }
+            }
+        }
+        stash_check(p->highest_rune==29 && p->runes_found==3,"Rune total includes repeats and highest rank persists",&bad);
         s_pl[1] = saved_opponent;
         s_num_players = 1;
         *p = saved;
@@ -16824,28 +17155,118 @@ static int guide_runeword(int k)
     return k >= 0 && k < n ? order[k] : -1;
 }
 
+#include "guide_fill.inc"
+
 /* La Guía del cubo: izquierda y derecha cambian la categoría, arriba y
    abajo eligen la receta, B (o Start) vuelve a la pausa */
+static int guide_category(int cat)
+{
+    return cat == CUBE_CAT_HOWTO || (s_pause->guide_runes == (cat == CUBE_CAT_RUNEWORDS));
+}
+
+static int guide_tabs(int paint, int mx, int my);
+
 static void guide_tick(const InputState *in)
 {
-    int back = in->player[0].back || in->player[1].back;
+    Player *p = &s_pl[s_local[0]];
+    int click = in->mouse_pressed, mx = in->mouse_x, my = in->mouse_y;
+    int back = in->mouse_right_pressed || in->player[0].back || in->player[1].back;
+    if (s_pause->guide_confirm) {
+        GuidePlan plan;
+        if (click && !guide_check(p,&plan)) {
+            int y = (SCREEN_H + 132 + 24 * plan.count) / 2 - 36;
+            int side_x = mx < SCREEN_W/2 ? mx : SCREEN_W-1-mx;
+            click = my >= y-4 && my < y+20 && side_x >= 72 && side_x < SCREEN_W/2-8;
+        } else click = 0;
+        if (back || in->escape || in->start || (click && mx >= SCREEN_W/2)) s_pause->guide_confirm = 0;
+        else if (in->confirm || click) {
+            s_pause->guide_confirm = 0;
+            s_pause->guide_notice = guide_fill(p);
+            if (!s_pause->guide_notice) {
+                p->inv_sel = p->cube_open ? INV_TRANSMUTE : INV_BOOK;
+                s_pause->guide_open = s_pause->paused = 0;
+            }
+            memset(s_pause->guide_cached, 0, sizeof s_pause->guide_cached);
+        }
+        return;
+    }
     if (back || in->escape || in->start) {
-        s_pause->guide_open = 0;
+        s_pause->guide_notice = NULL;
+        s_pause->guide_open = s_pause->paused = 0;
         audio_play_name("cursor_button_click", AUDIO_NOPOS, AUDIO_NOPOS);
         return;
     }
-    int lb = in->player[0].potion_life || in->player[1].potion_life;
-    int rb = in->player[0].potion_mana || in->player[1].potion_mana;
-    int dc = (in->menu_right || rb) - (in->menu_left || lb);
-    if (dc) {
-        s_pause->guide_cat = (s_pause->guide_cat + CUBE_CATS + dc) % CUBE_CATS;
-        s_pause->guide_sel = s_pause->guide_top = 0;
+    int shoulder = in->guide_tab[0] ? in->guide_tab[0] : in->guide_tab[1];
+    int horizontal = in->menu_right - in->menu_left;
+    int intro = s_pause->guide_cat == CUBE_CAT_HOWTO;
+    int tabs = !s_pause->guide_runes && s_pause->guide_on_tabs;
+    int dc = shoulder;
+    if (!dc && (intro || tabs || s_pause->guide_runes)) dc = horizontal;
+    int tab = click ? guide_tabs(0,mx,my) : -1;
+    if (in->confirm && intro) dc = 1;
+    if (tabs && !intro && (in->confirm || in->menu_down) && tab < 0) {
+        s_pause->guide_on_tabs = 0;
+        return;
+    }
+    if (dc || tab >= 0) {
+        if (tab >= 0) s_pause->guide_cat = tab;
+        else do {
+            s_pause->guide_cat = (s_pause->guide_cat + CUBE_CATS + dc) % CUBE_CATS;
+        } while (!guide_category(s_pause->guide_cat));
+        s_pause->guide_notice = NULL;
+        memset(s_pause->guide_cached,0,sizeof s_pause->guide_cached);
+        s_pause->guide_sel = s_pause->guide_top = s_pause->guide_part = 0;
+        s_pause->guide_on_tabs = tabs && tab < 0 && !shoulder && !in->confirm;
         audio_play_name("cursor_pass", AUDIO_NOPOS, AUDIO_NOPOS);
+        return;
     }
     int n = guide_count(s_pause->guide_cat), dy = in->menu_down - in->menu_up;
+    if (in->mouse_wheel) dy = in->mouse_wheel > 0 ? -1 : 1;
+    click = click && mx >= 30 && mx < SCREEN_W-30 && my >= 97 &&
+            my < 97+46*guide_rows(s_pause->guide_cat) && s_pause->guide_top+(my-97)/46 < n;
+    if (intro) return;
+    if (click) {
+        s_pause->guide_sel = s_pause->guide_top+(my-97)/46;
+        s_pause->guide_part = s_pause->guide_on_tabs = 0;
+        if (!s_pause->guide_runes) {
+            CubeLine lines[7], out;
+            int nin = cube_recipe_info(guide_recipe(s_pause->guide_cat,s_pause->guide_sel),lines,7,&out);
+            for (int k=0;k<=nin;k++) {
+                int x = 40+52*k+(k==nin ? 12 : 0);
+                if (mx>=x && mx<x+38) {
+                    s_pause->guide_notice = NULL;
+                    s_pause->guide_part = k;
+                    return;
+                }
+            }
+        }
+    }
+    if (!s_pause->guide_runes && !click) {
+        if (tabs) return;
+        if (in->menu_up && !s_pause->guide_sel) {
+            s_pause->guide_on_tabs = 1;
+            s_pause->guide_notice = NULL;
+            return;
+        }
+        if (horizontal && !dy && n) {
+            CubeLine lines[7], out;
+            int parts = 1+cube_recipe_info(guide_recipe(s_pause->guide_cat,s_pause->guide_sel),lines,7,&out);
+            s_pause->guide_part = (s_pause->guide_part+parts+horizontal)%parts;
+            s_pause->guide_notice = NULL;
+            audio_play_name("cursor_pass", AUDIO_NOPOS, AUDIO_NOPOS);
+            return;
+        }
+    }
     if (dy && n > 0) {
+        s_pause->guide_part = 0;
         s_pause->guide_sel = (s_pause->guide_sel + n + dy) % n;
         audio_play_name("cursor_pass", AUDIO_NOPOS, AUDIO_NOPOS);
+    }
+    if (dc || dy) s_pause->guide_notice = NULL;
+    else if ((in->confirm || click) && n && s_pause->guide_cat != CUBE_CAT_HOWTO) {
+        GuidePlan plan;
+        s_pause->guide_notice = guide_check(&s_pl[s_local[0]], &plan);
+        s_pause->guide_confirm = !s_pause->guide_notice;
     }
     if (s_pause->guide_sel < s_pause->guide_top)
         s_pause->guide_top = s_pause->guide_sel;
@@ -17140,6 +17561,10 @@ static void point_panel_focus(const Player *p, PlayerInput *pi, int left, int ri
 /* Preview a bank with one press across inventory tabs, even in hold mode. */
 static int skill_switch_is_toggle(const Player *p)
 {
+#ifdef D2_TOUCH
+    /* One thumb controls both movement and the secondary skill bank. */
+    if (!input_num_pads()) return 1;
+#endif
     return p->inv_open || p->skill_switch_toggle;
 }
 
@@ -17484,9 +17909,37 @@ static void persist_gameplay(GameplaySettings settings)
     save_options();
 }
 
+static unsigned hardcore_assist(int row)
+{
+    if (!s_hardcore_session) return 0;
+    return row == PAUSE_NO_STAMINA ? HC_STAMINA :
+           row == PAUSE_IDENTIFICATION ? HC_IDENTIFY :
+           row == PAUSE_DURABILITY ? HC_REPAIR : row == PAUSE_SCROLL_STACKS ? HC_SCROLLS : 0;
+}
+
+static void record_assists(Player *p)
+{
+    if (s_hardcore_session && p->hardcore && !p->fallen && !p->net_departed)
+        p->assists_used |= s_hc_assists;
+}
+
 static void gameplay_change(GameplaySettings *settings, int command)
 {
     int row = abs(command) - 1;
+    if (s_hardcore_session && (row == PAUSE_GOD || row == PAUSE_MANA))
+        return;
+    unsigned assist = hardcore_assist(row);
+    if (assist) {
+        /* Process on the same simulation tick on every LAN peer. */
+        s_hc_assists ^= assist;
+        if (assist == HC_IDENTIFY)
+            items_set_identification(active_gameplay().identification);
+        for (int i = 0; i < s_num_players; i++) {
+            record_assists(&s_pl[i]);
+            s_pl[i].stats_dirty = 1;
+        }
+        return;
+    }
     int amount = command < 0 ? -10 : 10;
     switch (row) {
     case PAUSE_WALK_SPEED: settings->walk_pct = speed_percent(settings->walk_pct + amount); break;
@@ -17598,9 +18051,49 @@ static void release_local_seat(int seat)
     input_roster_wait(-1);
 }
 
+static void request_gameplay_change(int command)
+{
+    if (personal_pause_guest()) return;
+    if (s_net_local) {
+        s_pending_gameplay = command;
+    } else {
+        GameplaySettings settings = game_local_gameplay_settings();
+        gameplay_change(&settings, command);
+        if (!hardcore_assist(abs(command) - 1))
+            persist_gameplay(settings);
+    }
+}
+
 static int pause_tick(const InputState *in)
 {
+    if (!s_pause->paused && in->mouse_pressed && s_num_local == 1) {
+        Player *p = &s_pl[s_local[0]];
+        int x,y,w,h;
+        inv_entry_rect(p,INV_BOOK,&x,&y,&w,&h);
+        if (w && in->mouse_x >= x && in->mouse_x < x+w && in->mouse_y >= y && in->mouse_y < y+h) {
+            p->inv_sel = INV_BOOK;
+            guide_enter(p);
+            return 1;
+        }
+    }
+    if (s_pause->assist_prompt) {
+        int command = s_pause->assist_prompt;
+        if (!s_pause->paused || personal_pause_guest() || in->escape || in->start ||
+            in->player[0].back || in->player[1].back)
+            s_pause->assist_prompt = 0;
+        else if (in->confirm) {
+            s_pause->assist_prompt = 0;
+            unsigned assist = hardcore_assist(abs(command) - 1);
+            if (assist && !(s_hc_assists & assist))
+                request_gameplay_change(command);
+        }
+        return 1;
+    }
     if (s_pause->paused && s_pause->guide_open) {
+        if (!s_pause->guide_runes && bag_index_of(&s_pl[s_local[0]],"box") < 0) {
+            s_pause->paused = s_pause->guide_open = s_pause->guide_confirm = 0;
+            return 1;
+        }
         guide_tick(in);
         return 1;
     }
@@ -17679,6 +18172,7 @@ static int pause_tick(const InputState *in)
                 int step = change < 0 ? -1 : 1;
                 switch (s_pause->pause_sel) {
                 case PAUSE_COLOR16: s_color16 = !(s_color16 < 0 ? video_is_565() : s_color16); break;
+                case PAUSE_SCALING: s_scaling = (s_scaling + SCALE_COUNT + step) % SCALE_COUNT; break;
                 case PAUSE_SCANLINES:
                     s_scanlines = change ? graphics_limit(s_scanlines + step * 25, 0, 200) : s_scanlines ? 0 : 100;
                     break;
@@ -17693,6 +18187,7 @@ static int pause_tick(const InputState *in)
                 case PAUSE_GRAPHICS_RESET:
                     if (!in->confirm)
                         return 1;
+                    s_scaling = SCALE_DEFAULT;
                     s_scanlines = s_curvature = s_color_filter = 0;
                     s_brightness = 100;
                     s_crt_fill = 1;
@@ -17776,14 +18271,11 @@ static int pause_tick(const InputState *in)
             int speed = s_pause->pause_sel == PAUSE_WALK_SPEED || s_pause->pause_sel == PAUSE_RUN_SPEED;
             if (change || (!speed && in->confirm)) {
                 int command = (s_pause->pause_sel + 1) * (change < 0 ? -1 : 1);
-                if (s_net_local) {
-                    if (!personal_pause_guest())
-                        s_pending_gameplay = command;
-                } else {
-                    GameplaySettings settings = game_local_gameplay_settings();
-                    gameplay_change(&settings, command);
-                    persist_gameplay(settings);
-                }
+                unsigned assist = hardcore_assist(s_pause->pause_sel);
+                if (assist && !(s_hc_assists & assist))
+                    s_pause->assist_prompt = command;
+                else
+                    request_gameplay_change(command);
             }
             return 1;
         }
@@ -17812,6 +18304,12 @@ static int pause_tick(const InputState *in)
         }
         if (s_pause->pause_sel == PAUSE_POS && (change || in->confirm)) {
             s_show_pos = !s_show_pos;
+            audio_play_name("cursor_button_click", AUDIO_NOPOS, AUDIO_NOPOS);
+            save_options();
+            return 1;
+        }
+        if (s_pause->pause_sel == PAUSE_BATTERY && (change || in->confirm)) {
+            video_set_battery_visible(!video_battery_visible());
             audio_play_name("cursor_button_click", AUDIO_NOPOS, AUDIO_NOPOS);
             save_options();
             return 1;
@@ -17894,13 +18392,10 @@ static int pause_tick(const InputState *in)
                 s_pause->pause_sel = PAUSE_RUN;
             } else if (s_pause->pause_sel == PAUSE_GRAPHICS) {
                 s_pause->graphics_open = 1;
-                s_pause->pause_sel = PAUSE_SCANLINES;
+                s_pause->pause_sel = PAUSE_SCALING;
             } else if (s_pause->pause_sel == PAUSE_CONTROLS) {
                 s_pause->controls_open = 1;
                 s_pause->mapping_row = s_pause->mapping_wait = 0;
-            } else if (s_pause->pause_sel == PAUSE_GUIDE) {
-                s_pause->guide_open = 1;
-                s_pause->guide_sel = s_pause->guide_top = 0;
             } else if (s_pause->pause_sel == PAUSE_QUIT) {
                 if (s_pause != &s_main_pause && (s_net_local || s_num_local > 1)) {
                     Player *p = &s_pl[s_local[s_pause->local_slot]];
@@ -17945,6 +18440,82 @@ static int pause_tick(const InputState *in)
     return 0;
 }
 
+/* Runs only in the isolated D2_STASH_TEST fixture. */
+static void test_hardcore_assists(int *bad)
+{
+    PauseMenu old = s_main_pause;
+    PauseMenu *previous = s_pause;
+    Player *p = &s_pl[0];
+    int god = s_test_god, mana = s_unlimited_mana;
+    int hc = p->hardcore, dirty = p->stats_dirty;
+    unsigned history = p->assists_used;
+    s_test_god = s_unlimited_mana = 1;
+    s_hardcore_session = p->hardcore = 1;
+    p->assists_used = 0;
+    s_pause = &s_main_pause;
+    s_main_pause = (PauseMenu){ .paused = 1, .gameplay_open = 1 };
+    GameplaySettings rules = active_gameplay();
+    stash_check(personal_speed_pct(1, 1, 35) == 100 && personal_speed_pct(0, 1, 35) == 135 &&
+                personal_speed_pct(1, 1, -20) == 80 && personal_speed_pct(1, 0, 35) == 135,
+                "Only positive running bonuses capped", bad);
+    const ItemType *gold = items_find("gld");
+    stash_check(earned_xp(100) == 100 && mana_damage(100) == 100 && gold && reward_amount(gold, 100) == 100,
+                "Hardcore unaffected by saved Softcore modifiers", bad);
+    stash_check(!rules.god_mode && !rules.unlimited_mana && !rules.no_stamina &&
+                !rules.scroll_stacks && rules.durability && rules.identification && !pause_row_visible(PAUSE_GOD) &&
+                !pause_row_visible(PAUSE_MANA), "Hardcore ignores Softcore cheats", bad);
+    gameplay_change(&rules, PAUSE_GOD + 1);
+    gameplay_change(&rules, PAUSE_MANA + 1);
+    stash_check(!rules.god_mode && !rules.unlimited_mana, "Hardcore rejects cheat commands", bad);
+    const int rows[] = { PAUSE_NO_STAMINA, PAUSE_IDENTIFICATION, PAUSE_DURABILITY, PAUSE_SCROLL_STACKS };
+    InputState yes = { .confirm = 1 }, cancel = { .escape = 1 };
+    for (int i = 0; i < 4; i++) {
+        unsigned bit = 1u << i;
+        s_pause->pause_sel = rows[i];
+        pause_tick(&yes);
+        stash_check(s_pause->assist_prompt && !s_hc_assists, "Hardcore prompts before enabling", bad);
+        pause_tick(&cancel);
+        stash_check(!s_pause->assist_prompt && !s_hc_assists && !(p->assists_used & bit),
+                    "Cancel leaves no record", bad);
+        pause_tick(&yes);
+        pause_tick(&yes);
+        GameplaySettings enabled = active_gameplay();
+        stash_check(enabled.no_stamina == (bit == HC_STAMINA) && !enabled.identification == (bit == HC_IDENTIFY) &&
+                    !enabled.durability == (bit == HC_REPAIR) && enabled.scroll_stacks == (bit == HC_SCROLLS),
+                    "Only the chosen Hardcore assist changes", bad);
+        stash_check(s_hc_assists == bit && (p->assists_used & bit), "Confirmed assist recorded", bad);
+        stash_check(gold && reward_amount(gold, 100) == (bit == HC_IDENTIFY ? 90 : bit == HC_REPAIR ? 75 : 100),
+                    "Gold reduction matches active assist", bad);
+        pause_tick(&yes);
+        stash_check(!s_hc_assists && (p->assists_used & bit), "Disabling preserves history", bad);
+    }
+    s_hc_assists = HC_ALL;
+    stash_check(gold && reward_amount(gold, 100) == 65, "Combined gold penalty", bad);
+    s_hc_assists = 0;
+    s_hardcore_session = 0;
+    const ItemType *cube = items_find("box");
+    stash_check(!earned_xp(100) && gold && reward_amount(gold, 100) < 0 &&
+                reward_amount(items_find("hp1"), 1) < 0 && cube && reward_amount(cube, 1) == 1,
+                "God Mode blocks XP and loot but permits quest items", bad);
+    s_test_god = 0;
+    Missile basic = { .free_attack = 1 }, spell = { 0 };
+    stash_check(earned_xp(100) == 50 && mana_damage(100) == 50 && projectile_damage(&basic, 100) == 100 &&
+                projectile_damage(&spell, 100) == 50 && mana_damage(1) == 1 && mana_damage(0) == 0,
+                "Unlimited Mana halves XP and spell damage only", bad);
+    s_test_god = 1;
+    stash_check(p->assists_used == HC_ALL && active_gameplay().god_mode &&
+                active_gameplay().unlimited_mana, "Softcore settings preserved", bad);
+    p->assists_used = history;
+    p->hardcore = hc;
+    p->stats_dirty = dirty;
+    s_test_god = god;
+    s_unlimited_mana = mana;
+    s_hc_assists = 0;
+    items_set_identification(active_gameplay().identification);
+    s_main_pause = old;
+    s_pause = previous;
+}
+
 static int local_pause_tick(const InputState *in)
 {
     s_local_pause_consumed = 0;
@@ -17977,6 +18548,7 @@ static int local_pause_tick(const InputState *in)
                               .menu_left = p->nav_left, .menu_right = p->nav_right,
                               .confirm = p->action, .mapping_button = in->player_mapping_button[k],
                               .key_pressed = in->key_pressed };
+        scoped.guide_tab[0] = in->guide_tab[k];
         scoped.player[0].back = p->back;
         s_pause = &s_local_pause[k];
         int result = pause_tick(&scoped);
@@ -18089,6 +18661,7 @@ int game_apply_host_join(const NetHostJoin *join, uint32_t tick)
     if (s_num_players == player)
         s_num_players++;
     spawn_joining_player(player);
+    record_assists(&s_pl[player]);
     s_lay_n[player] = 1;
     s_lay_slot[player] = 0;
     s_lay_owner[player] = join->owner;
@@ -18152,6 +18725,7 @@ static void local_join_tick(const InputState *in)
         return;
     }
     spawn_joining_player(k);
+    record_assists(&s_pl[k]);
     if (s_num_players <= k)
         s_num_players = k + 1;
     bind_joining_seat(k, k);
@@ -18187,6 +18761,17 @@ int game_tick(const InputState *in)
             }
     }
     int personal_pause = personal_pause_enabled();
+    int missing = !s_net_local && !s_demo && s_num_local == 1 && s_num_players == 1 &&
+                  input_roster_missing(0);
+    int disconnected = missing && !s_pad_missing;
+    s_pad_missing = missing;
+    if (disconnected) {
+        if (!s_main_pause.paused) {
+            s_main_pause.paused = 1;
+            s_main_pause.pause_sel = PAUSE_RESUME;
+        }
+        return GAME_CONTINUE;
+    }
     int ui = personal_pause ? (s_net_local ? (s_local_pause_exit ? 2 : 0) : local_pause_tick(in)) : pause_tick(in);
     if (ui == 2)
         return GAME_EXIT;
@@ -18385,13 +18970,14 @@ int game_tick(const InputState *in)
             float dx, dy;
             units_position(ids[k], 1.0f, &dx, &dy);
             if (l && l->back)
-                overlays_add(l->back, OV_AT_UNIT, ids[k], dx, dy, AURA_SHOW);
+                overlays_add(l->back, OV_AT_UNIT, ids[k], dx, dy, AURA_SHOW + 1);
             if (l && l->front)
-                overlays_add(l->front, OV_AT_UNIT, ids[k], dx, dy, AURA_SHOW);
+                overlays_add(l->front, OV_AT_UNIT, ids[k], dx, dy, AURA_SHOW + 1);
         }
     }
     GameplaySettings gameplay = active_gameplay();
     units_set_movement_percent(gameplay.walk_pct, gameplay.run_pct);
+    units_set_mana_penalty(gameplay.unlimited_mana);
     items_set_no_stamina_drops(gameplay.no_stamina);
     units_tick(&s_map, targets, num_targets);
     for (int k = 0; k < s_num_players; k++) {
@@ -18675,19 +19261,21 @@ int game_tick(const InputState *in)
 }
 
 /* Dónde está lo que sigue un efecto (overlays.c): el monstruo o el jugador */
+static float s_overlay_alpha = 1.f;
 static int overlay_pos(int at, int id, float *x, float *y)
 {
     if (at == OV_AT_UNIT) {
         if (id < 0 || id >= units_count() || !units_visible(id))
             return 0;
-        units_position(id, 1.0f, x, y);
+        units_position(id, s_overlay_alpha, x, y);
         return 1;
     }
     if (at == OV_AT_PLAYER) {
         if (id < 0 || id >= s_num_players || s_pl[id].state >= PS_DEAD)
             return 0;
-        *x = s_pl[id].x;
-        *y = s_pl[id].y;
+        const Player *p = &s_pl[id];
+        *x = p->prev_x + (p->x - p->prev_x) * s_overlay_alpha;
+        *y = p->prev_y + (p->y - p->prev_y) * s_overlay_alpha;
         return 1;
     }
     return 0;
@@ -18747,8 +19335,11 @@ static uint32_t *s_automap;
 static int       s_automap_w, s_automap_h;
 static int has_roof(const Map *m, int tx, int ty);
 
+#include "classic_map.inc"
+
 static void automap_reset(void)
 {
+    classic_map_init();
     free(s_automap);
     s_automap_w = s_map.width;
     s_automap_h = s_map.height;
@@ -18780,6 +19371,8 @@ static void automap_reveal(const Player *p)
             uint32_t *cell = &s_automap[ty * s_automap_w + tx];
             if (*cell & AUTOMAP_SEEN || !world_zone_loaded(map_zone_of(&s_map, tx, ty)))
                 continue; /* Wait for collision before caching the wall outline. */
+            uint32_t art=classic_tile(tx,ty);
+            if(art){*cell=art;continue;}
             uint32_t mask = AUTOMAP_SEEN;
             if (has_roof(&s_map, tx, ty)) {
                 const Level *level = world_level_at((tx + 0.5f) * TILE_SUB, (ty + 0.5f) * TILE_SUB);
@@ -18826,7 +19419,32 @@ static int automap_wall_at(int x, int y)
     if (x < 0 || y < 0 || x >= s_automap_w * TILE_SUB || y >= s_automap_h * TILE_SUB)
         return 0;
     uint32_t mask = s_automap[(y / TILE_SUB) * s_automap_w + x / TILE_SUB];
-    return (mask & AUTOMAP_SEEN) && (mask & (1u << ((y % TILE_SUB) * TILE_SUB + x % TILE_SUB)));
+    return !(mask & MAP_ART) && (mask & AUTOMAP_SEEN) && (mask & (1u << ((y % TILE_SUB) * TILE_SUB + x % TILE_SUB)));
+}
+
+static void classic_draw(const AutomapView *v,int tx,int ty,int corner,uint32_t cell)
+{
+    int x,y;
+    if(!automap_point(v,(tx+.5f)*TILE_SUB,(ty+.5f)*TILE_SUB,&x,&y))return;
+    int small=corner && map_sheet[1].frames;
+    int w=(int)lroundf(4*TILE_SUB*v->scale), h=w*2;
+    if(w<1 || w>128 || (corner && (abs(x-v->ox)+w/2>v->half_w || abs(y-v->oy)+h>v->half_h)))return;
+    for(int k=0;k<2;k++){
+        int id=((cell>>(11*k))&2047)-1;
+        if(id<0 || id>=map_sheet[small].frames_per_dir)continue;
+        SpriteFrame *f=sprite_frame(&map_sheet[small],0,id);
+        if(!f || !f->pixels || !f->width || !f->height)continue;
+        int left=x-w/2,top=y-h+w/4;
+        int mix=BLEND_ADD;
+        if(w==f->width && h==f->height)
+            fb_blit_blend_spans(f->pixels,f->spans,w,h,left,top,mix);
+        else {
+            uint8_t scaled[128*256];
+            for(int j=0;j<h;j++)for(int i=0;i<w;i++)
+                scaled[j*w+i]=f->pixels[(j*f->height/h)*f->width+i*f->width/w];
+            fb_blit_blend(scaled,w,h,left,top,mix);
+        }
+    }
 }
 
 static void automap_building_outline(const AutomapView *view, int tx, int ty)
@@ -18844,7 +19462,7 @@ static void automap_building_outline(const AutomapView *view, int tx, int ty)
         int x0, y0, x1, y1;
         if (automap_point(view, (tx + edge[2]) * TILE_SUB, (ty + edge[3]) * TILE_SUB, &x0, &y0) &&
             automap_point(view, (tx + edge[4]) * TILE_SUB, (ty + edge[5]) * TILE_SUB, &x1, &y1))
-            fb_line(x0, y0, x1, y1, COL(R_STONE, 13));
+            fb_soft_line(x0, y0, x1, y1, COL(R_STONE, 15), BLEND_75);
     }
 }
 
@@ -18855,7 +19473,7 @@ static int map_name_font(void)
     return split_view() ? 3 : 2;
 }
 
-static int automap_npc_name(int x, int y, const char *name, const AutomapLabel *labels, int count,
+static int automap_label(int x, int y, const char *name, uint8_t color, const AutomapLabel *labels, int count,
                             AutomapLabel *placed)
 {
     const int scale = map_name_font();
@@ -18878,8 +19496,8 @@ static int automap_npc_name(int x, int y, const char *name, const AutomapLabel *
                 overlaps = 1;
         if (overlaps)
             continue;
-        fb_blend_rect(left, top, w, h, COL(R_GRAY, 0), BLEND_50);
-        font_draw_centered(left + w / 2, top + 1, name, scale, COL(R_GOLD, 15));
+        font_draw_centered(left + w / 2 + 1, top + 2, name, scale, COL(R_GRAY, 0));
+        font_draw_centered(left + w / 2, top + 1, name, scale, color);
         *placed = (AutomapLabel){ left, top, w, h };
         return 1;
     }
@@ -19010,11 +19628,11 @@ static void draw_automap(float cx, float cy, int corner, const Level *floor, con
         half_w = SCREEN_W / 2 - 10;
     if (half_h > SCREEN_H / 2 - 18)
         half_h = SCREEN_H / 2 - 18;
+    if(map_rules)scale*=corner ? .4f/.6875f : .8f;
     AutomapView view = corner ? (AutomapView){ cx, cy, 0.6875f * scale, SCREEN_W - 10 - half_w, 18 + half_h, half_w, half_h, floor }
                               : (AutomapView){ cx, cy, scale, SCREEN_W / 2, SCREEN_H / 2, SCREEN_W / 2, SCREEN_H / 2, floor };
-    if (!corner)
-        fb_shade_rect(0, 0, SCREEN_W, SCREEN_H, 18);
-    uint8_t wall = COL(R_STONE, corner ? 14 : 11);
+    uint8_t wall = COL(R_STONE, 15);
+    int line_mix = corner ? BLEND_75 : BLEND_50;
     int ctx = (int)(cx / TILE_SUB), cty = (int)(cy / TILE_SUB);
     for (int ty = cty - AUTOMAP_RANGE; ty <= cty + AUTOMAP_RANGE; ty++)
         for (int tx = ctx - AUTOMAP_RANGE; tx <= ctx + AUTOMAP_RANGE; tx++) {
@@ -19022,6 +19640,10 @@ static void draw_automap(float cx, float cy, int corner, const Level *floor, con
                 !automap_tile_in_level(floor, tx, ty))
                 continue;
             uint32_t cell = s_automap[ty * s_automap_w + tx];
+            if (cell & MAP_ART) {
+                classic_draw(&view,tx,ty,corner,cell);
+                continue;
+            }
             if (!corner && (cell & AUTOMAP_ROOF))
                 automap_building_outline(&view, tx, ty);
             uint32_t mask = cell & ~(AUTOMAP_SEEN | AUTOMAP_ROOF);
@@ -19031,15 +19653,28 @@ static void draw_automap(float cx, float cy, int corner, const Level *floor, con
                     int x, y, next_x, next_y;
                     if (!automap_point(&view, sx + 0.5f, sy + 0.5f, &x, &y))
                         continue;
-                    fb_fill_rect(x, y, 1, 1, wall);
+                    fb_blend_rect(x, y, 1, 1, wall, line_mix);
                     if (automap_wall_at(sx + 1, sy) &&
                         automap_point(&view, sx + 1.5f, sy + 0.5f, &next_x, &next_y))
-                        fb_line(x, y, next_x, next_y, wall);
+                        fb_soft_line(x, y, next_x, next_y, wall, line_mix);
                     if (automap_wall_at(sx, sy + 1) &&
                         automap_point(&view, sx + 0.5f, sy + 1.5f, &next_x, &next_y))
-                        fb_line(x, y, next_x, next_y, wall);
+                        fb_soft_line(x, y, next_x, next_y, wall, line_mix);
                 }
         }
+    AutomapLabel labels[32];
+    int name_count = 0;
+    /* Walkable borders do not have a Warp. Label the far side once explored. */
+    if (!corner && viewer->level) for(int j=0;j<world_link_count() && name_count<16;j++){
+        const WorldLink *link=world_link(j);
+        int here=viewer->level->zone;
+        if(link->a!=here && link->b!=here)continue;
+        int other=link->a==here?link->b:link->a;
+        int x,y;
+        if(!automap_seen(link->x,link->y) || !automap_point(&view,link->x,link->y,&x,&y))continue;
+        const char *name=world_zone_name(other);
+        if(name && *name)name_count+=automap_label(x,y,str_get(name),COL(R_GOLD,15),labels,name_count,&labels[name_count]);
+    }
     /* Las salidas en blanco, los waypoints en azul y los enemigos en rojo */
     for (int i = 0; i < world_warp_count(); i++) {
         const Warp *w = world_warp(i);
@@ -19050,16 +19685,28 @@ static void draw_automap(float cx, float cy, int corner, const Level *floor, con
             automap_stair_mark(&view, wx, wy, corner);
         else
             automap_mark(&view, wx, wy, 4, COL(R_GRAY, 15));
+        int x,y;
+        if (!corner && !w->portal && name_count<24 && automap_point(&view,wx,wy,&x,&y)) {
+            for (int j=0;j<world_level_count();j++) {
+                const Level *to=world_level(j);
+                if (to->zone!=w->to || !to->name || !*to->name) continue;
+                name_count+=automap_label(x,y,str_get(to->name),COL(R_GOLD,15),labels,name_count,&labels[name_count]);
+                break;
+            }
+        }
     }
     for (int k = 0; k < WP_MAX; k++)
         if (s_wp_unit[k] >= 0) {
             float wx, wy;
             units_position(s_wp_unit[k], 1.0f, &wx, &wy);
-            if (automap_seen(wx, wy))
+            int x,y;
+            if (automap_seen(wx, wy) && automap_point(&view,wx,wy,&x,&y)) {
                 automap_mark(&view, wx, wy, 4, COL(R_BLUE, 15));
+                if (!corner && name_count<32)
+                    name_count+=automap_label(x,y,str_get("Waypoint"),COL(R_BLUE,15),labels,name_count,&labels[name_count]);
+            }
         }
-    AutomapLabel labels[32];
-    int name_count = 0;
+
     for (int i = 0; i < units_count(); i++) {
         const ObjRow *object = obj_row(i);
         if (s_act == 3 && object && strcmp(units_id(i), "GidBInnDecoy") == 0) {
@@ -19124,7 +19771,7 @@ static void draw_automap(float cx, float cy, int corner, const Level *floor, con
                         fb_line(x - radius, y + radius, x + radius, y - radius, c);
                     }
                     if (!corner && name_count < (int)(sizeof labels / sizeof labels[0]))
-                        name_count += automap_npc_name(x, y, units_display_name(i), labels, name_count, &labels[name_count]);
+                        name_count += automap_label(x, y, units_display_name(i), COL(R_GOLD, 15), labels, name_count, &labels[name_count]);
                 } else {
                     automap_enemy_mark(&view, wx, wy, corner, units_automap_rank(i));
                 }
@@ -19188,7 +19835,7 @@ static void draw_automap(float cx, float cy, int corner, const Level *floor, con
             if (top + h > SCREEN_H)
                 top = SCREEN_H - h;
             fb_fill_rect(x - 3, y - 3, 7, 7, color);
-            fb_shade_rect(left, top, w, h, 8);
+            font_draw(left + 6, top + 3, name, scale, COL(R_GRAY, 0));
             font_draw(left + 5, top + 2, name, scale, color);
         } else {
             char number[2] = { (char)('1' + i), 0 };
@@ -19705,29 +20352,42 @@ static int wall_covers_player(const Dt1Tile *tile, int left, int top, const Wall
 
 typedef struct {
     const Dt1Tile *tile;
-    uint32_t last_tick;
+    uint32_t frame, ms;
     int tx, ty, layer, fade;
 } WallFade;
 
 static WallFade s_wall_fades[4][2048];
+static uint32_t s_fade_ms;
 
 static int foreground_blend(const Dt1Tile *tile, int tx, int ty, int layer, int view, int target)
 {
+    /* Four ways per bucket so adjacent pieces cannot reset each other every frame. */
     unsigned key = ((unsigned)tx * 73856093u ^ (unsigned)ty * 19349663u ^
-                    (unsigned)layer * 83492791u ^ ((uintptr_t)tile >> 5)) % 2048u;
-    WallFade *fade = &s_wall_fades[view][key];
-    if (fade->tile != tile || fade->tx != tx || fade->ty != ty ||
-        fade->layer != layer || s_anim_ticks - fade->last_tick > 12)
-        *fade = (WallFade){ tile, s_anim_ticks - 1, tx, ty, layer, 0 };
-    if (fade->last_tick != s_anim_ticks) {
-        fade->last_tick = s_anim_ticks;
-        fade->fade += (fade->fade < target) - (fade->fade > target);
+                    (unsigned)layer * 83492791u ^ ((uintptr_t)tile >> 5)) % 512u;
+    WallFade *bucket=&s_wall_fades[view][key*4], *fade=bucket;
+    for (int i=0;i<4;i++) {
+        WallFade *v=bucket+i;
+        if (v->tile==tile && v->tx==tx && v->ty==ty && v->layer==layer) {fade=v;break;}
+        if (!v->tile || s_anim_ticks-v->frame > s_anim_ticks-fade->frame) fade=v;
     }
-    if (fade->fade >= 9) {
-        const Level *level = (s_act == 2 || s_act == 4) ? world_level_at((tx + 0.5f) * TILE_SUB, (ty + 0.5f) * TILE_SUB) : NULL;
-        return level && level->town ? BLEND_50 : BLEND_25;
+    if (fade->tile!=tile || fade->tx!=tx || fade->ty!=ty || fade->layer!=layer ||
+        s_anim_ticks-fade->frame>12)
+        *fade=(WallFade){tile,s_anim_ticks,s_fade_ms,tx,ty,layer,target*24};
+    int elapsed=(int)(s_fade_ms-fade->ms);
+    fade->ms=s_fade_ms;
+    fade->frame=s_anim_ticks;
+    if (elapsed<0 || elapsed>100) elapsed=100;
+    int delta=target*24-fade->fade;
+    fade->fade+=delta>elapsed ? elapsed : delta < -elapsed ? -elapsed : delta;
+    int step=(fade->fade+18)/36;
+    if (step==8 && tile->orientation==ORI_ROOF) return -2;
+    if (step>6) step=tile->orientation==ORI_ROOF ? 7 : 6;
+    if (step>4 && tile->orientation!=ORI_ROOF && (s_act==2 || s_act==4)) {
+        const Level *lv=world_level_at((tx+.5f)*TILE_SUB,(ty+.5f)*TILE_SUB);
+        if (lv && lv->town) step=4;
     }
-    return fade->fade >= 6 ? BLEND_50 : fade->fade >= 2 ? BLEND_75 : -1;
+    static const int modes[]={-1,BLEND_87,BLEND_75,BLEND_62,BLEND_50,BLEND_37,BLEND_25,BLEND_12};
+    return modes[step];
 }
 
 static int wall_fade_target(const Dt1Tile *tile, int sx, int sy, const WallViewer *viewers, int count, int cave)
@@ -20346,16 +21006,6 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
                A player under that overhang is still outside the building. */
             int hx = tx - town_x, hy = ty - town_y;
             int stash_overhang = harrogath_loaded && hx >= 19 && hx <= 24 && hy >= 18 && hy <= 22;
-            int fade_roof = s_act == 2;
-            if (hidden) {
-                if (!fade_roof && !stash_overhang)
-                    continue;
-                if (fade_roof) {
-                    const Level *level = world_level_at((tx + 0.5f) * TILE_SUB, (ty + 0.5f) * TILE_SUB);
-                    if (level && level->town)
-                        continue;
-                }
-            }
             for (int l = 0; l < MAP_WALLS; l++) {
                 const Dt1Tile *t = map_wall(m, l, tx, ty);
                 if (!t || t->orientation != ORI_ROOF ||
@@ -20366,8 +21016,8 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
                     continue;
                 int sx = (tx - ty) * (TILE_W / 2) + ox, sy = (tx + ty) * (TILE_H / 2) + oy;
                 int x = sx - TILE_W / 2, y = sy - t->roof_height + t->img_y;
-                int blend = (fade_roof || hall_tile)
-                    ? foreground_blend(t, tx, ty, l, view, hidden || fade_hall_roof ? 12 : 0) : -1;
+                int blend = foreground_blend(t, tx, ty, l, view, fade_hall_roof ? 9 : hidden ? 12 : 0);
+                if (blend == -2) continue;
                 if (blend >= 0)
                     fb_blit_blend_spans(t->pixels, t->spans, t->img_w, t->img_h, x, y, blend);
                 else
@@ -21145,7 +21795,7 @@ static int item_tip_req(const Item *it, TipLine *l, int str, int dex, int level)
         n = tip_add(l, n, TIP_WHITE, str_get("strethereal"));
     int durability = durability_max(it);
     if (active_gameplay().durability && durability > 0) {
-        snprintf(buf, sizeof buf, "Durability: %d / %d", durability - it->wear, durability);
+        snprintf(buf, sizeof buf, tr("Durability: %d / %d"), durability - it->wear, durability);
         n = tip_add(l, n, broken_item(it) ? TIP_RED : TIP_WHITE, buf);
     }
     if (it->quality == QUALITY_UNIQUE || it->quality == QUALITY_SET || it->quality == QUALITY_RARE ||
@@ -21245,18 +21895,64 @@ static const int k_slot_rect[SLOT_COUNT][4] = {
     [SLOT_RING1] = { 95, 180, 23, 24 },   [SLOT_RING2] = { 209, 180, 23, 24 },
 };
 
-static int hud_belt_x(int half)
+/* A vertical split has two tall panes. Both use the width needed for
+   two complete belts, so the orbs match even in a 1+2 arrangement. */
+enum { HUD_WIDE_W = SCREEN_BASE_W + 2 * (SKILL_SIZE + 8),
+       HUD_PAIR_W = 2 * (117 + STRIP_TO - STRIP_FROM) };
+
+static int tall_hud_pane(void)
 {
-    if (half < 0)
-        return (SCREEN_W - SCREEN_BASE_W) / 2 + 422;
-    int strip = half ? SCREEN_W - 117 - (STRIP_TO - STRIP_FROM) : 117;
-    return strip - STRIP_FROM + 257;
+    return split_view() && s_viewport_w < s_output_width && s_viewport_h == s_output_height &&
+           s_viewport_w <= s_viewport_h;
 }
 
-/* The inventory cursor uses the same belt positions as the HUD. */
-static int belt_x(const Player *p)
+static int hud_width(int players)
 {
-    return hud_belt_x(lay_alone(p) ? -1 : s_lay_slot[player_index(p)] == 1);
+    if (tall_hud_pane()) return HUD_PAIR_W;
+    int w = s_render_view >= 0 ? s_output_width : SCREEN_W;
+    int h = s_render_view >= 0 ? s_output_height : SCREEN_H;
+    if (3 * w > 4 * h) return HUD_WIDE_W;
+    return players == 2 ? HUD_PAIR_W : SCREEN_BASE_W;
+}
+
+static int hud_strip_x(int width, int half)
+{
+    return half ? width / 2 : 117;
+}
+
+static int hud_belt_at(int width, int half)
+{
+    if (half < 0) return (width - SCREEN_BASE_W) / 2 + 422;
+    return hud_strip_x(width, half) - STRIP_FROM + 257;
+}
+
+static int hud_belt_x(int half)
+{
+    return hud_belt_at(SCREEN_W, half);
+}
+
+/* Mirror the shared group's offset and uniform scaling for belt selection. */
+static void hud_belt_rect(const Player *p, int slot, int *x, int *y, int *w, int *h)
+{
+    int n = s_lay_n[player_index(p)], seat = s_lay_slot[player_index(p)];
+    int width = SCREEN_W, offset = 0;
+    if (n > 2 || (n == 2 && !split_view())) {
+        int first = n == 4 ? 2 : 1;
+        if (seat >= first) {
+            offset = width / 2;
+            width -= offset;
+            n -= first;
+            seat -= first;
+        } else {
+            width /= 2;
+            n = first;
+        }
+    }
+    int source = hud_width(n);
+    int left = hud_belt_at(source, n > 1 ? seat : -1) + slot * BELT_STEP;
+    *x = offset + (left * width + source - 1) / source;
+    *y = SCREEN_H - 40 * width / source;
+    *w = *h = (29 * width + source / 2) / source;
 }
 
 /* Rectángulo en pantalla de cada lugar que recorre el cursor: equipo,
@@ -21265,6 +21961,14 @@ static void inv_entry_rect(const Player *p, int i, int *x, int *y, int *w, int *
 {
     int px = panel_x(p), py = PANEL_Y;
     *x = *y = *w = *h = 0;
+    if (i == INV_BOOK) {
+        if (!guide_available(p) || p->held.type) return;
+        *x = p->stash_open ? stash_px(p) + STASH_GX : px + 213;
+        *y = py + (p->stash_open ? 268 : CUBE_Y + 38);
+        *w = p->stash_open ? STASH_W * CELL : 92;
+        *h = p->stash_open ? 30 : 53;
+        return;
+    }
     if (i < SLOT_COUNT && (p->cube_open || (p->stash_open && !stash_side(p))))
         return; /* el cubo o el arcón (con dos jugadores) tapan el equipo */
     if (i >= INV_CUBE0 && i <= INV_TRANSMUTE && !p->cube_open)
@@ -21321,7 +22025,9 @@ static void inv_entry_rect(const Player *p, int i, int *x, int *y, int *w, int *
         *y = py + 255 + (i - INV_CELL0) / BAG_W * CELL;
         *w = *h = CELL;
     } else if (i < INV_SORT) {
-        *x = belt_x(p) + (i - INV_BELT0) * BELT_STEP;
+        /* Keep controller navigation independent of local HUD scaling. */
+        int half = lay_alone(p) ? -1 : s_lay_slot[player_index(p)] == 1;
+        *x = hud_belt_at(half < 0 ? SCREEN_W : SCREEN_BASE_W, half) + (i - INV_BELT0) * BELT_STEP;
         *y = PANEL_TOP + 64;
         *w = *h = 29;
     } else if (i == INV_SORT) { /* botón Ordenar */
@@ -21371,6 +22077,28 @@ static void inv_rect_cb(const void *ctx, int i, int *x, int *y, int *w, int *h)
 }
 
 /* El cubo abierto: tapa el equipo con su grilla de 3 x 4 y el botón Transmutar */
+static void draw_guide_button(const Player *p)
+{
+    int x,y,w,h;
+    inv_entry_rect(p, INV_BOOK, &x,&y,&w,&h);
+    if (!w) return;
+    ui_box(x,y,w,h);
+    int sx = p->stash_open ? x+21 : x+w/2, sy = y+14;
+    uint8_t ink = COL(R_WOOD, 5), gold = COL(R_GOLD, 15);
+    for (int side = -1; side <= 1; side += 2) {
+        for (int i = 1; i <= 12; i++) {
+            int dx = sx + i * side, top = sy - 7 - (i > 2) - (i > 5) + (i > 10);
+            fb_vline(dx, top, top+17, ink);
+            fb_vline(dx, top, top+14, COL(R_GOLD, i < 3 ? 10 : 14));
+            if (i >= 3 && i < 10)
+                for (int j = 4; j <= 10; j += 3) fb_vline(dx, top+j, top+j, ink);
+        }
+    }
+    fb_vline(sx,sy-7,sy+11,COL(R_RED,12));
+    if (p->stash_open) text_in(x+35,y,w-40,h,"Palabras rúnicas",2,gold);
+    else text_in(x+2,y+28,w-4,h-29,"CUBE GUIDE",1,gold);
+}
+
 static void draw_cube(const Player *p, int px, int py)
 {
     ui_dark_box(px + 14, py + 4, 296, 238);
@@ -21388,7 +22116,8 @@ static void draw_cube(const Player *p, int px, int py)
     for (int i = 0; i < p->cube_count; i++) {
         const ItemType *t = p->cube[i].type;
         int x = gx + p->cube_x[i] * CELL, y = gy + p->cube_y[i] * CELL, w, h;
-        fb_blend_rect(x, y, t->inv_w * CELL, t->inv_h * CELL, COL(R_BLUE, 4), BLEND_50);
+        fb_blend_rect(x, y, t->inv_w * CELL, t->inv_h * CELL,
+                      items_unidentified(&p->cube[i]) ? COL(R_RED, 5) : COL(R_BLUE, 4), BLEND_50);
         items_inv_size(t, &w, &h);
         items_draw_item(&p->cube[i], x + (t->inv_w * CELL - w) / 2, y + (t->inv_h * CELL - h) / 2);
         draw_stack_count(&p->cube[i], x, y, t->inv_w * CELL, t->inv_h * CELL);
@@ -21397,7 +22126,7 @@ static void draw_cube(const Player *p, int px, int py)
     inv_entry_rect(p, INV_TRANSMUTE, &x, &y, &w, &h);
     ui_box(x, y, w, h);
     text_in(x, y, w, h, str_get("strUiMenu2"), 2, p->inv_sel == INV_TRANSMUTE ? COL(R_GOLD, 15) : COL(R_GRAY, 14));
-    text_in(px + 14, y + h + 6, 296, 14, "Las recetas: Opciones, Guía del cubo", 1, COL(R_GRAY, 11));
+    draw_guide_button(p);
 }
 
 /* El cofre abierto: tapa el equipo con sus pestañas, la grilla de la que se
@@ -21461,8 +22190,8 @@ static void draw_stash(const Player *p, int px, int py)
         const Item *it = &stash_items_const(p, tab)[i];
         const ItemType *t = it->type;
         int ix = gx + stash_x(p, tab, i) * CELL, iy = gy + stash_y(p, tab, i) * CELL;
-        fb_blend_rect(ix, iy, t->inv_w * CELL, t->inv_h * CELL, meets_reqs(p, t) ? COL(R_BLUE, 4) : COL(R_RED, 8),
-                      BLEND_50);
+        fb_blend_rect(ix, iy, t->inv_w * CELL, t->inv_h * CELL,
+                      items_unidentified(it) ? COL(R_RED, 5) : meets_reqs(p, t) ? COL(R_BLUE, 4) : COL(R_RED, 8), BLEND_50);
         items_inv_size(t, &w, &h);
         items_draw_item(it, ix + (t->inv_w * CELL - w) / 2, iy + (t->inv_h * CELL - h) / 2);
         draw_stack_count(it, ix, iy, t->inv_w * CELL, t->inv_h * CELL);
@@ -21491,6 +22220,7 @@ static void draw_stash_side(const Player *p)
                                                              : "A: levantar   X: a la mochila   B: cerrar");
     ui_box(sx, sy, PANEL_W, 432);
     draw_stash(p, sx, sy);
+    draw_guide_button(p);
     static const char *const k_legend[] = {
         "A: levantar y soltar donde quieras",
         "X: pasar entre la mochila y el arcón",
@@ -21499,8 +22229,8 @@ static void draw_stash_side(const Player *p)
         "Y: Edit selected tab / sort items",
         "El oro del arcón no se pierde al morir",
     };
-    int y = sy + 278, room = PANEL_W - 2 * STASH_GX;
-    for (size_t k = 0; k < sizeof k_legend / sizeof k_legend[0]; k++, y += 8) {
+    int y = sy + (guide_available(p) ? 304 : 278), room = PANEL_W - 2 * STASH_GX;
+    for (size_t k = 0; k < sizeof k_legend / sizeof k_legend[0]; k++, y += 3) {
         /* en el idioma de la pantalla; lo que no entra, en otro renglón (cortando en un espacio) */
         const char *s = lang_screen(k_legend[k]);
         uint8_t col = k <= 1 ? COL(R_GRAY, 15) : COL(R_STONE, 13);
@@ -21640,7 +22370,7 @@ static void draw_inventory(const Player *p)
         const ItemType *t = p->bag[i].type;
         int x = px + 19 + p->bag_x[i] * CELL, y = py + 255 + p->bag_y[i] * CELL, w, h;
         fb_blend_rect(x, y, t->inv_w * CELL, t->inv_h * CELL,
-                      meets_reqs(p, t) ? COL(R_BLUE, 4) : COL(R_RED, 8), BLEND_50);
+                      items_unidentified(&p->bag[i]) ? COL(R_RED, 5) : meets_reqs(p, t) ? COL(R_BLUE, 4) : COL(R_RED, 8), BLEND_50);
         items_inv_size(t, &w, &h);
         items_draw_item(&p->bag[i], x + (t->inv_w * CELL - w) / 2, y + (t->inv_h * CELL - h) / 2);
         draw_stack_count(&p->bag[i], x, y, t->inv_w * CELL, t->inv_h * CELL);
@@ -21662,7 +22392,10 @@ static void draw_inventory(const Player *p)
         return;
 
     /* Cursor: marca el objeto entero, o el lugar donde caería lo de la mano */
-    inv_entry_rect(p, p->inv_sel, &x, &y, &w, &h);
+    if (p->inv_sel >= INV_BELT0 && p->inv_sel < INV_SORT)
+        hud_belt_rect(p, p->inv_sel - INV_BELT0, &x, &y, &w, &h);
+    else
+        inv_entry_rect(p, p->inv_sel, &x, &y, &w, &h);
     const Item *under = cursor_item((Player *)p);
     TipLine tip[TIP_MAX];
     int n = 0;
@@ -21805,7 +22538,8 @@ static void draw_inventory(const Player *p)
     } else if (p->inv_sel == INV_TRANSMUTE) {
         n = tip_add(tip, 0, COL(R_GOLD, 15), str_get("strUiMenu2"));
         n = tip_add(tip, n, COL(R_GRAY, 15), "Combina lo que hay en el cubo");
-        n = tip_add(tip, n, COL(R_GRAY, 15), "si es una de las recetas (Opciones, Guía del cubo)");
+    } else if (p->inv_sel == INV_BOOK) {
+        return; /* The book button already shows its label. */
     } else if (p->inv_sel >= INV_CUBE0 && p->inv_sel < INV_TRANSMUTE) {
         n = tip_add(tip, 0, COL(R_GRAY, 15), "X sobre algo de la mochila lo pasa al cubo");
     } else if (p->inv_sel >= INV_STASH0 && p->inv_sel < INV_STAB0) {
@@ -22320,7 +23054,8 @@ static void active_damage(const Player *p, int what, char *out, size_t cap)
         break;
     }
     if (hi + b > 0)
-        snprintf(out, cap, "%d-%d%s", lo + a, hi + b, rate ? "/s" : "");
+        snprintf(out, cap, "%d-%d%s", mana_attack(s, lvl) ? mana_damage(lo + a) : lo + a,
+                 mana_attack(s, lvl) ? mana_damage(hi + b) : hi + b, rate ? "/s" : "");
 }
 
 static void draw_attribute_details(const Player *p, int x, int w)
@@ -22706,11 +23441,11 @@ static void draw_summon_portrait(const Player *p, const PetGroup *g, int x, int 
 /* Compact roster for the current HUD view, ordered by global player ID. */
 static void draw_party_list(int viewer)
 {
-    int scale = split_view() ? 3 : 1;
+    int scale = split_view() ? 2 : 1;
     int row = font_height(scale) + 15;
-    if (row < PORTRAIT + 1)
-        row = PORTRAIT + 1;
-    int label_width = split_view() ? 340 : 184;
+    if (row < FOLLOWER_STEP)
+        row = FOLLOWER_STEP;
+    int label_width = split_view() && SCREEN_W >= SCREEN_BASE_W ? 340 : 184;
     int column_step = label_width + 5;
     const Player *owner = &s_pl[viewer];
     int x = 10, y = 17 + font_height(3);
@@ -22728,7 +23463,6 @@ static void draw_party_list(int viewer)
         }
         int dead = other->state >= PS_DYING;
         uint8_t color = COL(other->label, 15);
-        fb_shade_rect(x, y, label_width, row - 1, split_view() ? 13 : 10);
         fb_fill_rect(x, y, PORTRAIT, PORTRAIT, color);
         fb_fill_rect(x + 1, y + 1, PORTRAIT - 2, PORTRAIT - 2, COL(R_STONE, 2));
         char path[64];
@@ -22755,8 +23489,6 @@ static void draw_party_list(int viewer)
                 font_draw_centered(x + PORTRAIT / 2, y + 5, s_classes[other->cls].abbr, 1, color);
             }
         }
-        char number[2] = { (char)('1' + i), 0 };
-        font_draw_output(x + PORTRAIT + 4, y + 4, number, scale, color, 0);
         const char *zone = other->level ? str_get(other->level->name) : game_class_name(other->cls);
         if (other->level && other->level == owner->level)
             zone = other->name[0] ? other->name : game_class_name(other->cls);
@@ -22767,10 +23499,11 @@ static void draw_party_list(int viewer)
         }
         char short_zone[96];
         zone = font_shorten(zone, scale, label_width - 53, short_zone, sizeof short_zone);
-        font_draw_output(x + 48, y + 4, zone, scale,
-                         dead || missing ? COL(R_STONE, 12) : COL(R_GRAY, 15), 0);
+        fb_shade_rect(x + PORTRAIT + 2, y + 2, font_width(zone, scale) + 8, font_height(scale) + 4, 10);
+        font_draw_output(x + PORTRAIT + 6, y + 4, zone, scale,
+                         dead || missing ? COL(R_STONE, 12) : COL(R_GOLD, 14), 0);
         if (!dead)
-            draw_life_bar(x + 48, y + row - 6, label_width - 52, 2, other->hp, other->hp_max);
+            draw_life_bar(x, y + PORTRAIT + 1, PORTRAIT, 3, other->hp, other->hp_max);
         y += row;
     }
 
@@ -22975,7 +23708,7 @@ static void draw_button(const Player *p, int b, int x, int y, int size)
     draw_button_bank(p, p->skill_set, b, x, y, size);
 }
 
-static void draw_button_bank(const Player *p, int bank, int b, int x, int y, int size)
+static void draw_skill_art(const Player *p, int bank, int b, int x, int y, int size)
 {
     int what = p->buttons[bank][b];
     const Item *ammo = NULL;
@@ -23021,6 +23754,11 @@ static void draw_button_bank(const Player *p, int bank, int b, int x, int y, int
     }
     if (p->skill_set)
         draw_frame(x, y, size, size, COL(R_BLUE, 13));
+}
+
+static void draw_button_bank(const Player *p, int bank, int b, int x, int y, int size)
+{
+    draw_skill_art(p,bank,b,x,y,size);
     int ps = !input_mapping_view_keyboard() && input_mapping_style() == PAD_PLAYSTATION &&
              input_mapping_physical_index(b) < 4;
     int hint_scale = skill_button_name(b)[1] && !ps ? 1 : 2;
@@ -23213,16 +23951,18 @@ static void draw_value(int cx, int y, int value, int max)
 
 /* Un jugador: la barra original completa. Vida a la izquierda y maná a la
    derecha; A y B en los huecos, X e Y encima de ellos. */
+enum { HUD_PLUS_STATS=206, HUD_PLUS_SKILLS=563, HUD_PLUS_Y=66, HUD_PLUS_SIZE=30 };
 static void draw_hud_single(const Player *p)
 {
     int extra = SCREEN_W - SCREEN_BASE_W;
     int x = extra / 2;
     fb_fill_rect(0, SCREEN_H - 48, SCREEN_W, 48, COL(R_GRAY, 0));
     ui_frame(CTRL_PANEL, 0, 0, PANEL_TOP);
-    /* Stretch the plain stone once per gap to avoid a seam every 16 pixels. */
-    if (x > 0) {
-        ui_frame_stretch_strip(CTRL_PANEL, 1, 165, MIDDLE_TOP, 24, 16, x);
-        ui_frame_stretch_strip(CTRL_PANEL, 1, 635 + x, MIDDLE_TOP, 24, 16, x);
+    /* Keep the native stone pixels behind the extra skill sockets. */
+    for (int offset = 0; offset < x; offset += 16) {
+        int n = x - offset < 16 ? x - offset : 16;
+        ui_frame_part(CTRL_PANEL, 1, 165 + offset, MIDDLE_TOP, 24, 0, n, 55);
+        ui_frame_part(CTRL_PANEL, 1, 635 + x + offset, MIDDLE_TOP, 24, 0, n, 55);
     }
     ui_frame(CTRL_PANEL, 1, x + 165, MIDDLE_TOP);
     ui_frame(CTRL_PANEL, 2, x + 293, MIDDLE_TOP);
@@ -23239,16 +23979,16 @@ static void draw_hud_single(const Player *p)
     ui_frame("panel/runbutton", p->running ? 2 : 0, x + 255, PANEL_TOP + 74);
     ui_frame("panel/menubutton", 0, x + 392, PANEL_TOP + 64);
     draw_belt_slots(p, hud_belt_x(-1), PANEL_TOP + 64);
-    draw_skill_up(p, x + 563, PANEL_TOP + 66);
+    draw_skill_up(p, x + HUD_PLUS_SKILLS, PANEL_TOP + HUD_PLUS_Y);
     if (p->stat_points > 0)
-        ui_frame("panel/level", (s_ticks / 10) % 2, x + 206, PANEL_TOP + 66);
+        ui_frame("panel/level", (s_ticks / 10) % 2, x + HUD_PLUS_STATS, PANEL_TOP + HUD_PLUS_Y);
 
     draw_button(p, 0, 117, PANEL_TOP + 56, SKILL_SIZE);
     draw_button(p, 1, extra + 635, PANEL_TOP + 56, SKILL_SIZE);
     if (x >= SKILL_SIZE + 8) {
-        int inset = (x - SKILL_SIZE) / 2;
+        int inset = 4;
         draw_button(p, 2, 165 + inset, PANEL_TOP + 56, SKILL_SIZE);
-        draw_button(p, 3, 635 + x + inset, PANEL_TOP + 56, SKILL_SIZE);
+        draw_button(p, 3, extra + 635 - SKILL_SIZE - inset, PANEL_TOP + 56, SKILL_SIZE);
     } else {
         draw_button(p, 2, 117, PANEL_TOP + 4, SKILL_SIZE);
         draw_button(p, 3, extra + 635, PANEL_TOP + 4, SKILL_SIZE);
@@ -23262,9 +24002,11 @@ static void draw_hud_single(const Player *p)
 static void draw_middle_strip(int x)
 {
     static const int start[4] = { 0, 128, 256, 384 }, width[4] = { 128, 128, 128, 86 };
+    /* The wider strip keeps the native frames beside the belt and stamina. */
+    int from = STRIP_FROM, to = from + SCREEN_W / 2 - 117;
     for (int k = 0; k < 4; k++) {
-        int a = start[k] > STRIP_FROM ? start[k] : STRIP_FROM;
-        int b = start[k] + width[k] < STRIP_TO ? start[k] + width[k] : STRIP_TO;
+        int a = start[k] > from ? start[k] : from;
+        int b = start[k] + width[k] < to ? start[k] + width[k] : to;
         if (b > a)
             ui_frame_part(CTRL_PANEL, 1 + k, x + a - STRIP_FROM, MIDDLE_TOP, a - start[k], 0, b - a, 55);
     }
@@ -23273,7 +24015,7 @@ static void draw_middle_strip(int x)
 static void draw_hud_half(const Player *p, int right)
 {
     int housing = right ? SCREEN_W - 117 : 0;
-    int strip = right ? housing - (STRIP_TO - STRIP_FROM) : 117;
+    int strip = hud_strip_x(SCREEN_W, right);
     int orb_x = right ? housing + 6 : 29;
     ui_frame(CTRL_PANEL, right ? 5 : 0, housing, PANEL_TOP);
     draw_middle_strip(strip);
@@ -23284,15 +24026,17 @@ static void draw_hud_half(const Player *p, int right)
 
     /* Posiciones de la barra del medio, corridas por el recorte */
     int dx = strip - STRIP_FROM;
-    draw_stamina_exp(p, dx + 108, PANEL_TOP + 77, dx + STRIP_FROM + 2, PANEL_TOP + 65);
+    draw_stamina_exp(p, dx + 108, PANEL_TOP + 77, dx + 91, PANEL_TOP + 65);
+    ui_frame("panel/runbutton", p->running ? 2 : 0, dx + 90, PANEL_TOP + 74);
     ui_frame("panel/menubutton", 0, dx + 227, PANEL_TOP + 64);
     draw_belt_slots(p, hud_belt_x(right), PANEL_TOP + 64);
     char seat[12];
     snprintf(seat, sizeof seat, "J%d", render_slot(right) + 1);
     font_draw(right ? housing - 20 : 121, PANEL_TOP + 44, seat, 2, COL(p->label, 14));
 
-    /* Botones en cuadrado, como en el joystick: X e Y arriba, A y B abajo */
-    int size = 36, bx = right ? SCREEN_W - 2 * size - 12 : 8, by = PANEL_TOP - 2 * size - 22;
+    /* A shared orb has a two-by-two skill grid, leaving the full belt visible. */
+    int size = (SCREEN_W == HUD_WIDE_W || tall_hud_pane()) ? SKILL_SIZE : 36;
+    int bx = orb_x + ORB_SIZE / 2 - size - 2, by = PANEL_TOP - 2 * size - 26;
     /* Solo se corren si un panel del costado los taparía (los diálogos van arriba) */
     if (p->inv_open || p->wp_open || (p->dialog_npc >= 0 && p->shop_open))
         bx = right ? SCREEN_W - PANEL_W - 2 * size - 12 : PANEL_W + 8;
@@ -23300,9 +24044,19 @@ static void draw_hud_half(const Player *p, int right)
     draw_button(p, 3, bx + size + 4, by, size);
     draw_button(p, 0, bx, by + size + 4, size);
     draw_button(p, 1, bx + size + 4, by + size + 4, size);
-    draw_skill_up(p, right ? bx - 34 : bx + 2 * size + 8, by + size + 8);
+    int plus_x = right ? bx - 34 : bx + 2 * size + 8;
+    if (SCREEN_W == HUD_WIDE_W) {
+        /* The wide strip contains a permanent grey plus under the skill button.
+           Cover the socket with plain stone once this player spends the last point. */
+        if (p->skill_points > 0)
+            draw_skill_up(p, dx + 398, PANEL_TOP + 66);
+        else
+            ui_frame_part(CTRL_PANEL, 1, dx + 395, MIDDLE_TOP, 3, 0, 34, 55);
+    } else {
+        draw_skill_up(p, plus_x, by + size + 8);
+    }
     if (p->stat_points > 0)
-        ui_frame("panel/level", (s_ticks / 10) % 2, right ? bx - 34 : bx + 2 * size + 8, by);
+        ui_frame("panel/level", (s_ticks / 10) % 2, plus_x, by);
 }
 
 /* ---- Lo que lo afecta (pedido del usuario) ----
@@ -23909,36 +24663,30 @@ static void draw_shared_party_hud(void)
             group.players[i] = s_local[first + i];
             group.slots[i] = render_slot(first + i);
         }
-        fb_draw_hud_view(side * left, side ? SCREEN_W - left : left, draw_shared_hud_group, &group);
+        fb_draw_hud_view(side * left, side ? SCREEN_W - left : left, hud_width(group.count), draw_shared_hud_group, &group);
         first += group.count;
     }
 }
 
 static void draw_hud_body(void)
 {
-    const Player *p1 = &s_pl[s_local[0]], *p2 = &s_pl[s_local[s_num_local > 1 ? 1 : 0]];
-    int shared_pair = s_num_local == 2 && (s_render_view < 0 || s_viewport_w == s_output_width);
+    const Player *p1 = &s_pl[s_local[0]];
+    int shared = s_num_local > 2 || (s_num_local == 2 && !split_view());
     if (!inventory_attributes_visible(p1) && !paired_panels(p1))
         draw_target_bar();
-    if (s_num_local == 1) {
-        input_mapping_view(render_slot(0));
-        draw_hud_single(p1);
-        draw_effects(p1, hud_belt_x(-1) - 7, MIDDLE_TOP - 3, hud_belt_x(-1) - 176);
-    } else if (s_num_local > 2 || shared_pair) {
+    if (shared) {
         draw_shared_party_hud();
     } else {
-        fb_fill_rect(0, SCREEN_H - 48, SCREEN_W, 48, COL(R_GRAY, 0));
-        int hud_edge = 117 + STRIP_TO - STRIP_FROM;
-        int center_width = SCREEN_W - 2 * hud_edge;
-        if (center_width > 0)
-            ui_frame_stretch_strip(CTRL_PANEL, 1, hud_edge, MIDDLE_TOP, 24, 16, center_width);
-        input_mapping_view(render_slot(0));
-        draw_hud_half(p1, 0);
-        input_mapping_view(render_slot(1));
-        draw_hud_half(p2, 1);
-        input_mapping_view(-1);
-        draw_effects(p1, hud_belt_x(0) - 7, MIDDLE_TOP - 3, hud_belt_x(0) - 124);
-        draw_effects(p2, hud_belt_x(1) - 7, MIDDLE_TOP - 3, hud_belt_x(1) - SCREEN_W / 2 - 7);
+        SharedHudGroup group = { .count = s_num_local };
+        for (int i = 0; i < s_num_local; ++i) {
+            group.players[i] = s_local[i];
+            group.slots[i] = render_slot(i);
+        }
+        int source = hud_width(group.count);
+        if (SCREEN_W == source)
+            draw_shared_hud_group(&group);
+        else
+            fb_draw_hud_view(0, SCREEN_W, source, draw_shared_hud_group, &group);
     }
     if (!inventory_attributes_visible(p1) && !paired_panels(p1)) {
         if (p1->level)
@@ -23965,8 +24713,6 @@ static void draw_hud_body(void)
         else if (pk->chat_open)
             draw_chat(pk);
     }
-    if (s_num_local <= 2 && !shared_pair)
-        draw_orb_numbers();
     for (int k = 0; k < s_num_local; k++)
         if (s_pl[s_local[k]].stash_open && s_pl[s_local[k]].stash_name_tab) {
             input_mapping_view(render_slot(k));
@@ -24599,13 +25345,21 @@ static void draw_guide_runewords(void)
         }
         const ItemType *runes[6];
         int nr = items_runeword_runes(w, runes), ix = 40;
+        CubeLine ingredients[6] = {0};
+        int have[6];
+        for (int k = 0; k < nr; k++) {
+            ingredients[k].icon = runes[k];
+            ingredients[k].qty = 1;
+        }
+        if (guide_stock(-1, ingredients, nr, have, r + 1, w))
+            draw_frame(32,y-1,SCREEN_W-64,40,COL(R_BUTTON_GREEN,15));
         for (int k = 0; k < nr; k++) {
             if (k > 0) { /* "+" (la fuente del juego no lo tiene) */
                 fb_fill_rect(ix - 11, y + 18, 9, 2, gray);
                 fb_fill_rect(ix - 7, y + 14, 2, 10, gray);
             }
-            CubeLine l = { runes[k], 1, "" };
-            draw_guide_icon(&l, ix, y, 38);
+            draw_guide_icon(&ingredients[k], ix, y, 38);
+            if (have[k]) draw_frame(ix, y, 38, 38, COL(R_BUTTON_GREEN, 15));
             ix += 52;
         }
         char lvl[16], where[96], info[128];
@@ -24625,9 +25379,19 @@ static void draw_guide_runewords(void)
     if (w < 0)
         return;
     static char lines[18][112]; /* lo de la elegida (se arma una vez, no en cada cuadro) */
-    static int  nl, shown = -1;
+    static int  nl, shown = -1, shown_level;
     char title[96];
-    if (w != shown) {
+    const ItemType *runes[6];
+    int count = items_runeword_runes(w, runes);
+    char order[512] = "";
+    for (int k = 0; k < count; k++) {
+        size_t used = strlen(order);
+        snprintf(order + used, sizeof order - used, "%s%s", k ? "  >  " : "",
+                 runes[k] && runes[k]->name ? runes[k]->name : "?");
+    }
+    draw_text_fit(40, 373, SCREEN_W - 160, order, 1, gold);
+    if (w != shown || shown_level != s_pl[s_local[0]].level_num) {
+        shown_level = s_pl[s_local[0]].level_num;
         nl = items_runeword_describe(w, s_pl[s_local[0]].level_num, lines, 18);
         shown = w;
     }
@@ -24640,28 +25404,49 @@ static void draw_guide_runewords(void)
 
 /* La Guía del cubo: arriba las categorías; en cada una, las recetas con los
    íconos de lo que llevan y lo que dan, y abajo la elegida en palabras */
+static int guide_tabs(int paint, int mx, int my)
+{
+    int total = 0, scale = 2, count = 0;
+    for (; scale; --scale) {
+        count = total = 0;
+        for (int c=0;c<CUBE_CATS;c++) if (guide_category(c)) {
+            total += font_width(cube_category_name(c),scale);
+            ++count;
+        }
+        if (total + count*14 <= SCREEN_W || scale == 1) break;
+    }
+    int x = (SCREEN_W - total - (count-1)*14)/2;
+    for (int c=0;c<CUBE_CATS;c++) if (guide_category(c)) {
+        const char *name = cube_category_name(c);
+        int w = font_width(name,scale), selected = c == s_pause->guide_cat;
+        if (!paint && my>=64 && my<86 && mx>=x-6 && mx<x+w+6) return c;
+        if (paint && selected) {
+            fb_blend_rect(x-6,64,w+12,22,COL(R_GOLD,4),BLEND_50);
+            draw_frame(x-6,64,w+12,22,COL(R_GOLD,15));
+            if (s_pause->guide_on_tabs) draw_frame(x-7,63,w+14,24,COL(R_GRAY,15));
+        }
+        if (paint) font_draw(x,68,name,scale,selected ? COL(R_GOLD,15) : COL(R_GRAY,11));
+        x += w+14;
+    }
+    return -1;
+}
+
 static void draw_guide(void)
 {
-    fb_shade_rect(0, 0, SCREEN_W, SCREEN_H, 13);
-    font_draw_centered(SCREEN_W / 2, 14, "GUÍA DEL CUBO HORÁDRICO", 6, COL(R_GOLD, 15));
-    /* Las categorías */
-    int total = 0, gap;
-    for (int c = 0; c < CUBE_CATS; c++)
-        total += font_width(cube_category_name(c), 2);
-    gap = (SCREEN_W - 24 - total) / (CUBE_CATS - 1); /* que entren todas */
-    gap = gap > 16 ? 16 : gap < 6 ? 6 : gap;
-    total += gap * (CUBE_CATS - 1);
-    int x = (SCREEN_W - total) / 2;
-    for (int c = 0; c < CUBE_CATS; c++) {
-        const char *name = cube_category_name(c);
-        int w = font_width(name, 2);
-        if (c == s_pause->guide_cat) {
-            fb_blend_rect(x - 6, 64, w + 12, 22, COL(R_GOLD, 4), BLEND_50);
-            draw_frame(x - 6, 64, w + 12, 22, COL(R_GOLD, 15));
-        }
-        font_draw(x, 68, name, 2, c == s_pause->guide_cat ? COL(R_GOLD, 15) : COL(R_GRAY, 11));
-        x += w + gap;
+    fb_shade_rect(0, 0, SCREEN_W, SCREEN_H, 2);
+    const char *heading = tr(s_pause->guide_runes ?
+                             "Runeword Encyclopedia" : "GUÍA DEL CUBO HORÁDRICO");
+    font_draw_centered(SCREEN_W / 2, 8, heading, font_fit(heading, 4, SCREEN_W - 32), COL(R_GOLD, 15));
+    if (s_pause->guide_cat != CUBE_CAT_HOWTO)
+    {
+        const Player *p = &s_pl[s_local[0]];
+        const char *message = s_pause->guide_notice;
+        if (!message && s_pause->guide_runes) message = "Green: runes and base   A: Take runes";
+        if (!message) message = guide_town(p) ? "Green: available   A: Fill Cube" : "Green: inventory or Cube   A: Fill Cube";
+        font_draw_centered(SCREEN_W / 2, 44, tr(message), font_fit(tr(message), 2, SCREEN_W - 32),
+                           s_pause->guide_notice ? COL(R_GOLD, 15) : COL(R_BUTTON_GREEN, 15));
     }
+    guide_tabs(1,-1,-1);
     const uint8_t white = COL(R_GRAY, 15), gray = COL(R_GRAY, 12), gold = COL(R_GOLD, 15);
     if (s_pause->guide_cat == CUBE_CAT_HOWTO) {
         static const char *const k_steps[] = {
@@ -24672,20 +25457,35 @@ static void draw_guide(void)
             "4. Poné justo lo que pide una receta (ni más ni menos cosas).",
             "5. Bajá hasta TRANSMUTAR y apretá A o X: el resultado queda en el cubo.",
             "",
-            "Con A también se puede levantar algo y acomodarlo a mano, como en la mochila.",
-            "Una gema, runa o joya en la mano, soltada sobre un objeto con engarces libres,",
-            "se engarza. Las runas en el orden justo forman una palabra rúnica (su solapa).",
-            "",
-            "Las recetas están en las otras solapas: izquierda y derecha (o LB y RB).",
+            "Green frame: all ingredients available.",
+            "Stash access is only available in town.",
+            "Green: available   A: Fill Cube",
+            "Outside town, extra items go to your inventory.",
+            "LB/RB: tabs. Up from the first recipe also selects tabs.",
+            NULL
         };
-        const ItemType *box = items_find("box");
+        static const char *const rune_steps[] = {
+            "1. Choose a non-magical item of the listed type.",
+            "2. Use exactly the listed number of sockets, all empty.",
+            "3. Take the runes from your stash into your inventory.",
+            "4. Place each rune on the item in order, left to right.",
+            "The last rune activates the word. Do not use the Cube.",
+            "Level only matters when equipping the item.",
+            "",
+            "Green: runes and base   A: Take runes",
+            "Only runes move. You choose the base.",
+            "Las recetas están en las otras solapas: izquierda y derecha (o LB y RB).",
+            NULL
+        };
+        const char *const *steps = s_pause->guide_runes ? rune_steps : k_steps;
+        const ItemType *box = items_find(s_pause->guide_runes ? "r04" : "box");
         if (box)
             items_draw_icon(box, SCREEN_W / 2 - 32, 104, 64);
         /* (lo que no entra, en otro renglón: en otros idiomas son más largos) */
         int y = 182;
-        for (unsigned k = 0; k < sizeof k_steps / sizeof k_steps[0]; k++) {
-            const char *t = lang_screen(k_steps[k]);
-            uint8_t col = k_steps[k][0] >= '1' && k_steps[k][0] <= '9' ? white : gray;
+        for (unsigned k = 0; steps[k]; k++) {
+            const char *t = lang_screen(steps[k]);
+            uint8_t col = steps[k][0] >= '1' && steps[k][0] <= '9' ? white : gray;
             if (!t[0]) {
                 y += 12;
                 continue;
@@ -24708,17 +25508,21 @@ static void draw_guide(void)
         for (int r = 0; r < GUIDE_ROWS && s_pause->guide_top + r < n; r++) {
             int idx = guide_recipe(s_pause->guide_cat, s_pause->guide_top + r), y = 100 + r * 46, sel = s_pause->guide_top + r == s_pause->guide_sel;
             int nin = cube_recipe_info(idx, in, 7, &out);
+            if (s_pause->guide_on_tabs) sel = 0;
             if (sel) {
                 fb_blend_rect(30, y - 3, SCREEN_W - 60, 44, COL(R_GOLD, 3), BLEND_50);
                 draw_frame(30, y - 3, SCREEN_W - 60, 44, COL(R_GOLD, 15));
             }
-            int ix = 40;
+            int ix = 40, have[7];
+            if (guide_stock(idx,in,nin,have,r+1,idx))
+                draw_frame(32,y-1,SCREEN_W-64,40,COL(R_BUTTON_GREEN,15));
             for (int k = 0; k < nin; k++) {
                 if (k > 0) { /* "+" (la fuente del juego no lo tiene) */
                     fb_fill_rect(ix - 11, y + 18, 9, 2, gray);
                     fb_fill_rect(ix - 7, y + 14, 2, 10, gray);
                 }
                 draw_guide_icon(&in[k], ix, y, 38);
+                if (have[k]>=in[k].qty) draw_frame(ix,y,38,38,COL(R_BUTTON_GREEN,15));
                 ix += 52;
             }
             /* la flecha hacia lo que sale */
@@ -24726,6 +25530,12 @@ static void draw_guide(void)
             for (int k = 0; k < 5; k++)
                 fb_fill_rect(ix + 2 + k, y + 14 + k, 1, 11 - 2 * k, gold);
             draw_guide_icon(&out, ix + 12, y, 38);
+            if (sel) {
+                int k = s_pause->guide_part;
+                int x = 40+52*k+(k==nin ? 12 : 0);
+                draw_frame(x-2,y-2,42,42,white);
+                draw_frame(x-1,y-1,40,40,gold);
+            }
             draw_text_fit(ix + 60, y + 11, SCREEN_W - 50 - (ix + 60), out.text, 2, sel ? gold : white);
         }
         if (n > GUIDE_ROWS) { /* hay más arriba o abajo */
@@ -24737,24 +25547,78 @@ static void draw_guide(void)
         int idx = guide_recipe(s_pause->guide_cat, s_pause->guide_sel);
         if (idx >= 0) {
             int nin = cube_recipe_info(idx, in, 7, &out);
+            int have[7];
+            guide_stock(idx, in, nin, have, 0, idx);
             ui_dark_box(30, 482, SCREEN_W - 60, 92);
-            font_draw(42, 488, "Poné en el cubo:", 2, gold);
+            int part = s_pause->guide_part;
+            char focus[160];
+            if (s_pause->guide_on_tabs)
+                snprintf(focus,sizeof focus,"%s",tr("LB/RB: tabs. Up from the first recipe also selects tabs."));
+            else if (part >= nin)
+                snprintf(focus,sizeof focus,tr("Sale: %s"),out.text);
+            else
+                snprintf(focus,sizeof focus,"%d/%d  %s",have[part],in[part].qty,in[part].text);
+            draw_text_fit(42,486,SCREEN_W-84,focus,2,gold);
             for (int k = 0; k < nin; k++) {
                 char line[112];
-                if (in[k].qty > 1)
-                    snprintf(line, sizeof line, "%d x %s", in[k].qty, in[k].text);
-                else
-                    snprintf(line, sizeof line, "%s", in[k].text);
+                snprintf(line, sizeof line, "%d/%d  %s", have[k], in[k].qty, in[k].text);
                 int col = k < 4 ? 0 : 1, row = k < 4 ? k : k - 4;
-                draw_text_fit(52 + col * 360, 506 + row * 15, 350, line, 1, white);
+                draw_text_fit(52 + col * 360, 506 + row * 15, 350, line, 1,
+                              have[k] >= in[k].qty ? COL(R_BUTTON_GREEN, 15) : white);
             }
             char res[112];
             snprintf(res, sizeof res, tr("Sale: %s"), out.text);
             draw_text_fit(42, 568 - 2, SCREEN_W - 100, res, 1, gold);
         }
     }
-    font_draw_centered(SCREEN_W / 2, 584, "Izquierda / derecha: categoría    Arriba / abajo: receta    B: volver", 1,
-                       COL(R_STONE, 12));
+    fb_shade_rect(0, 577, SCREEN_W, 23, 12);
+    const char *hint = tr(s_pause->guide_runes || s_pause->guide_cat == CUBE_CAT_HOWTO || s_pause->guide_on_tabs ?
+                          "Left/right or LB/RB: tabs   Up/down: recipe   B: back" :
+                          "Up/down: recipe   Left/right: item   LB/RB: tabs   B: back");
+    font_draw_centered(SCREEN_W / 2, 580, hint, font_fit(hint, 2, SCREEN_W - 24), COL(R_GRAY, 14));
+    if (s_pause->guide_confirm) {
+        GuidePlan plan;
+        const Player *p = &s_pl[s_local[0]];
+        if (guide_check(p, &plan)) return;
+        int height = 132 + 24 * plan.count, top = (SCREEN_H - height) / 2;
+        fb_shade_rect(0, 0, SCREEN_W, SCREEN_H, 4);
+        ui_dark_box(54, top, SCREEN_W - 108, height);
+        draw_frame(54, top, SCREEN_W - 108, height, COL(R_GOLD, 12));
+        const char *label = tr(s_pause->guide_runes ? "Take runes?" : "Fill Cube?");
+        font_draw_centered(SCREEN_W / 2, top + 12, label, 3, COL(R_GOLD, 15));
+        for (int i = 0; i < plan.count; i++) {
+            GuideSource src = plan.src[i];
+            const Item *it = guide_item(p, src);
+            int y = top + 48 + i * 24;
+            char source[128];
+            if (src.tab < 0)
+                snprintf(source, sizeof source, "%s", tr(src.tab == GUIDE_CUBE ? "Cubo Horádrico" : "Inventario"));
+            else if (src.tab < STASH_SHARED0)
+                snprintf(source, sizeof source, tr("Stash %d"), src.tab + 1);
+            else
+                snprintf(source, sizeof source, "%s S%d", tr("Cofre"), src.tab - STASH_SHARED0 + 1);
+            draw_text_fit(80, y, SCREEN_W - 380, !it->unidentified && it->name[0] ? it->name : it->type->name, 2, COL(R_GRAY, 15));
+            draw_text_fit(SCREEN_W - 280, y, 204, source, 2, COL(R_GOLD, 13));
+        }
+        const char *note = tr(s_pause->guide_runes ? "Only runes move. You choose the base." :
+                              guide_town(p) ? "Other items go to stash or inventory." :
+                              "Outside town, extra items go to your inventory.");
+        font_draw_centered(SCREEN_W / 2, top + height - 69, note, font_fit(note, 2, SCREEN_W - 144), COL(R_GRAY, 14));
+        const char *buttons = tr(s_pause->guide_runes ? "A: Take runes   B: Cancel" : "A: Fill Cube   B: Cancel");
+        const char *split = strstr(buttons, "   ");
+        if (!split) {
+            font_draw_centered(SCREEN_W/2,top+height-36,buttons,font_fit(buttons,2,SCREEN_W-144),COL(R_GOLD,15));
+        } else {
+            char take[160];
+            snprintf(take,sizeof take,"%.*s",(int)(split-buttons),buttons);
+            for (int i=0;i<2;i++) {
+                int x = i ? SCREEN_W/2+8 : 72, w = SCREEN_W/2-80;
+                const char *label = i ? split+3 : take;
+                draw_frame(x,top+height-40,w,24,COL(R_GOLD,10));
+                font_draw_centered(x+w/2,top+height-36,label,font_fit(label,2,w-12),COL(R_GOLD,15));
+            }
+        }
+    }
 }
 
 /* La pausa: a la izquierda el registro de misiones del original (las que
@@ -24843,7 +25707,11 @@ static uint8_t brightness_reference_color(void)
 static void draw_pause(void)
 {
     if (s_pause->guide_open) {
-        draw_guide();
+        if (s_pause->guide_runes || bag_index_of(&s_pl[s_local[0]],"box") >= 0) {
+            font_guide_buttons(1);
+            draw_guide();
+            font_guide_buttons(0);
+        }
         return;
     }
     if (s_pause->controls_open) {
@@ -24875,15 +25743,17 @@ static void draw_pause(void)
         [PAUSE_SUBTITLES] = "SUBTITLES",
         [PAUSE_SETTINGS] = "SETTINGS", [PAUSE_SOUND] = "SOUND", [PAUSE_INTERFACE] = "MAP AND INTERFACE",
         [PAUSE_RUN] = "CORRER SIEMPRE", [PAUSE_POS] = "VER POSICIÓN", [PAUSE_PERF] = "PERFORMANCE DISPLAY",
+        [PAUSE_BATTERY] = "BATTERY",
         [PAUSE_RUN_SWITCH] = "RUN BUTTON",
         [PAUSE_HOSTILITY] = "PvP hostility",
         [PAUSE_WALK_SPEED] = "VELOCIDAD AL CAMINAR", [PAUSE_RUN_SPEED] = "VELOCIDAD AL CORRER",
         [PAUSE_NO_STAMINA] = "UNLIMITED STAMINA", [PAUSE_IDENTIFICATION] = "SIN IDENTIFICACIÓN",
         [PAUSE_COLOR16] = "COLOR 16 BITS", [PAUSE_GRAPHICS] = "VIDEO",
+        [PAUSE_SCALING] = "SCALING",
         [PAUSE_SCANLINES] = "SCANLINES", [PAUSE_CURVATURE] = "CRT CURVATURE",
         [PAUSE_CRT_FILL] = "FILL CRT FRAME", [PAUSE_BRIGHTNESS] = "BRIGHTNESS",
         [PAUSE_COLOR_FILTER] = "COLOR CONTRAST", [PAUSE_GRAPHICS_RESET] = "RESET FILTERS",
-        [PAUSE_CONTROLS] = "CONTROLES", [PAUSE_GUIDE] = "CUBE GUIDE",
+        [PAUSE_CONTROLS] = "CONTROLES",
         [PAUSE_SKILL_SWITCH] = "SKILL SLOT SWITCH",
         [PAUSE_LOOT_TEXT] = "LOOT LABEL SIZE", [PAUSE_TOOLTIP_SIZE] = "TOOLTIP SIZE",
         [PAUSE_COMBAT_LOOT] = "HIDE LOOT IN COMBAT",
@@ -24946,11 +25816,11 @@ static void draw_pause(void)
     if (s_net_local) {
         snprintf(values[PAUSE_WALK_SPEED], sizeof values[0], "< %d%% >", s_host_gameplay.walk_pct);
         snprintf(values[PAUSE_RUN_SPEED], sizeof values[0], "< %d%% >", s_host_gameplay.run_pct);
-        snprintf(values[PAUSE_NO_STAMINA], sizeof values[0], "< %s >", s_host_gameplay.no_stamina ? tr("SÍ") : tr("NO"));
+        snprintf(values[PAUSE_NO_STAMINA], sizeof values[0], "< %s >", active_gameplay().no_stamina ? tr("SÍ") : tr("NO"));
     } else {
         snprintf(values[PAUSE_WALK_SPEED], sizeof values[0], "< %d%% >", s_walk_pct);
         snprintf(values[PAUSE_RUN_SPEED], sizeof values[0], "< %d%% >", s_run_pct);
-        snprintf(values[PAUSE_NO_STAMINA], sizeof values[0], "< %s >", s_no_stamina ? tr("SÍ") : tr("NO"));
+        snprintf(values[PAUSE_NO_STAMINA], sizeof values[0], "< %s >", active_gameplay().no_stamina ? tr("SÍ") : tr("NO"));
     }
     snprintf(values[PAUSE_IDENTIFICATION], sizeof values[0], "< %s >",
              active_gameplay().identification ? tr("NO") : tr("SÍ"));
@@ -24972,8 +25842,11 @@ static void draw_pause(void)
     snprintf(values[PAUSE_MAP_PALETTE], sizeof values[0], "< %s >", s_map_palette ? tr("SÍ") : tr("NO"));
     snprintf(values[PAUSE_POS], sizeof values[0], "< %s >", s_show_pos ? tr("SÍ") : tr("NO"));
     static const char *const perf_options[PERF_COUNT] = { "OFF", "Full", "Compact" };
+    snprintf(values[PAUSE_BATTERY], sizeof values[0], "< %s >", tr(video_battery_visible() ? "ON" : "OFF"));
     snprintf(values[PAUSE_PERF], sizeof values[0], "< %s >", tr(perf_options[s_show_perf]));
     snprintf(values[PAUSE_COLOR16], sizeof values[0], "< %s >", (s_color16 < 0 ? video_is_565() : s_color16) ? tr("SÍ") : tr("NO"));
+    static const char *const modes[SCALE_COUNT] = { "Sharp", "Pixel Perfect", "Smooth" };
+    snprintf(values[PAUSE_SCALING], sizeof values[0], "< %s >", tr(modes[s_scaling]));
     snprintf(values[PAUSE_SCANLINES], sizeof values[0], "< %d%% >", s_scanlines);
     snprintf(values[PAUSE_CURVATURE], sizeof values[0], "< %d%% >", s_curvature);
     snprintf(values[PAUSE_CRT_FILL], sizeof values[0], "< %s >", tr(s_crt_fill ? "ON" : "OFF"));
@@ -25036,9 +25909,11 @@ static void draw_pause(void)
         [PAUSE_RUN] = "Run by default.",
         [PAUSE_RUN_SWITCH] = "Hold to change pace temporarily, or press once to switch between walking and running.",
         [PAUSE_POS] = "Show your coordinates.",
+        [PAUSE_BATTERY] = "Show the battery icon and percentage.",
         [PAUSE_PERF] = "Compact shows FPS and logic time in the corner. Full shows detailed timings.",
         [PAUSE_COLOR16] = "Use 16-bit color output.",
         [PAUSE_GRAPHICS] = "Adjust display filters, brightness and color output.",
+        [PAUSE_SCALING] = "For square pixels in Pixel Perfect, set CRT curvature to zero.",
         [PAUSE_SCANLINES] = "Adjust scanline strength. 100% matches the previous CRT filter.",
         [PAUSE_CURVATURE] = "Adjust screen curvature on supported accelerated renderers.",
         [PAUSE_CRT_FILL] = "Keep the whole image inside the frame while curving the interior.",
@@ -25048,7 +25923,6 @@ static void draw_pause(void)
         [PAUSE_CONTROLS] = "Show the controller layout.",
         [PAUSE_POTION_REFILL] = "Per slot: 30s in combat, 10s after 5s of peace, instant in town. Strongest picks the best of that kind. Same Tier follows your last choice. Set each slot by hand.",
         [PAUSE_SKILL_SWITCH] = "Hold: release to return to primary slots. Toggle: press again to return.",
-        [PAUSE_GUIDE] = "Browse Horadric Cube recipes.",
         [PAUSE_LOOT_TEXT] = "Change the size of item names on the ground.",
         [PAUSE_TOOLTIP_SIZE] = "Change the size of text in item and skill details.",
         [PAUSE_COMBAT_LOOT] = "Hide loot indicators while under attack. Items can still be picked up.",
@@ -25069,6 +25943,19 @@ static void draw_pause(void)
         [PAUSE_HOSTILITY] = "Choose a player, then confirm in town. Both players must be level 9 or higher.",
         [PAUSE_QUIT] = "Save your character and return to the main menu.",
     };
+    static const char *const penalties[PAUSE_COUNT] = {
+        [PAUSE_GOD] = "No XP or loot except quest items.",
+        [PAUSE_MANA] = "Half XP and half damage for mana attacks.",
+        [PAUSE_NO_STAMINA] = "No run speed bonuses.",
+        [PAUSE_IDENTIFICATION] = "Gold drops reduced by 10%.",
+        [PAUSE_DURABILITY] = "Off: gold drops reduced by 25%.",
+    };
+    char combined[512];
+    const char *help = descriptions[s_pause->pause_sel];
+    if (help && penalties[s_pause->pause_sel]) {
+        snprintf(combined, sizeof combined, "%s %s", tr(help), tr(penalties[s_pause->pause_sel]));
+        help = combined;
+    }
     int record_state = video_record_status();
     const char *record_label = record_state == RECORD_ACTIVE ? "STOP RECORDING" :
                                record_state == RECORD_FINISHING ? "SAVING RECORDING" : k_labels[PAUSE_RECORD];
@@ -25077,7 +25964,7 @@ static void draw_pause(void)
         font_draw_centered(qx + PANEL_W / 2, qy + 20,
                            s_pause->pause_sel == PAUSE_RECORD ? record_label : k_labels[s_pause->pause_sel], 3, TIP_GOLD);
         char summary[12][128];
-        const char *description = descriptions[s_pause->pause_sel];
+        const char *description = help;
         if (s_pause->pause_sel == PAUSE_RECORD) {
             switch (record_state) {
                 case RECORD_ACTIVE: description = "Press A to stop and save the clip."; break;
@@ -25120,6 +26007,17 @@ static void draw_pause(void)
         ow = SCREEN_BASE_W;
     }
     ui_dark_box(ox, oy, ow, panel_h);
+    if (s_pause->assist_prompt) {
+        int y = oy + panel_h / 2 - 100;
+        int row = abs(s_pause->assist_prompt) - 1;
+        text_in(ox + 8, y, ow - 16, 40, tr("Hardcore"), 4, TIP_GOLD);
+        text_in(ox + 8, y + 44, ow - 16, 32, tr(row == PAUSE_DURABILITY ? "No durability loss" : k_labels[row]), 3, TIP_GOLD);
+        text_in(ox + 8, y + 86, ow - 16, 30, tr("Permanently recorded for all players"), 2, COL(R_GRAY, 15));
+        text_in(ox + 8, y + 118, ow - 16, 30, tr("Lifetime statistics"), 2, COL(R_GRAY, 15));
+        if (penalties[row]) text_in(ox + 8, y + 146, ow - 16, 23, tr(penalties[row]), 2, TIP_GOLD);
+        text_in(ox + 8, y + 170, ow - 16, 30, tr("A: Enable   B: Cancel"), 2, TIP_GOLD);
+        return;
+    }
     const char *title = s_pause->loot_open == 2 ? "LOOT RULES" : s_pause->loot_open ? "LOOT FILTER" :
                         s_pause->graphics_open ? "VIDEO" : s_pause->gameplay_open ? "GAMEPLAY" :
                         s_pause->settings_page ? k_labels[s_pause->settings_page] : s_pause->settings_open ? "SETTINGS" :
@@ -25205,7 +26103,7 @@ static void draw_pause(void)
         int key_step = font_height(key_font) + 3;
         int key_lines = wrap_text(hint, ow - 32, key_font, keys, 3);
         int key_y = oy + panel_h - 12 - key_lines * key_step;
-        const char *description = descriptions[s_pause->pause_sel];
+        const char *description = help;
         int help_font = 3, step = font_height(help_font) + 4;
         int lines = description ? wrap_text(description, ow - 32, help_font, summary, 12) : 0;
         if (description && help_top + lines * step > key_y - 8) {
@@ -25222,6 +26120,21 @@ static void draw_pause(void)
     } else {
         font_draw_centered(ox + ow / 2, oy + PANEL_H - 26, hint, font_fit(hint, 2, ow - 24), COL(R_GOLD, 12));
     }
+}
+
+static void draw_assists(const Player *p, int x, int y, int width)
+{
+    if (!p->hardcore || !p->assists_used) return;
+    const char *names[] = { "UNLIMITED STAMINA", "SIN IDENTIFICACIÓN", "No durability loss", "SCROLL STACKING" };
+    char line[512];
+    snprintf(line, sizeof line, "%s: ", tr("Assists used"));
+    int count = 0;
+    for (int i = 0; i < 4; i++) {
+        if (!(p->assists_used & (1u << i))) continue;
+        size_t pos = strlen(line);
+        snprintf(line + pos, sizeof line - pos, "%s%s", count++ ? ", " : "", tr(names[i]));
+    }
+    text_in(x, y, width, 24, line, 2, COL(R_GOLD, 14));
 }
 
 #include "memorial.inc"
@@ -25286,7 +26199,91 @@ static void draw_gameplay_overlays(void)
         draw_record_indicator();
 }
 
-static void render_frame(float alpha)
+typedef struct {
+    float x, y, weight;
+} CameraOrigin;
+
+/* Outdoor ambience is presentation only. Use simulation time, never game RNG.
+   Overlapping light pools use the brightest source on each scanline. */
+static void outdoor_light(float cx,float cy,const float *sx,const float *sy,float alpha)
+{
+    const Level *lv=s_pl[s_local[0]].level;
+    if (s_act!=1 || !lv || level_dark(lv) || lv->id<1 || lv->id>7) return;
+    float seconds=(s_ticks+alpha)/TICK_RATE;
+    float shower=fminf(1.f,fmaxf(0.f,2.4f*sinf(seconds*.051f)-.6f));
+    int depth=3+(int)(shower*3);
+    int px[MAX_PLAYERS],py[MAX_PLAYERS],radius[MAX_PLAYERS],n=0;
+    for(int k=0;k<s_num_players;k++){
+        if(s_pl[k].net_departed || !s_pl[k].level || level_dark(s_pl[k].level)) continue;
+        int x=SCREEN_W/2+(int)lroundf(sx[k]-cx), y=SCREEN_H/2+(int)lroundf(sy[k]-cy)-17;
+        int r=210+12*s_pl[k].bonus[STAT_LIGHT];
+        r=r<120?120:r>360?360:r;
+        if(x<-r || x>SCREEN_W+r || y<-r || y>SCREEN_H+r)continue;
+        px[n]=x;py[n]=y;radius[n++]=r;
+    }
+    for(int y=0;y<SCREEN_H;y++){
+        if(n==1){
+            /* The common one-player case needs only two spans per ring. */
+            int dy=(y-py[0])*3/2,left=0,right=SCREEN_W;
+            for(int j=depth-1;j>=0;j--){
+                int r=radius[0]*(depth+2*j)/(3*depth-2);
+                if(abs(dy)>=r){
+                    if(right>left)fb_shade_rect(left,y,right-left,1,30-j);
+                    break;
+                }
+                int dx=(int)sqrtf((float)(r*r-dy*dy));
+                int a=px[0]-dx,b=px[0]+dx+1;
+                if(a<left)a=left;
+                if(b>right)b=right;
+                if(a>left)fb_shade_rect(left,y,a-left,1,30-j);
+                if(b<right)fb_shade_rect(b,y,right-b,1,30-j);
+                left=a;right=b;
+            }
+            continue;
+        }
+        /* Sort interval endpoints for a few concentric ellipses, no full-screen buffer. */
+        int edges[12*MAX_PLAYERS+2], delta[12*MAX_PLAYERS+2], count=0;
+        for(int i=0;i<n;i++){
+            int dy=(y-py[i])*3/2;
+            for(int j=0;j<depth;j++){
+                int r=radius[i]*(depth+2*j)/(3*depth-2);
+                if(abs(dy)>=r) continue;
+                int dx=(int)sqrtf((float)(r*r-dy*dy));
+                int left=px[i]-dx,right=px[i]+dx+1;
+                if(right<=0 || left>=SCREEN_W)continue;
+                edges[count]=left<0?0:left;delta[count++]=depth-j;
+                edges[count]=right>SCREEN_W?SCREEN_W:right;delta[count++]=j-depth;
+            }
+        }
+        int active[7]={0},x=0,light=0;
+        while(count){
+            int k=0;
+            for(int i=1;i<count;i++) if(edges[i]<edges[k]) k=i;
+            int next=edges[k],d=delta[k];
+            if(next>x && light<depth) fb_shade_rect(x,y,next-x,1,31-depth+light);
+            active[abs(d)]+=d>0?1:-1;
+            light=depth;
+            while(light && !active[light])light--;
+            x=next;
+            --count;edges[k]=edges[count];delta[k]=delta[count];
+        }
+        if(x<SCREEN_W)fb_shade_rect(x,y,SCREEN_W-x,1,31-depth);
+    }
+    if (shower<=0 || roof_hidden(&s_roof_hide[s_local[0]],(int)s_pl[s_local[0]].x/TILE_SUB,(int)s_pl[s_local[0]].y/TILE_SUB)) return;
+    int drops=(int)(SCREEN_W*SCREEN_H/5600.f*shower);
+    for(int i=0;i<drops;i++){
+        unsigned h=(i+1u)*2654435761u;
+        h^=h>>16; h*=2246822519u;
+        int speed=390+(h&127);
+        int x=(int)((h%4096)+(int)cx+(int)(seconds*(speed/4)))%(SCREEN_W+12);
+        int y=(int)(((h>>12)%4096)+(int)cy-(int)(seconds*speed))%(SCREEN_H+16);
+        x=SCREEN_W-(x+SCREEN_W+12)%(SCREEN_W+12);
+        y=SCREEN_H-(y+SCREEN_H+16)%(SCREEN_H+16);
+        fb_soft_line(x,y,x-2,y+7+(i&3),COL(R_GRAY,14),BLEND_25);
+    }
+}
+
+static void render_frame(float alpha, CameraOrigin origin)
 {
     fb_frame_begin();
     clip_reset();
@@ -25309,8 +26306,17 @@ static void render_frame(float alpha)
     const Player *p = &s_pl[lead];
     float shift = solo && p->inv_open && !(p->dialog_npc >= 0 && p->shop_open) ? PANEL_W / 2.0f : 0.0f;
     float cx = (left + right) * 0.5f + shift, cy = (top + bottom) * 0.5f;
+    if (origin.weight > 0) {
+        /* Keep the whole group inside the playable part of the new pane. */
+        float mx = fmaxf(0, SCREEN_W * .39f - (right - left) * .5f);
+        float my = fmaxf(0, SCREEN_H * .32f - (bottom - top) * .5f);
+        cx += fmaxf(-mx, fminf(mx, (origin.x - cx) * origin.weight));
+        cy += fmaxf(-my, fminf(my, (origin.y - cy) * origin.weight));
+    }
     int viewer = solo ? lead : -1;
+    s_overlay_alpha = alpha; /* Anchor overlays to the same interpolated feet as the sprites. */
     render_world(cx, cy, alpha);
+    outdoor_light(cx,cy,sx,sy,alpha);
     draw_darkness(cx, cy, sx, sy, viewer);
     PART2(0, bossfx_shade(cx, cy, alpha, lead); overlays_draw(cx, cy, overlay_pos));
     draw_coll_debug(cx, cy);
@@ -25337,18 +26343,64 @@ typedef struct {
     int count, slots[MAX_LOCAL];
 } ViewGroup;
 
-static int group_needs_split(const ViewGroup *group, const int *local, float alpha, int width, int height)
+/* Distances are fractions of the parent pane. Reserve more room for the HUD
+   below the players. Only camera motion is eased; menus respond immediately. */
+static int split_update(SplitGate *g, double now, float dx, float dy, int menu, int separate)
+{
+    float dt = (float)fmin(80.0, now - g->last);
+    g->last = now;
+    if (separate) {
+        g->progress = 1;
+        g->pending = 0;
+        g->open = 1;
+        return 1;
+    }
+    if (!g->open) {
+        int far = dx > .65f || dy > .56f;
+        if (!far)
+            g->pending = 0;
+        else if (!g->pending) {
+            g->pending = 1;
+            g->pending_since = now;
+        }
+        if (!menu && dx < .78f && dy < .64f && (!far || now - g->pending_since < 160))
+            return 0;
+        g->open = 1;
+        g->pending = 0;
+        dt = 0;
+    }
+    int near = !menu && dx < .38f && dy < .34f;
+    if (!near)
+        g->pending = 0;
+    else if (!g->pending) {
+        g->pending = 1;
+        g->pending_since = now;
+    }
+    if (near && now - g->pending_since >= 180) {
+        g->progress = fmaxf(0, g->progress - dt / 480);
+        if (!g->progress && now - g->pending_since >= 600)
+            g->open = g->pending = 0;
+    } else {
+        g->progress = fminf(1, g->progress + dt / 480);
+    }
+    return g->open;
+}
+
+static int group_needs_split(const ViewGroup *group, const int *local, float alpha, int width, int height,
+                             SplitGate *gate, double now, CameraOrigin parent, CameraOrigin *origin)
 {
     if (group->count < 2)
         return 0;
     float left = INFINITY, right = -INFINITY, top = INFINITY, bottom = -INFINITY;
-    const Level *level = s_pl[local[group->slots[0]]].level;
+    const Player *first = &s_pl[local[group->slots[0]]];
+    int zone = zone_at(first->x, first->y), menu = 0, separate = 0;
     for (int k = 0; k < group->count; k++) {
         int seat = group->slots[k];
         const Player *p = &s_pl[local[seat]];
-        if (p->level != level || s_local_pause[seat].paused || p->inv_open || p->wp_open ||
-            p->dialog_npc >= 0 || p->reading || p->chat_open)
-            return 1;
+        /* Adjacent outdoor levels can still share a camera across a boundary. */
+        separate |= zone_at(p->x, p->y) != zone;
+        menu |= s_local_pause[seat].paused || p->inv_open || p->wp_open || p->stash_name_tab ||
+                p->dialog_npc >= 0 || p->reading || p->chat_open;
         float px, py, x, y;
         player_world_pos(p, alpha, &px, &py);
         iso_to_screen(px, py, &x, &y);
@@ -25357,10 +26409,21 @@ static int group_needs_split(const ViewGroup *group, const int *local, float alp
         top = fminf(top, y);
         bottom = fmaxf(bottom, y);
     }
-    return right - left > width * SPLIT_FACTOR || bottom - top > height * SPLIT_FACTOR;
+    if (!split_update(gate, now, (right-left)/width, (bottom-top)/height, menu, separate))
+        return 0;
+    float t = gate->progress;
+    float focus = t*t*(3-2*t);
+    /* Nested panes transition from the full camera via their pair camera. */
+    float outer = parent.weight, pair = (1-outer)*(1-focus);
+    origin->weight = outer + pair;
+    if (origin->weight > 0) {
+        origin->x = (outer*parent.x + pair*(left+right)*.5f) / origin->weight;
+        origin->y = (outer*parent.y + pair*(top+bottom)*.5f) / origin->weight;
+    }
+    return 1;
 }
 
-static void render_viewport(const ViewGroup *group, const int *local, int view,
+static void render_viewport(const ViewGroup *group, const int *local, int view, CameraOrigin origin,
                             int x, int y, int width, int height, float alpha)
 {
     s_render_view = view;
@@ -25371,13 +26434,30 @@ static void render_viewport(const ViewGroup *group, const int *local, int view,
     g_screen_width = (SCREEN_BASE_H * width + height / 2) / height;
     if (SCREEN_W < SCREEN_BASE_W)
         g_screen_width = SCREEN_BASE_W;
-    if (SCREEN_W > SCREEN_MAX_W)
-        g_screen_width = SCREEN_MAX_W;
+    if (SCREEN_W > SCREEN_LOGICAL_MAX_W)
+        g_screen_width = SCREEN_LOGICAL_MAX_W;
     g_screen_height = (SCREEN_W * height + width / 2) / width;
     if (SCREEN_H < SCREEN_BASE_H)
         g_screen_height = SCREEN_BASE_H;
-    if (SCREEN_H > SCREEN_MAX_H)
-        g_screen_height = SCREEN_MAX_H;
+    if (SCREEN_H > SCREEN_LOGICAL_MAX_H)
+        g_screen_height = SCREEN_LOGICAL_MAX_H;
+    int capture = s_join_pending < 0 && video_record_status() != RECORD_ACTIVE;
+    int vw, vh;
+    int exact = capture && video_pixel_size(x, y, width, height, s_output_width, s_output_height, &vw, &vh);
+    /* Fixed-size panels need the regular virtual view on small displays. */
+    if (exact && vw < SCREEN_BASE_W) {
+        for (int k = 0; k < group->count; ++k) {
+            int seat = group->slots[k];
+            const Player *p = &s_pl[local[seat]];
+            if (s_main_pause.paused || s_local_pause[seat].paused || p->inv_open || p->wp_open ||
+                p->dialog_npc >= 0 || p->reading || p->chat_open || p->stash_name_tab)
+                exact = 0;
+        }
+    }
+    if (exact) {
+        g_screen_width = vw;
+        g_screen_height = vh;
+    }
     int lay_count[MAX_LOCAL], lay_slot[MAX_LOCAL];
     s_num_local = group->count;
     for (int k = 0; k < s_num_local; k++) {
@@ -25400,9 +26480,11 @@ static void render_viewport(const ViewGroup *group, const int *local, int view,
             s_output_player_names = !p->inv_open && !p->map_open;
         }
     }
-    render_frame(alpha);
+    render_frame(alpha, origin);
     s_output_player_names = 0;
     video_text_view(0, 0, 0, 0, 0, 0);
+    if (capture && (exact || width < s_output_width || height < s_output_height))
+        video_capture_pane(x, y, width, height);
     fb_copy_view(s_coop_display + y * s_output_width, s_output_width, x, width, height);
     for (int k = 0; k < s_num_local; k++) {
         int i = s_local[k];
@@ -25429,7 +26511,7 @@ static int local_seat_active(int slot)
     return !s_pl[s_local[slot]].net_departed && !(s_local_leave_requested & (1u << slot));
 }
 
-static void render_local_groups(float alpha)
+static void render_local_groups(float alpha, double now)
 {
     const int players = s_num_local, width = SCREEN_W, height = SCREEN_H;
     int local[MAX_LOCAL];
@@ -25471,8 +26553,15 @@ static void render_local_groups(float alpha)
         return;
     }
     int vertical = 0, horizontal[2] = { 0 };
-    if (!group_needs_split(&all, local, alpha, width, height) || s_main_pause.paused) {
-        render_viewport(&all, local, 0, 0, 0, width, height, alpha);
+    if (active != s_split.active) {
+        memset(&s_split, 0, sizeof s_split);
+        s_split.active = active;
+    }
+    CameraOrigin center = {0}, root = {0};
+    if (s_main_pause.paused ||
+        !group_needs_split(&all, local, alpha, width, height, &s_split.root, now, center, &root)) {
+        memset(s_split.side, 0, sizeof s_split.side);
+        render_viewport(&all, local, 0, center, 0, 0, width, height, alpha);
     } else {
         vertical = sides[0].count && sides[1].count;
         for (int side = 0; side < 2; side++) {
@@ -25481,15 +26570,17 @@ static void render_local_groups(float alpha)
                 continue;
             int x = vertical && side ? width / 2 : 0;
             int w = vertical ? (side ? width - x : width / 2) : width;
-            horizontal[side] = group_needs_split(group, local, alpha, w, height);
+            CameraOrigin pair = {0};
+            horizontal[side] = group_needs_split(group, local, alpha, w, height,
+                                                 &s_split.side[side], now, root, &pair);
             if (!horizontal[side]) {
-                render_viewport(group, local, side * 2, x, 0, w, height, alpha);
+                render_viewport(group, local, side * 2, root, x, 0, w, height, alpha);
                 continue;
             }
             for (int k = 0; k < group->count; k++) {
                 int y = k * (height / 2);
                 ViewGroup pane = { .count = 1, .slots = { group->slots[k] } };
-                render_viewport(&pane, local, side * 2 + k, x, y, w,
+                render_viewport(&pane, local, side * 2 + k, pair, x, y, w,
                                 k ? height - y : height / 2, alpha);
             }
         }
@@ -25511,6 +26602,41 @@ static void render_local_groups(float alpha)
     memcpy(g_fb.px, s_coop_display, bytes);
     draw_viewport_dividers(vertical, horizontal);
     draw_record_indicator();
+}
+
+/* Headless regression: drive the real viewport layout with a controlled clock.
+   This runs at the end of a disposable four-player startup session. */
+int game_check_camera(void)
+{
+    if (s_num_local != 4)
+        return 0;
+    float x = s_pl[0].x, y = s_pl[0].y;
+    double now = 0;
+    for (int step = 0; step < 85; step++) {
+        /* One brief excursion, then two separated pairs, then the buffer band. */
+        float gap = step < 3 || (step >= 6 && step < 24) ? .68f : step < 28 ? .48f : 0;
+        for (int k = 0; k < 4; k++) {
+            float d = (k == 0 || k == 3 ? 1 : -1) * gap * SCREEN_W / (2 * SUBTILE_W);
+            s_pl[k].x = x+d;
+            s_pl[k].y = y-d;
+        }
+        s_pl[0].inv_open = step == 48 || step == 56;
+        s_local_pause[1].paused = step == 56;
+        render_local_groups(1, now);
+        now += 40;
+        int split = s_seat_view[0][2] < SCREEN_W;
+        int a = s_seat_view[0][3] < SCREEN_H, b = s_seat_view[1][3] < SCREEN_H;
+        if ((step < 10 && split) || (step >= 10 && step <= 40 && !split) ||
+            (step == 47 && split) || (step >= 48 && step < 56 && (!a || b)) ||
+            (step == 56 && (!a || !b)) || (step == 84 && split) ||
+            a != (s_seat_view[3][3] < SCREEN_H) || b != (s_seat_view[2][3] < SCREEN_H) ||
+            (step == 16 && (s_split.root.progress < .49f || s_split.root.progress > .51f))) {
+            fprintf(stderr, "Camera step %d: split=%d pairs=%d,%d progress=%f\n",
+                    step, split, a, b, s_split.root.progress);
+            return 0;
+        }
+    }
+    return 1;
 }
 
 static void draw_local_join(void)
@@ -25556,11 +26682,35 @@ void game_render(float alpha)
     double t0 = wall_ms();
     video_text_rollback(0);
     s_anim_ticks++;
+    s_fade_ms=SDL_GetTicks();
+    int width = SCREEN_W, height = SCREEN_H, vw, vh;
+    if (s_num_local <= 1)
+        s_split.active = 0;
     if (s_num_local > 1)
-        render_local_groups(alpha);
-    else
-        render_frame(alpha);
+        render_local_groups(alpha, wall_ms());
+    else if (s_join_pending < 0 && video_record_status() != RECORD_ACTIVE &&
+             video_pixel_size(0, 0, width, height, width, height, &vw, &vh) &&
+             vw >= SCREEN_BASE_W && vh <= 720 && (vw != width || vh != height)) {
+        g_screen_width = vw;
+        g_screen_height = vh;
+        render_frame(alpha, (CameraOrigin){0});
+        video_capture_pane(0, 0, width, height);
+        /* Keep a logical copy for late overlays and texture allocation failures. */
+        fb_copy_view(s_coop_display, width, 0, width, height);
+        s_view_x[s_local[0]] *= (float)width / vw;
+        s_view_y[s_local[0]] *= (float)height / vh;
+        g_screen_width = width;
+        g_screen_height = height;
+        fb_frame_begin();
+        clip_reset();
+        memcpy(g_fb.px, s_coop_display, (size_t)width * height);
+    } else
+        render_frame(alpha, (CameraOrigin){0});
     draw_local_join();
     s_part_ms[3] += wall_ms() - t0;
     s_part_frames++;
 }
+
+#ifdef D2_TOUCH
+#include "android_touch.inc"
+#endif

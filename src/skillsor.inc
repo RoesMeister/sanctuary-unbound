@@ -242,7 +242,7 @@ static int telekinesis(Player *p, const SkillDef *s, int lvl)
     float ux, uy;
     units_position(u, 1.0f, &ux, &uy);
     overlays_add("lightning", OV_AT_UNIT, u, ux, uy, 0);
-    int exp = player_hit_unit(p, u, s_one_hit ? 1 << 20 : dmg);
+    int exp = spell_hit_unit(p, u, s_one_hit ? 1 << 20 : dmg);
     if (exp > 0) {
         award_kill(p, u, exp);
     } else if ((int)(rnd() % 100) < s->param[2]) { /* Param2: el % de que lo empuje */
@@ -273,7 +273,7 @@ static int static_field(Player *p, const SkillDef *s, int lvl)
         units_position(ids[k], 1.0f, &x, &y);
         overlays_add("lightning", OV_AT_UNIT, ids[k], x, y, 0);
         if (dmg > 0)
-            player_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : dmg);
+            spell_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : dmg);
     }
     missiles_effect("nova", p->x, p->y); /* que se vea la descarga */
     return n;
@@ -342,6 +342,8 @@ static void ice_armor(Player *p, const SkillDef *s, int lvl)
     p->armor_ticks = skill_calc(s, SC_AURALEN, lvl, &c);
     static const char *const k_overlay[3] = { "frozenarmor", "shiverarmor", "chillarmor" };
     int k = s->kind == SK_FROZEN_ARMOR ? 0 : s->kind == SK_SHIVER_ARMOR ? 1 : 2;
+    for (int j = 0; j < 3; j++)
+        if (j != k) overlays_remove(k_overlay[j], OV_AT_PLAYER, (int)(p - s_pl));
     overlays_add(k_overlay[k], OV_AT_PLAYER, (int)(p - s_pl), p->x, p->y, p->armor_ticks);
 }
 
@@ -362,7 +364,7 @@ static void armor_struck(Player *p, int attacker)
     } else if (p->armor_kind == SK_SHIVER_ARMOR) {
         int lo, hi;
         spell_damage(p, s, lvl, ELEM_COLD, &lo, &hi);
-        int exp = units_damage(attacker, spell_resist((int)(p - s_pl), attacker, ELEM_COLD, roll(lo, hi)));
+        int exp = player_hit_unit(p, attacker, mana_damage(spell_resist((int)(p - s_pl), attacker, ELEM_COLD, roll(lo, hi))));
         if (exp > 0)
             award_kill(p, attacker, exp);
         else
@@ -405,10 +407,11 @@ static int energy_shield(Player *p, int dmg)
         absorb = most;
     if (absorb <= 0)
         return dmg;
-    p->mana -= (absorb * div + 15) / 16;
+    spend_mana(p, (absorb * div + 15) / 16);
     if (p->mana <= 0) {
         p->mana = 0;
         p->es_ticks = 0; /* sin maná, se termina */
+        overlays_remove("energyshield", OV_AT_PLAYER, (int)(p - s_pl));
     }
     overlays_add("energyshieldhit0", OV_AT_PLAYER, (int)(p - s_pl), p->x, p->y, 0);
     return dmg - absorb;
@@ -706,7 +709,7 @@ static void sorc_tick(Player *p)
         int ids[16], n = units_enemies_near(p->x + ax * reach / 2.0f, p->y + ay * reach / 2.0f, reach / 2.0f + 0.8f, ids, 16);
         for (int k = 0; k < n; k++) {
             int full = roll(lo, hi), d = full / TICK_RATE + ((int)(rnd() % TICK_RATE) < full % TICK_RATE);
-            int exp = d > 0 ? player_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], ELEM_FIRE, d)) : 0;
+            int exp = d > 0 ? spell_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], ELEM_FIRE, d)) : 0;
             if (exp > 0)
                 award_kill(p, ids[k], exp);
         }
@@ -727,7 +730,7 @@ static void sorc_tick(Player *p)
                 if (m)
                     m->flags |= MF_NOHIT;
                 overlays_add("lightning", OV_AT_UNIT, u, x, y, 0);
-                int exp = player_hit_unit(p, u, s_one_hit ? 1 << 20 : spell_resist(me, u, ELEM_LTNG, roll(lo, hi)));
+                int exp = spell_hit_unit(p, u, s_one_hit ? 1 << 20 : spell_resist(me, u, ELEM_LTNG, roll(lo, hi)));
                 if (exp > 0)
                     award_kill(p, u, exp);
             }
@@ -822,7 +825,7 @@ static void sorc_missile_end(Missile *mi)
             int dmg = spell_resist(mi->owner, ids[k], mi->elem, roll(mi->emin, mi->emax));
             if (mi->dmax > 0) /* y lo físico (las rocas del Druida) */
                 dmg += units_resist(ids[k], ELEM_NONE, roll(mi->dmin, mi->dmax));
-            int exp = player_hit_unit(&s_pl[mi->owner], ids[k], s_one_hit ? 1 << 20 : dmg);
+            int exp = spell_hit_unit(&s_pl[mi->owner], ids[k], s_one_hit ? 1 << 20 : dmg);
             if (exp > 0)
                 award_kill(p, ids[k], exp);
             else if (mi->elem == ELEM_COLD && mi->elen > 0)

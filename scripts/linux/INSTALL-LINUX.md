@@ -2,20 +2,31 @@
 
 Back up `save/` before updating. Keep the existing launcher filename for updater compatibility.
 
-**Experimental.** The desktop executable has been built and the updater's package handling has been tested with a local fixture. Display modes, controllers, sound, recording, installation through the updater, and LAN co-op still need testing on a Linux desktop.
+**Experimental.** The built-in controls on the Lenovo Legion Go were tested in SteamOS Gaming Mode with Steam Input explicitly enabled. The Legion Go also passed a LAN co-op test with Windows, Android and PortMaster connected at the same time. Other Linux setups, recording and automatic updates still need testing.
+
+## Legion Go controller setup
+
+1. Close the game. If you used `Add to Steam.sh`, reopen Steam.
+2. In your Steam Library, open **Sanctuary Unbound → Properties → Controller**.
+3. Set the override for this game to **Enable Steam Input**. Leave global settings unchanged.
+4. Launch the game. With the default Xbox layout, B confirms, A goes back, Select pauses and R1 opens the map.
+
+If A tries to add a second player, Select opens the map or the stick moves a mouse pointer, check this setting first. **Use default settings** gave partial control in testing. Choose **Enable Steam Input** even if you normally use the default setting.
+
+## Installation
 
 Download the Linux x86-64 .tar.gz from [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest). Extract this archive on an x86-64 Linux desktop with glibc 2.31 or newer and SDL2 2.26 or newer. Install SDL2 through your distribution's package manager. On Debian 12, the package is `libsdl2-2.0-0`. Install `ffmpeg` separately if you want to record gameplay.
 
-Open the included `INSTALL.md` or follow the [online guide](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md) to export game data from your own copy of Diablo II: Resurrected. Place the resulting `data/` folder or optional `data.zip` beside the launcher. Loose files take precedence, so optional files and converted cinematics can still go in `data/`.
+Follow [INSTALL.md](INSTALL.md) to export game data from your own copy of Diablo II: Resurrected. Place the resulting `data/` folder or optional `data.zip` beside the launcher. Loose files take precedence, so optional files and converted cinematics can still go in `data/`.
 
 Open a terminal in the extracted folder. Keep the original launcher name, including the spaces.
 
 ```sh
 ./"Sanctuary Unbound.sh"
 ```
-Add `--windowed` to launch it in a window. In Steam, add the launcher as a non-Steam game and run it without a forced Proton compatibility tool.
+Add `--windowed` to launch it in a window. To install the shortcut and artwork, fully exit Steam in Desktop Mode and run `Add to Steam.sh` from the extracted game folder. Reopen Steam and follow the controller steps above. Alternatively, add the launcher as a non-Steam game and run it without a forced Proton compatibility tool.
 
-For optional [cutscenes](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md#optional-cinematics) and [recordings](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/install/INSTALL.md#optional-gameplay-recording), use the folder containing the launcher as your port folder.
+For optional [cutscenes](INSTALL.md#optional-cinematics) and [recordings](INSTALL.md#optional-gameplay-recording), use the folder containing the launcher as your port folder.
 
 The launcher uses `save/` beside the game for characters and settings. For LAN co-op, use the same release version on Linux, Windows and handhelds.
 

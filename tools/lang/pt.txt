@@ -895,7 +895,30 @@
 894	Esperando o jogador %d
 895	Para a rede local, abra o jogo com o d2port-servidor
 
+896	Este mercenário não pode usar escudo
+897	Visite um recrutador para ressuscitar seu mercenário
+898	Lança ou arma de haste
+899	Escudo (indisponível)
+900	Velocidade ao andar
+901	Velocidade ao correr
+902	Sem vigor
+903	Apenas %s
+904	Identificação
+905	Sem identificação
+906	Tamanho dos detalhes
+907	Identificar itens
+908	Não identificado
+909	Item não identificado
+910	Item identificado
+911	Itens identificados
+912	Todos os itens identificados
+913	Nenhum pergaminho de identificação no inventário
+914	A: Pegar  X: Identificar  RB: Largar  B: Fechar
 915	MODO DEUS
+916	Texto do saque
+917	Ocultar saque
+918	Tamanho do minimapa
+919	Cores alternativas
 920	FILTRO DE SAQUE
 921	SEMPRE MOSTRAR EQUIPAMENTO COM ENGASTES
 922	CAPTURAR TELA
@@ -1236,3 +1259,99 @@
 1241	A morte é permanente. Você não poderá ressuscitar.
 1242	Hardcore e Softcore têm baús compartilhados separados.
 1243	Criar personagem Hardcore
+1244	Sem desgaste
+1245	Registro permanente para todos
+1246	A: Ativar   B: Cancelar
+1247	Ajudas usadas
+1248	Sem EXP nem saque salvo itens de missão.
+1249	Metade da EXP e do dano de ataques com mana.
+1250	Sem bônus de corrida.
+1251	Cai 10% menos ouro.
+1252	Desligado: cai 25% menos ouro.
+1253	BATERIA
+1254	Mostrar o ícone e a porcentagem da bateria.
+1255	ESCALA
+1256	Nítido
+1257	Pixel exato
+1258	Suave
+1259	Para manter os pixels quadrados no modo Pixel exato, ajuste a curvatura CRT para zero.
+1260	Enciclopédia de palavras rúnicas
+1261	Confira a ordem das runas, as bases e os bônus.
+1262	Verde: no inventário ou no cubo
+1263	armas
+1264	espadas
+1265	machados
+1266	maças
+1267	clavas
+1268	martelos
+1269	cetros
+1270	adagas
+1271	lanças
+1272	cajados
+1273	varinhas
+1274	garras
+1275	armaduras de torso
+1276	elmos
+1277	escudos
+1278	grimórios
+1279	Só na cidade
+1280	Mantenha o cubo no inventário
+1281	Guarde o item em mãos primeiro
+1282	Faltam ingredientes
+1283	Falha na transferência
+1284	Espaço insuficiente
+1285	Cubo pronto
+1286	Verde: disponível   A: Encher cubo
+1287	Encher o cubo?
+1288	Outros itens vão para o baú ou inventário.
+1289	A: Encher cubo   B: Cancelar
+1290	Borda verde: todos os ingredientes disponíveis.
+1291	1. Escolha um item não mágico do tipo indicado.
+1292	2. Use o número exato de engastes, todos vazios.
+1293	3. Passe as runas do baú para o inventário.
+1294	4. Insira as runas em ordem, da esquerda para a direita.
+1295	A última ativa a palavra. Não use o cubo.
+1296	O nível só importa para equipar o item.
+1297	Verde: runas e base   A: Pegar runas
+1298	Só as runas são movidas. Você escolhe a base.
+1299	Pegar runas?
+1300	A: Pegar runas   B: Cancelar
+1301	LB/RB: abas. Na primeira receita, pressione para cima para ir às abas.
+1302	Cima/baixo: receita   Esq./dir.: item   LB/RB: abas   B: voltar
+1303	Elites mortas
+1304	Campeões
+1305	Únicos
+1306	Chefes nomeados
+1307	Nenhum chefe nomeado registrado ainda.
+1308	Clone de Diablo
+1309	Uber Diablo
+1310	Uber Baal
+1311	Uber Mefisto
+1312	Uber Izual
+1313	Uber Duriel
+1314	Elites nomeadas
+1315	Vida perdida
+1316	Mana gasta
+1317	Orelhas coletadas
+1318	Vida mínima
+1319	Dano causado
+1320	Acertos críticos
+1321	Únicos encontrados
+1322	Runas encontradas
+1323	Maior runa
+1324	Jogadores mortos
+1325	Mortes do mercenário
+1326	Perfil do personagem
+1327	Equipamento
+1328	Y: Exportar PNG
+1329	PNG salvo em screenshots/profiles/
+1330	Falha ao exportar PNG
+1331	A: Ver equipamento
+1332	Cima/Baixo: Item   B: Voltar
+1333	A: Próxima página
+1334	Durabilidade: %d / %d
+1335	Esq./dir. ou LB/RB: abas   Cima/baixo: receita   B: voltar
+1336	O baú só está disponível na cidade.
+1337	Fora da cidade, os itens extras vão para o inventário.
+1338	Verde: inventário ou cubo   A: Encher cubo
+1339	Menu

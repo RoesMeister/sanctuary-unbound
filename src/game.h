@@ -24,6 +24,8 @@ void game_set_mode(int mode); /* lo que se juega con game_start_slots: 0 la hist
 void game_set_language(const char *code); /* el idioma elegido en el menú (opciones.txt; se usa al arrancar) */
 int  game_difficulty(void);
 int  game_tick(const InputState *in);
+int game_test_walk(InputState *in, int runner, int tick);
+int game_check_camera(void);
 int game_check_start(int count, int local, int demo, int finished);
 void game_lan_trace(uint32_t tick, uint64_t hash);
 void game_lan_dump(const char *role, const char *version, const char *reason, const char *mismatch);
@@ -104,11 +106,16 @@ typedef struct {
 } SlotInfo;
 
 void        game_set_save_dir(const char *dir);
+int         game_last_solo_slot(void);
 void        game_save(void);                     /* guarda a los que están jugando */
 int         game_slot_info(int slot, SlotInfo *info); /* 1 si hay un personaje */
 int game_stats_open(int slot);
+enum { STATS_CHARACTER, STATS_LIFETIME, STATS_DEATHS, STATS_TABS };
 void game_stats_draw(int page);
+int game_stats_item_input(int tab,const InputState *in,const InputState *raw,int back);
+void game_stats_scroll(int page, int direction);
 void game_stats_close(void);
+int game_stats_export(void);
 void        game_delete_slot(int slot);
 const char *game_class_name(int cls);
 const char *game_class_voice(int cls); /* "barbarian", "amazon", "sorceress": sus sonidos */

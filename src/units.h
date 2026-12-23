@@ -193,6 +193,8 @@ int units_find_aimed(float x, float y, float range, float aim_x, float aim_y, in
 int         units_friendly_npc(int i);
 typedef enum { AUTOMAP_NORMAL, AUTOMAP_CHAMPION, AUTOMAP_UNIQUE, AUTOMAP_BOSS } AutomapRank;
 AutomapRank units_automap_rank(int i);
+const char *units_named_boss_key(int i);
+void        units_set_mana_penalty(int enabled);
 void        units_set_movement_percent(int walk, int run);
 int         units_damage(int i, int amount); /* devuelve la experiencia si lo mató */
 void        units_check_anims(void);         /* depuración: avisa las animaciones que faltan */
@@ -335,7 +337,8 @@ typedef struct {
     int  fire_min, fire_max;   /* gólem de fuego: fuego en sus golpes */
     int  wall;                 /* el Muro y la Prisión de hueso: quieto, tapa el paso y lo atacan */
     /* Los del Druida */
-    int  still;                /* quieto y sin pelear, pero lo atacan (los espíritus, las enredaderas que comen) */
+    int  pack;                 /* DRU_PACK_* movement group, independent of combat AI */
+    int  still;                /* passive: follows the pack without attacking */
     int  monlvl;               /* suma la defensa y la puntería de monlvl.txt de su nivel (los lobos, el oso) */
     int  def_pct;              /* % de defensa */
     int  dmg_min, dmg_max;     /* su daño (el de la habilidad): reemplaza el de monstats.txt */
@@ -347,6 +350,7 @@ typedef struct {
     int  pdr;                  /* % menos de daño físico recibido (Juramento de sangre) */
     int  war_goat;             /* el hombre cabra: el nivel de su invocación (aturde desde el 2, furia 3, frenesí 4, tajo 5) */
 } PetSpec;
+enum { DRU_PACK_GROUND = 1, DRU_PACK_RAVEN, DRU_PACK_SUPPORT, PACK_SPIRIT, PACK_HIRE };
 int  units_pet_summon(int owner, const char *id, float x, float y, const PetSpec *ps); /* -1 si no se pudo */
 int  units_revive(int corpse, int owner, const PetSpec *ps); /* 0 si ese cadáver no se puede revivir */
 int  units_revivable(int i);    /* un cadáver que Revivir puede levantar */

@@ -185,8 +185,8 @@ static int logical_width_for_display(int width, int height)
     if (width <= 0 || height <= 0)
         return SCREEN_BASE_W;
     int64_t logical = (int64_t)width * SCREEN_BASE_H / height;
-    if (logical > SCREEN_MAX_W)
-        return SCREEN_MAX_W;
+    if (logical > SCREEN_LOGICAL_MAX_W)
+        return SCREEN_LOGICAL_MAX_W;
     return logical > SCREEN_BASE_W ? (int)logical & ~7 : SCREEN_BASE_W;
 }
 
@@ -197,9 +197,12 @@ int video_init(int headless, int fullscreen, int scale)
     SDL_DisplayMode dm = { 0 };
     if (!headless && SDL_GetDesktopDisplayMode(0, &dm) == 0)
         g_screen_width = logical_width_for_display(dm.w, dm.h);
-    if ((headless || !fullscreen) && getenv("D2_WINDOW_16_9"))
-        g_screen_width = SCREEN_MAX_W;
+    if (!headless && !fullscreen && getenv("D2_WINDOW_16_9"))
+        g_screen_width = SCREEN_LOGICAL_MAX_W;
 #endif
+    /* Mixed-aspect LAN tests also run on non-Windows build hosts. */
+    if (headless && getenv("D2_WINDOW_16_9"))
+        g_screen_width = SCREEN_LOGICAL_MAX_W;
     clip_reset();
     neon_check(); /* en la Pi: probar NEON una vez (y dejarlo en el log) */
     if (headless)
@@ -273,6 +276,11 @@ int video_init(int headless, int fullscreen, int scale)
            Fullscreen desktop ultimately uses the monitor's desktop mode. */
         int width = desktop.w > 0 && desktop.h > 0 ? desktop.w : output_w;
         int height = desktop.w > 0 && desktop.h > 0 ? desktop.h : output_h;
+#ifdef __ANDROID__
+        /* SDL's desktop mode can still reflect portrait during startup. */
+        if (output_w > output_h && output_h > 0) { width=output_w; height=output_h; }
+        if (height > width) { int tmp=height; height=width; width=tmp; }
+#endif
         g_screen_width = logical_width_for_display(width, height);
         clip_reset();
         fprintf(stderr, "video: desktop %dx%d, initial output %dx%d, logical %dx%d\n",
@@ -307,6 +315,56 @@ int video_init(int headless, int fullscreen, int scale)
     return 0;
 }
 
+static int s_scaling = SCALE_DEFAULT;
+#if !defined(__EMSCRIPTEN__) && !defined(D2_TOUCH) && SDL_VERSION_ATLEAST(2, 0, 12)
+#define DESKTOP_COMPOSE 1
+typedef struct {
+    SDL_Texture *tex;
+    SDL_Rect dst;
+    int w, h, rgb565;
+} Pane;
+static Pane s_panes[4];
+static int s_pane_count, s_factor, s_canvas_w, s_canvas_h;
+static SDL_Texture *s_canvas;
+
+static void free_canvas(void)
+{
+    if (s_canvas) SDL_DestroyTexture(s_canvas);
+    s_canvas = NULL;
+    for (int i = 0; i < 4; ++i) {
+        if (s_panes[i].tex) SDL_DestroyTexture(s_panes[i].tex);
+        s_panes[i].tex = NULL;
+    }
+    s_factor = s_pane_count = 0;
+}
+
+/* Integer enlargement before final filtering keeps texel interiors sharp.
+   An even factor also preserves full-size quadrants in four-way split. */
+static void resize_canvas(int w, int h)
+{
+    int factor = 0;
+    if (s_scaling != SCALE_PIXEL && s_accelerated && SDL_RenderTargetSupported(s_ren)) {
+        if (w >= 3 * SCREEN_W && h >= 3 * SCREEN_H) factor = 4;
+        else if (2 * w >= 3 * SCREEN_W && 2 * h >= 3 * SCREEN_H) factor = 2;
+    }
+    if (factor != s_factor || s_canvas_w != SCREEN_W || s_canvas_h != SCREEN_H) {
+        free_canvas();
+        s_canvas_w = SCREEN_W;
+        s_canvas_h = SCREEN_H;
+        for (; factor; factor /= 2) {
+            if (factor < 2) break;
+            s_canvas = SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+                                         SCREEN_W * factor, SCREEN_H * factor);
+            if (s_canvas) {
+                s_factor = factor;
+                break;
+            }
+        }
+    }
+    if (s_canvas) SDL_SetTextureScaleMode(s_canvas, SDL_ScaleModeLinear);
+}
+#endif
+
 void video_shutdown(void)
 {
 #ifdef D2_DESKTOP_CURSOR
@@ -320,6 +378,9 @@ void video_shutdown(void)
     if (s_blank_cursor)
         SDL_FreeCursor(s_blank_cursor);
     s_blank_cursor = NULL;
+#ifdef DESKTOP_COMPOSE
+    free_canvas();
+#endif
     if (s_tex) SDL_DestroyTexture(s_tex);
     if (s_ren) SDL_DestroyRenderer(s_ren);
     if (s_win) SDL_DestroyWindow(s_win);
@@ -460,17 +521,23 @@ void video_refresh_scaling(void)
 #if SDL_VERSION_ATLEAST(2, 0, 12)
     if (!s_tex)
         return;
-    int w, h;
+    int w = 0, h = 0;
     /* Preserve thin strokes when logical pixels have to share display pixels. */
     int downscale = SDL_GetRendererOutputSize(s_ren, &w, &h) == 0 &&
                     w > 0 && h > 0 && (w < SCREEN_W || h < SCREEN_H);
     int linear = downscale || s_scanlines || (s_curve && s_accelerated);
+#ifdef DESKTOP_COMPOSE
+    resize_canvas(w, h);
+    if (s_canvas || s_scaling == SCALE_PIXEL) linear = 0;
+    if (s_scaling == SCALE_SMOOTH) linear = 1;
+#endif
     SDL_SetTextureScaleMode(s_tex, linear ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
 #endif
 }
 
-void video_set_graphics(int scanlines, int curvature, int fill, int brightness, int color_filter)
+void video_set_graphics(int scanlines, int curvature, int fill, int brightness, int color_filter, int scaling)
 {
+    s_scaling = scaling;
     s_scanlines = scanlines;
     s_curve = curvature;
     s_crt_fill = fill;
@@ -511,7 +578,7 @@ void video_set_565(int on)
         SDL_DestroyTexture(s_tex);
     s_tex = t;
     s_565 = on;
-    video_set_graphics(s_scanlines, s_curve, s_crt_fill, s_brightness, s_color_filter);
+    video_set_graphics(s_scanlines, s_curve, s_crt_fill, s_brightness, s_color_filter, s_scaling);
     printf("textura de %d bits\n", on ? 16 : 32);
 }
 
@@ -528,7 +595,7 @@ void video_text_view(int x, int y, int width, int height, int output_width, int 
     int dw, dh;
     s_text_enabled = 0;
     if (!width || !height || !s_ren || !s_accelerated || !SDL_RenderGeometry ||
-        s_crt_curvature ||
+        s_scaling == SCALE_PIXEL || s_crt_curvature ||
         SDL_GetRendererOutputSize(s_ren, &dw, &dh) != 0)
         return;
     float scale = fminf((float)dw / output_width, (float)dh / output_height);
@@ -679,8 +746,17 @@ static void read_handheld_battery(void)
 }
 #endif
 
+enum { BATTERY_WIDTH = 80 };
+
+static int battery_visible = 1;
+
+void video_set_battery_visible(int visible) { battery_visible = !!visible; }
+int video_battery_visible(void) { return battery_visible; }
+
 int video_battery_width(void)
 {
+    if (!battery_visible)
+        return 0;
     static Uint32 last;
     static int checked;
     Uint32 now = SDL_GetTicks();
@@ -708,7 +784,7 @@ int video_battery_width(void)
             read_handheld_battery();
 #endif
     }
-    return battery_percent < 0 ? 0 : 80;
+    return battery_percent < 0 ? 0 : BATTERY_WIDTH;
 }
 
 /* Once per display, after local views, screenshots and game recordings. */
@@ -719,9 +795,15 @@ void video_draw_battery(void)
         return;
     clip_reset();
     int x = SCREEN_W - w - 4, y = 2;
-    uint8_t border = COL(R_GRAY, 15), dark = COL(R_GRAY, 0);
-    uint8_t fill = COL(battery_external_power ? R_BUTTON_GREEN : battery_percent <= 15 ? R_BUTTON_RED :
-                       battery_percent <= 30 ? R_GOLD : R_BUTTON_GREEN, 15);
+    /* Composite once so the charge, digits and border share one opacity. */
+    enum { BW = BATTERY_WIDTH, BH = 26 };
+    uint8_t under[BH][BW];
+    int left = x;
+    for (int row = 0; row < BH; row++)
+        memcpy(under[row], s_px + row * SCREEN_W + left, BW);
+    uint8_t border = COL(R_GRAY, 14), dark = COL(R_GRAY, 0);
+    uint8_t fill = !battery_external_power && battery_percent <= 15 ? COL(R_RED, 14) :
+                   battery_external_power ? COL(R_STONE, 11) : COL(R_GOLD, 11);
     char label[8];
     snprintf(label, sizeof label, "%d%%", battery_percent);
     int font = font_width(label, 2) <= w - 38 ? 2 : 1;
@@ -741,10 +823,228 @@ void video_draw_battery(void)
             fb_fill_rect(x + dx, y + 4 + i, 3, 1, COL(R_GOLD, 15));
         }
     }
+    const uint8_t *mix = g_blend[BLEND_50];
+    if (mix) {
+        for (int row = 0; row < BH; row++) {
+            uint8_t *dst = s_px + row * SCREEN_W + left;
+            for (int col = 0; col < BW; col++)
+                if (dst[col] != under[row][col])
+                    dst[col] = mix[dst[col] * 256 + under[row][col]];
+        }
+    }
+}
+
+/* Pick the largest safe logical view that divides this physical pane exactly.
+   Keep the game's normal canvas for input, menus and other scaling modes. */
+int video_pixel_size(int x, int y, int width, int height, int output_w, int output_h,
+                     int *view_w, int *view_h)
+{
+#ifdef DESKTOP_COMPOSE
+    int dw, dh;
+    if (s_scaling != SCALE_PIXEL || !s_ren || SDL_GetRendererOutputSize(s_ren, &dw, &dh) != 0)
+        return 0;
+    int w = (x + width) * dw / output_w - x * dw / output_w;
+    int h = (y + height) * dh / output_h - y * dh / output_h;
+    /* Retain the existing 960-wide grid on 1080p and 4K. On 720p
+       one split pane is only 640 pixels wide, so use its native grid. */
+    if (w == 640 && (h == 360 || h == 720)) {
+        *view_w = w;
+        *view_h = h;
+        return 1;
+    }
+    int max_w = (dw == 1280 && dh == 720) || (dw == 2560 && dh == 1440)
+                ? SCREEN_MAX_W : SCREEN_LOGICAL_MAX_W;
+    for (int k = 1; w / k >= SCREEN_BASE_W && h / k >= 540; ++k) {
+        if (w % k || h % k || (w / k) % 8 || w / k > max_w || h / k > SCREEN_MAX_H)
+            continue;
+        *view_w = w / k;
+        *view_h = h / k;
+        return 1;
+    }
+#else
+    (void)x; (void)y; (void)width; (void)height; (void)output_w; (void)output_h;
+    (void)view_w; (void)view_h;
+#endif
+    return 0;
+}
+
+void video_capture_pane(int x, int y, int width, int height)
+{
+#ifdef DESKTOP_COMPOSE
+    if ((!s_canvas && s_scaling != SCALE_PIXEL) || s_pane_count >= 4) return;
+    Pane *p = &s_panes[s_pane_count];
+    if (p->tex && (p->w != SCREEN_W || p->h != SCREEN_H || p->rgb565 != s_565)) {
+        SDL_DestroyTexture(p->tex);
+        p->tex = NULL;
+    }
+    if (!p->tex) {
+        p->w = SCREEN_W;
+        p->h = SCREEN_H;
+        p->rgb565 = s_565;
+        p->tex = SDL_CreateTexture(s_ren, s_565 ? SDL_PIXELFORMAT_RGB565 : SDL_PIXELFORMAT_ARGB8888,
+                                   SDL_TEXTUREACCESS_STREAMING, p->w, p->h);
+    }
+    void *pixels;
+    int pitch;
+    if (!p->tex || SDL_LockTexture(p->tex, NULL, &pixels, &pitch)) return;
+    convert_frame(pixels, pitch / (s_565 ? 2 : 4), s_565, 1);
+    SDL_UnlockTexture(p->tex);
+    p->dst = (SDL_Rect){x, y, width, height};
+    SDL_SetTextureScaleMode(p->tex, s_scaling == SCALE_SMOOTH || (width * s_factor % p->w || height * s_factor % p->h)
+                                     ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+    ++s_pane_count;
+#else
+    (void)x; (void)y; (void)width; (void)height;
+#endif
+}
+
+#ifdef DESKTOP_COMPOSE
+/* Keep the last presentation rectangles for SDL's logical mouse events. */
+static struct { SDL_Rect logical, physical; } s_map[4];
+static int s_map_count, s_dw, s_dh;
+
+/* Bend each native-resolution pane in the coordinate system of the
+   entire display. Matching mesh steps keep adjoining edges together. */
+static void copy_integer(SDL_Texture *tex, const SDL_Rect *src, SDL_Rect dst)
+{
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    if (s_crt_curvature && dst.w > 0 && dst.h > 0) {
+        SDL_Vertex vertices[CRT_SIDE * CRT_SIDE];
+        float curve = 0.00024f * s_curve;
+        for (int j = 0; j < CRT_SIDE; ++j) {
+            for (int i = 0; i < CRT_SIDE; ++i) {
+                /* A full-height pane shares its edge with two half-height
+                   panes in three-player mode. Sample both at the same rows. */
+                float u = (float)i / CRT_GRID, v = (float)j / CRT_GRID;
+                if (!src && dst.w * 2 == s_dw) u = (float)(i / 2) / (CRT_GRID / 2);
+                if (!src && dst.h * 2 == s_dh) v = (float)(j / 2) / (CRT_GRID / 2);
+                float nx = 2.f * (dst.x + u * dst.w) / s_dw - 1.f;
+                float ny = 2.f * (dst.y + v * dst.h) / s_dh - 1.f;
+                float wx = curve * ny * ny * (s_crt_fill ? 1.f - nx*nx : 1.f);
+                float wy = curve * nx * nx * (s_crt_fill ? 1.f - ny*ny : 1.f);
+                if (src) {
+                    u = (src->x + u * src->w) / SCREEN_W;
+                    v = (src->y + v * src->h) / SCREEN_H;
+                }
+                vertices[j * CRT_SIDE + i] = (SDL_Vertex){
+                    { (1.f + nx * (1.f - wx)) * s_dw * .5f,
+                      (1.f + ny * (1.f - wy)) * s_dh * .5f },
+                    {255,255,255,255}, {u,v}
+                };
+            }
+        }
+        if (!SDL_RenderGeometry(s_ren, tex, vertices, CRT_SIDE * CRT_SIDE,
+                                s_crt_indices, CRT_GRID * CRT_GRID * 6)) return;
+        s_crt_curvature = 0;
+    }
+#endif
+    SDL_RenderCopy(s_ren, tex, src, &dst);
+}
+
+static void draw_integer(int count)
+{
+    SDL_GetRendererOutputSize(s_ren, &s_dw, &s_dh);
+    if (s_dw <= 0 || s_dh <= 0) return;
+    SDL_RenderSetLogicalSize(s_ren, 0, 0);
+    s_map_count = count ? count : 1;
+    for (int i = 0; i < s_map_count; ++i) {
+        Pane *p = &s_panes[i];
+        SDL_Rect r = count ? p->dst : (SDL_Rect){0, 0, SCREEN_W, SCREEN_H};
+        int w = count ? p->w : SCREEN_W, h = count ? p->h : SCREEN_H;
+        int x = r.x * s_dw / SCREEN_W, y = r.y * s_dh / SCREEN_H;
+        int dw = (r.x + r.w) * s_dw / SCREEN_W - x;
+        int dh = (r.y + r.h) * s_dh / SCREEN_H - y;
+        int k = dw / w < dh / h ? dw / w : dh / h;
+        int tw = w * k, th = h * k;
+        /* Non-divisible windows and fixed-size menus use nearest sampling. */
+        if (tw != dw || th != dh) {
+            tw = dw * h <= dh * w ? dw : dh * w / h;
+            th = dw * h <= dh * w ? dw * h / w : dh;
+        }
+        SDL_Rect dst = {x + (dw - tw) / 2, y + (dh - th) / 2, tw, th};
+        s_map[i].logical = r;
+        s_map[i].physical = dst;
+        copy_integer(count ? p->tex : s_tex, NULL, dst);
+        if (count && !r.y && r.x + r.w == SCREEN_W && battery_visible && battery_percent >= 0) {
+            SDL_Rect src = {SCREEN_W - BATTERY_WIDTH - 4, 2, BATTERY_WIDTH, 26};
+            int z = k ? k : 1;
+            SDL_Rect b = {dst.x + tw - (BATTERY_WIDTH + 4) * z, dst.y + 2*z, BATTERY_WIDTH*z, 26*z};
+            copy_integer(s_tex, &src, b);
+        }
+    }
+    SDL_RenderSetLogicalSize(s_ren, SCREEN_W, SCREEN_H);
+}
+
+static int copy_scaled(SDL_Texture *tex, SDL_Rect r)
+{
+    SDL_Rect dst = {r.x * s_factor, r.y * s_factor, r.w * s_factor, r.h * s_factor};
+    return SDL_RenderCopy(s_ren, tex, tex == s_tex ? &r : NULL, &dst);
+}
+
+static SDL_Texture *compose_display(int count)
+{
+    if (!s_canvas || (!count && s_scaling == SCALE_SMOOTH)) return s_tex;
+    int area = 0;
+    for (int i = 0; i < count; ++i)
+        area += s_panes[i].dst.w * s_panes[i].dst.h;
+    if (count && area != SCREEN_W * SCREEN_H) return s_tex;
+    if (SDL_SetRenderTarget(s_ren, s_canvas)) return s_tex;
+    int error = count ? 0 : SDL_RenderCopy(s_ren, s_tex, NULL, NULL);
+    for (int i = 0; i < count; ++i)
+        error |= copy_scaled(s_panes[i].tex, s_panes[i].dst);
+    /* Only these overlays are drawn after the individual views. */
+    for (int i = 0; i < count; ++i) {
+        SDL_Rect r = s_panes[i].dst;
+        if (r.x) error |= copy_scaled(s_tex, (SDL_Rect){r.x, r.y, 1, r.h});
+        if (r.y) error |= copy_scaled(s_tex, (SDL_Rect){r.x, r.y, r.w, 1});
+    }
+    if (count && battery_visible && battery_percent >= 0)
+        error |= copy_scaled(s_tex, (SDL_Rect){SCREEN_W - BATTERY_WIDTH - 4, 2, BATTERY_WIDTH, 26});
+    SDL_SetRenderTarget(s_ren, NULL);
+    return error ? s_tex : s_canvas;
+}
+#endif
+
+void video_map_mouse(int *x, int *y)
+{
+#ifdef DESKTOP_COMPOSE
+    if (!s_map_count) return;
+    float scale = fminf((float)s_dw / SCREEN_W, (float)s_dh / SCREEN_H);
+    int px = (int)((*x - SCREEN_W * .5f) * scale + s_dw * .5f);
+    int py = (int)((*y - SCREEN_H * .5f) * scale + s_dh * .5f);
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    if (s_crt_curvature) {
+        /* Undo the screen warp before mapping the pointer into a pane. */
+        float x0 = 2.f * px / s_dw - 1.f, y0 = 2.f * py / s_dh - 1.f;
+        float nx = x0, ny = y0, curve = 0.00024f * s_curve;
+        for (int k = 0; k < 4; ++k) {
+            nx = x0 / (1.f - curve * ny * ny * (s_crt_fill ? 1.f - nx*nx : 1.f));
+            ny = y0 / (1.f - curve * nx * nx * (s_crt_fill ? 1.f - ny*ny : 1.f));
+        }
+        px = (int)lroundf((nx + 1.f) * .5f * s_dw);
+        py = (int)lroundf((ny + 1.f) * .5f * s_dh);
+    }
+#endif
+    for (int i = 0; i < s_map_count; ++i) {
+        SDL_Rect d = s_map[i].physical, r = s_map[i].logical;
+        if (px >= d.x && px < d.x+d.w && py >= d.y && py < d.y+d.h) {
+            *x = r.x + (px-d.x)*r.w/d.w;
+            *y = r.y + (py-d.y)*r.h/d.h;
+            return;
+        }
+    }
+    *x = *y = -1;
+#else
+    (void)x; (void)y;
+#endif
 }
 
 void video_present(void)
 {
+#ifdef DESKTOP_COMPOSE
+    int count = s_pane_count;
+    s_pane_count = 0;
+#endif
     if (!s_tex)
         return;
     void *pixels;
@@ -756,15 +1056,30 @@ void video_present(void)
     SDL_UnlockTexture(s_tex);
     s_upload_ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
     fb_frame_begin();
+    SDL_Texture *display = s_tex;
+#ifdef DESKTOP_COMPOSE
+    s_map_count = 0;
+    display = compose_display(count);
+#endif
     SDL_RenderClear(s_ren);
+#ifdef DESKTOP_COMPOSE
+    if (s_scaling == SCALE_PIXEL) {
+        int area = 0;
+        for (int i = 0; i < count; ++i) area += s_panes[i].dst.w * s_panes[i].dst.h;
+        draw_integer(area == SCREEN_W * SCREEN_H ? count : 0);
+    } else {
+#endif
 #if SDL_VERSION_ATLEAST(2, 0, 18)
     if (s_crt_curvature &&
-        SDL_RenderGeometry(s_ren, s_tex, s_crt_vertices, CRT_SIDE * CRT_SIDE,
+        SDL_RenderGeometry(s_ren, display, s_crt_vertices, CRT_SIDE * CRT_SIDE,
                            s_crt_indices, CRT_GRID * CRT_GRID * 6) < 0)
         s_crt_curvature = 0;
     if (!s_crt_curvature)
 #endif
-        SDL_RenderCopy(s_ren, s_tex, NULL, NULL);
+        SDL_RenderCopy(s_ren, display, NULL, NULL);
+#ifdef DESKTOP_COMPOSE
+    }
+#endif
 #if SDL_VERSION_ATLEAST(2, 0, 18)
     if (s_text_count) {
         SDL_RenderSetLogicalSize(s_ren, 0, 0);
@@ -1126,6 +1441,18 @@ int pal_load_d2(const char *act)
                         g_blend[BLEND_12][src * 256 + dst] = g_blend[BLEND_50][mix * 256 + dst];
                     }
         }
+        /* Intermediate opacity steps are palette lookups, never per-pixel RGB math. */
+        if (g_blend[BLEND_25] && g_blend[BLEND_50] && g_blend[BLEND_75]) {
+            for (int b=BLEND_37; b<=BLEND_87; ++b) {
+                if (!g_blend[b]) g_blend[b]=malloc(65536);
+                if (!g_blend[b]) continue;
+                for (int i=0; i<65536; ++i) {
+                    int lo=g_blend[b-BLEND_37][i];
+                    int hi=b==BLEND_87 ? i>>8 : g_blend[b-BLEND_37+1][i];
+                    g_blend[b][i]=g_blend[BLEND_50][hi*256+lo];
+                }
+            }
+        }
         for (int c = 0; c < TEXT_COLORS; c++) {
             const uint8_t *rgb = pl2 + PL2_TEXT_COLORS + c * 3;
             g_text_rgb[c] = 0xFF000000u | ((uint32_t)rgb[0] << 16) | ((uint32_t)rgb[1] << 8) | rgb[2];
@@ -1290,6 +1617,27 @@ void fb_line(int x0, int y0, int x1, int y1, uint8_t c)
     int err = dx + dy;
     for (;;) {
         put_px(x0, y0, c);
+        if (x0 == x1 && y0 == y1)
+            break;
+        int e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+
+void fb_soft_line(int x0, int y0, int x1, int y1, uint8_t c, int mode)
+{
+    const uint8_t *mix=g_blend[mode];
+    if (!mix) { fb_line(x0,y0,x1,y1,c); return; }
+    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        if (y0>=0 && y0<SCREEN_H && x0>=s_clip_x0[y0] && x0<=s_clip_x1[y0]) {
+            dark_resolve(y0,x0,x0);
+            uint8_t *dst=s_px+y0*SCREEN_W+x0;
+            *dst=mix[c*256+*dst];
+        }
         if (x0 == x1 && y0 == y1)
             break;
         int e2 = 2 * err;
@@ -1898,10 +2246,73 @@ void fb_copy_view(uint8_t *dst, int pitch, int x, int w, int h)
 }
 
 /* Use the split viewport's HUD scale over the existing shared world view. */
-/* Build a keepsake from the unfiltered scene, without resizing the live window. */
-int video_memorial(const char *path, void (*draw)(void *), void *context)
+/* Indexed PNG with uncompressed DEFLATE blocks. No new runtime dependency
+   on handhelds. Each scanline is one block, so memory stays bounded. */
+static void card_u32(uint8_t *p, uint32_t v)
 {
-    enum { W = 800, H = 1200 };
+    p[0]=v>>24; p[1]=v>>16; p[2]=v>>8; p[3]=v;
+}
+
+static int card_chunk(FILE *f,const char *type,const uint8_t *data,unsigned len)
+{
+    uint8_t header[8],tail[4];
+    card_u32(header,len);
+    memcpy(header+4,type,4);
+    uint32_t crc=0xffffffffu;
+    for (unsigned i=0;i<len+4;i++) {
+        crc^=i<4?header[4+i]:data[i-4];
+        for (int j=0;j<8;j++) crc=(crc>>1)^((crc&1)?0xedb88320u:0);
+    }
+    card_u32(tail,~crc);
+    return fwrite(header,1,8,f)==8 && (!len || fwrite(data,1,len,f)==len) && fwrite(tail,1,4,f)==4;
+}
+
+static int card_png(SDL_Surface *card,const char *path)
+{
+    if (!card || card->w<1 || card->w>MEM_W || card->h<1 || card->h>4096 ||
+        card->format->BytesPerPixel!=1 || !card->format->palette || card->format->palette->ncolors!=256) return -1;
+    FILE *f=fopen(path,"wb");
+    if (!f) return -1;
+    uint8_t header[13]={0}, colors[768], row[MEM_W+12];
+    card_u32(header,card->w); card_u32(header+4,card->h);
+    header[8]=8; header[9]=3;
+    for (int i=0;i<256;i++) {
+        SDL_Color c=card->format->palette->colors[i];
+        colors[i*3]=c.r; colors[i*3+1]=c.g; colors[i*3+2]=c.b;
+    }
+    int ok=fwrite("\211PNG\r\n\032\n",1,8,f)==8 && card_chunk(f,"IHDR",header,13) && card_chunk(f,"PLTE",colors,768);
+    uint32_t a=1,b=0;
+    for (int y=0;y<card->h && ok;y++) {
+        uint8_t *out=row;
+        if (!y) { *out++=0x78; *out++=1; }
+        unsigned n=card->w+1;
+        *out++=y==card->h-1;
+        *out++=n; *out++=n>>8; *out++=~n; *out++=(~n)>>8;
+        *out=0;
+        memcpy(out+1,(uint8_t *)card->pixels+y*card->pitch,card->w);
+        for (unsigned k=0;k<n;k++) { a=(a+out[k])%65521; b=(b+a)%65521; }
+        out+=n;
+        if (y==card->h-1) { card_u32(out,(b<<16)|a); out+=4; }
+        ok=card_chunk(f,"IDAT",row,out-row);
+    }
+    ok=ok && card_chunk(f,"IEND",NULL,0);
+    if (fclose(f) || !ok) { remove(path); return -1; }
+    return 0;
+}
+
+int video_export_memorial(const char *bmp,const char *path)
+{
+    SDL_Surface *card=SDL_LoadBMP(bmp);
+    int result=card_png(card,path);
+    SDL_FreeSurface(card);
+    return result;
+}
+
+/* Build a keepsake from the unfiltered scene, without resizing the live window. */
+int video_memorial(const char *path, int H, int (*portrait)(void *,uint8_t *), void (*draw)(void *, int, int), void *context)
+{
+    enum { W = MEM_W };
+    if (H < MEM_LIST_Y || H > 4096) return -1;
     SDL_Surface *card = SDL_CreateRGBSurfaceWithFormat(0, W, H, 8, SDL_PIXELFORMAT_INDEX8);
     if (!card || card->pitch != W) {
         SDL_FreeSurface(card);
@@ -1913,48 +2324,53 @@ int video_memorial(const char *path, void (*draw)(void *), void *context)
         palette[i] = (SDL_Color){rgb >> 16, rgb >> 8, rgb, 255};
     }
     SDL_SetPaletteColors(card->format->palette, palette, 0, 256);
-    int w = SCREEN_W, h = SCREEN_H, sw = W - 48, sh = sw * h / w;
-    if (sh > 380) {
-        sh = 380;
+    int w = SCREEN_W, h = SCREEN_H, sw = MEM_PHOTO_W, sh = sw * h / w;
+    if (sh > MEM_PHOTO_H) {
+        sh = MEM_PHOTO_H;
         sw = sh * w / h;
     }
     uint8_t *pixels = card->pixels, *screen = s_px;
     memset(pixels, 0, W * H);
-    for (int y = 0; y < sh; y++) {
+    for (int y = 0; !portrait && y < sh; y++) {
         int row = y * h / sh;
         dark_resolve(row, 0, w - 1);
         for (int x = 0; x < sw; x++)
-            pixels[(88 + (380 - sh) / 2 + y) * W + (W - sw) / 2 + x] = screen[row * w + x * w / sw];
+            pixels[(MEM_PHOTO_Y + (MEM_PHOTO_H - sh) / 2 + y) * W + MEM_PHOTO_X + (MEM_PHOTO_W - sw) / 2 + x] = screen[row * w + x * w / sw];
     }
     int ndark = s_ndark;
     s_ndark = 0;
-    s_px = pixels;
+    /* Keep the fixed clip arrays within bounds even for long kill lists. */
+    int old_text = s_text_enabled;
+    s_text_enabled = 0;
     g_screen_width = W;
-    g_screen_height = H;
-    clip_reset();
-    draw(context);
+    int ready=1;
+    for (int top=0; top<H; top+=MEM_BAND) {
+        s_px = pixels + top*W;
+        g_screen_height = H-top > MEM_BAND ? MEM_BAND : H-top;
+        clip_reset();
+        if (!top && portrait && !portrait(context,pixels)) { ready=0; break; }
+        draw(context,top,H);
+    }
+    s_text_enabled = old_text;
     s_px = screen;
     s_ndark = ndark;
     g_screen_width = w;
     g_screen_height = h;
     clip_reset();
-    int result = SDL_SaveBMP(card, path);
+    int result = !ready ? -1 : portrait ? card_png(card,path) : SDL_SaveBMP(card, path);
     SDL_FreeSurface(card);
     return result;
 }
 
-void fb_draw_hud_view(int x, int width, void (*draw)(void *), void *context)
+void fb_draw_hud_view(int x, int width, int source_w, void (*draw)(void *), void *context)
 {
     enum { SOURCE_H = 280 };
-    static uint8_t before[SCREEN_BASE_W * SOURCE_H];
-    static uint8_t hud[SCREEN_BASE_W * SOURCE_H];
+    static uint8_t before[SCREEN_LOGICAL_MAX_W * SOURCE_H];
+    static uint8_t hud[SCREEN_LOGICAL_MAX_W * SOURCE_H];
     const int screen_w = SCREEN_W, screen_h = SCREEN_H;
-    int view_h = (SCREEN_BASE_W * screen_h + width / 2) / width;
-    if (view_h > SCREEN_MAX_H)
-        view_h = SCREEN_MAX_H;
-    if (view_h < SCREEN_BASE_H)
-        view_h = SCREEN_BASE_H;
-    int height = (SOURCE_H * screen_h + view_h / 2) / view_h;
+    /* Scale by width even on tall panes, without a virtual height cap. */
+    int height = (SOURCE_H * width + source_w / 2) / source_w;
+    if (height > screen_h) height = screen_h;
     int top = screen_h - height;
     uint8_t *screen = s_px;
     for (int y = top; y < screen_h; y++)
@@ -1962,19 +2378,34 @@ void fb_draw_hud_view(int x, int width, void (*draw)(void *), void *context)
     for (int y = 0; y < SOURCE_H; y++) {
         int sample_y = (y * height + SOURCE_H - 1) / SOURCE_H;
         const uint8_t *row = screen + (top + (sample_y < height ? sample_y : height - 1)) * screen_w + x;
-        for (int col = 0; col < SCREEN_BASE_W; col++) {
-            int sample_x = (col * width + SCREEN_BASE_W - 1) / SCREEN_BASE_W;
-            before[y * SCREEN_BASE_W + col] = row[sample_x < width ? sample_x : width - 1];
+        for (int col = 0; col < source_w; col++) {
+            int sample_x = (col * width + source_w - 1) / source_w;
+            before[y * source_w + col] = row[sample_x < width ? sample_x : width - 1];
         }
     }
-    memcpy(hud, before, sizeof hud);
+    memcpy(hud, before, (size_t)source_w * SOURCE_H);
     int ndark = s_ndark;
     s_ndark = 0;
     s_px = hud;
-    g_screen_width = SCREEN_BASE_W;
+    g_screen_width = source_w;
     g_screen_height = SOURCE_H;
     clip_reset();
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    /* Direct text bypasses the HUD bitmap. Apply its offset and scale too. */
+    float ox = s_text_origin_x, oy = s_text_origin_y;
+    float sx = s_text_scale_x, sy = s_text_scale_y;
+    s_text_origin_x += x * sx;
+    s_text_origin_y += top * sy;
+    s_text_scale_x = sx * width / source_w;
+    s_text_scale_y = sy * height / SOURCE_H;
+#endif
     draw(context);
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    s_text_origin_x = ox;
+    s_text_origin_y = oy;
+    s_text_scale_x = sx;
+    s_text_scale_y = sy;
+#endif
     s_px = screen;
     s_ndark = ndark;
     g_screen_width = screen_w;
@@ -1984,7 +2415,7 @@ void fb_draw_hud_view(int x, int width, void (*draw)(void *), void *context)
         int src_y = y * SOURCE_H / height;
         uint8_t *row = screen + (top + y) * screen_w + x;
         for (int col = 0; col < width; col++) {
-            int i = src_y * SCREEN_BASE_W + col * SCREEN_BASE_W / width;
+            int i = src_y * source_w + col * source_w / width;
             if (hud[i] != before[i])
                 row[col] = hud[i];
         }

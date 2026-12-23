@@ -1082,7 +1082,7 @@ static void obj_drop_items(int u, const Item *it, int n)
                 break;
             }
         }
-        items_ground_add(&it[i], px, py);
+        drop_reward(&it[i], px, py);
     }
 }
 
@@ -1601,6 +1601,7 @@ static void shrine_burst(Player *p, int u, int elem)
             if (!c)
                 continue;
             c->flags |= MF_EFFECT | MF_CLOUD;
+            c->free_attack = 1;
             c->owner = (int)(p - s_pl);
             c->elem = ELEM_POIS;
             c->emin = lo;

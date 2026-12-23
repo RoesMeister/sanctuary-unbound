@@ -895,7 +895,30 @@
 894	Warte auf Spieler %d
 895	Für das lokale Netzwerk öffne das Spiel mit d2port-servidor
 
+896	Dieser Söldner kann keinen Schild tragen
+897	Lass deinen Söldner beim Anwerber wiederbeleben
+898	Speer oder Stangenwaffe
+899	Schild (nicht verfügbar)
+900	Gehtempo
+901	Renntempo
+902	Keine Ausdauer
+903	Nur %s
+904	Identifizierung
+905	Ohne Identifizierung
+906	Größe der Itemdetails
+907	Gegenstände identifizieren
+908	Nicht identifiziert
+909	Nicht identifizierter Gegenstand
+910	Gegenstand identifiziert
+911	Gegenstände identifiziert
+912	Alles identifiziert
+913	Keine Schriftrolle der Identifikation im Inventar
+914	A: Nehmen  X: Identifizieren  RB: Ablegen  B: Schließen
 915	GOTTMODUS
+916	Beutetextgröße
+917	Beute ausblenden
+918	Minikartengröße
+919	Andere Kartenfarben
 920	BEUTEFILTER
 921	GESOCKELTE AUSRÜSTUNG IMMER ANZEIGEN
 922	SCREENSHOT AUFNEHMEN
@@ -1236,3 +1259,99 @@
 1241	Der Tod ist endgültig. Du kannst nicht wiederbelebt werden.
 1242	Hardcore und Softcore haben getrennte Schatztruhen.
 1243	Hardcore-Charakter erstellen
+1244	Kein Verschleiß
+1245	Dauerhafter Eintrag für alle Spieler
+1246	A: Aktivieren   B: Abbrechen
+1247	Genutzte Hilfen
+1248	Keine EP oder Beute außer Questgegenständen.
+1249	Halbe EP und halber Schaden bei Mana-Angriffen.
+1250	Keine Lauftempoboni.
+1251	10% weniger Goldbeute.
+1252	Aus: 25% weniger Goldbeute.
+1253	AKKU
+1254	Akkusymbol und Ladestand in Prozent anzeigen.
+1255	SKALIERUNG
+1256	Scharf
+1257	Pixelgenau
+1258	Weich
+1259	Für quadratische Pixel im Modus Pixelgenau die CRT-Krümmung auf null stellen.
+1260	Runenwortlexikon
+1261	Runenfolge, Rohlinge und Boni ansehen.
+1262	Grün: im Inventar oder im Würfel
+1263	Waffen
+1264	Schwerter
+1265	Äxte
+1266	Streitkolben
+1267	Keulen
+1268	Hämmer
+1269	Zepter
+1270	Dolche
+1271	Speere
+1272	Stäbe
+1273	Schlagstäbe
+1274	Klauen
+1275	Körperrüstungen
+1276	Helme
+1277	Schilde
+1278	Grimoires
+1279	Nur in der Stadt
+1280	Würfel ins Inventar legen
+1281	Gegenstand zuerst ablegen
+1282	Zutaten fehlen
+1283	Transfer fehlgeschlagen
+1284	Nicht genug Platz
+1285	Würfel bereit
+1286	Grün: vorhanden   A: Würfel füllen
+1287	Würfel füllen?
+1288	Andere Gegenstände kommen in die Truhe oder ins Inventar.
+1289	A: Würfel füllen   B: Abbrechen
+1290	Grüner Rahmen: alle Zutaten vorhanden.
+1291	1. Wähle einen nichtmagischen Gegenstand des angegebenen Typs.
+1292	2. Die Sockelzahl muss genau stimmen. Alle Sockel müssen leer sein.
+1293	3. Hole die Runen aus der Truhe ins Inventar.
+1294	4. Setze die Runen von links nach rechts in dieser Reihenfolge ein.
+1295	Die letzte Rune aktiviert das Wort. Verwende keinen Würfel.
+1296	Die Stufe zählt erst beim Anlegen.
+1297	Grün: Runen und Basis   A: Runen holen
+1298	Nur Runen werden bewegt. Du wählst die Basis.
+1299	Runen holen?
+1300	A: Runen holen   B: Abbrechen
+1301	LB/RB: Reiter. Beim ersten Rezept führt Hoch zu den Reitern.
+1302	Hoch/runter: Rezept   Links/rechts: Objekt   LB/RB: Reiter   B: Zurück
+1303	Elite-Kills
+1304	Champions
+1305	Einzigartige
+1306	Feste Bosse
+1307	Noch keine benannten Bosse erfasst.
+1308	Diablo-Klon
+1309	Über-Diablo
+1310	Über-Baal
+1311	Über-Mephisto
+1312	Über-Izual
+1313	Über-Duriel
+1314	Benannte Elite
+1315	Verlorenes Leben
+1316	Mana verbraucht
+1317	Ohren gesammelt
+1318	Knapp überlebt
+1319	Schaden verursacht
+1320	Kritische Treffer
+1321	Uniques gefunden
+1322	Runen gefunden
+1323	Höchste Rune
+1324	Spieler getötet
+1325	Söldnertode
+1326	Charakterprofil
+1327	Ausrüstung
+1328	Y: PNG exportieren
+1329	PNG gespeichert in screenshots/profiles/
+1330	PNG-Export fehlgeschlagen
+1331	A: Ausrüstung
+1332	Hoch/Runter: Objekt   B: Zurück
+1333	A: Nächste Seite
+1334	Haltbarkeit: %d / %d
+1335	Links/rechts oder LB/RB: Reiter   Hoch/runter: Rezept   B: Zurück
+1336	Die Truhe ist nur in der Stadt verfügbar.
+1337	Außerhalb der Stadt kommt der Rest ins Inventar.
+1338	Grün: Inventar oder Würfel   A: Würfel füllen
+1339	Menü

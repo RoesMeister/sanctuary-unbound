@@ -58,6 +58,7 @@ typedef struct {
     int   life, age;  /* ticks que le quedan y que lleva */
     int   flags;
     int   thrown_potion;
+    int   free_attack; /* basic weapons, throwable items and hirelings do not use mana */
     int   weapon_shot; /* arrows, bolts and thrown weapons */
     int   owner;      /* jugador que lo tiró (0, 1...) o -1 si es de un monstruo */
     int   source;     /* monstruo que lo tiró */

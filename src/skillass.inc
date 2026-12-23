@@ -69,7 +69,7 @@ static void ass_damage(Player *p, int unit, int elem, int amount)
 {
     if (!units_alive_enemy(unit) || amount <= 0)
         return;
-    int exp = player_hit_unit(p, unit, s_one_hit ? 1 << 20 : spell_resist((int)(p - s_pl), unit, elem, amount));
+    int exp = spell_hit_unit(p, unit, s_one_hit ? 1 << 20 : spell_resist((int)(p - s_pl), unit, elem, amount));
     if (exp > 0)
         award_kill(p, unit, exp);
 }
@@ -584,7 +584,7 @@ static int ass_start(Player *p, int skill, int cost)
     case SK_COBRA_STRIKE:
     case SK_ROYAL_STRIKE:
         start_attack(p, skill);
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_FISTS_OF_FIRE:
     case SK_CLAWS_THUNDER:
@@ -597,7 +597,7 @@ static int ass_start(Player *p, int skill, int cost)
             play_skill_sound(p, s);
         else
             start_attack(p, skill);
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_DRAGON_TALON: /* lvl/6+1 patadas */
         p->target = units_find_enemy(p->x, p->y, MELEE_RANGE);
@@ -612,7 +612,7 @@ static int ass_start(Player *p, int skill, int cost)
             start_attack(p, skill);
             p->kicks_left = 0;
         }
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_DRAGON_TAIL: /* una patada */
         start_attack(p, skill);
@@ -620,7 +620,7 @@ static int ass_start(Player *p, int skill, int cost)
             p->mode = MODE_KK;
             p->anim_acc = 0;
         }
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_DRAGON_FLIGHT: { /* salta al lado del monstruo (hasta aurarange) y patea */
         float range = (float)skill_calc(s, SC_AURARANGE, lvl, &c);
@@ -638,7 +638,7 @@ static int ass_start(Player *p, int skill, int cost)
             return 0;
         }
         play_skill_sound(p, s);
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     }
     case SK_BLADE_FURY: /* las tira seguidas (prgcalc1 = par4) mientras alcance el maná */
@@ -653,7 +653,7 @@ static int ass_start(Player *p, int skill, int cost)
             set_player_state(p, PS_CAST, MODE_SC);
         }
         play_skill_sound(p, s);
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_PSYCHIC_HAMMER:
         pal_aim(p, AIM_RANGE);
@@ -675,7 +675,7 @@ static int ass_start(Player *p, int skill, int cost)
     p->attack_skill = skill;
     p->hits_done = 0;
     play_skill_sound(p, s);
-    p->mana -= cost;
+    spend_mana(p, cost);
     int mode = strcmp(s->anim, "S2") == 0 && player_anim(p, MODE_S2)->ok ? MODE_S2 : MODE_SC;
     if (!player_anim(p, mode)->ok) {
         cast_effect(p);
@@ -925,7 +925,7 @@ static int ass_seq_again(Player *p, const SkillDef *s)
         int cost = skill_mana(s, eff_lvl(p, p->attack_skill));
         if (p->fury_left <= 0 || p->mana < cost || (!units_alive_enemy(p->target) && p->target >= 0))
             return 0;
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     }
     return 0;
@@ -973,7 +973,7 @@ static void ass_venom(Player *p, int target, int killed)
 {
     if (p->venom_ticks <= 0 || killed || !units_alive_enemy(target))
         return;
-    if (units_poison(target, roll(p->venom_lo, p->venom_hi), p->venom_len, (int)(p - s_pl)))
+    if (units_poison(target, mana_damage(roll(p->venom_lo, p->venom_hi)), p->venom_len, (int)(p - s_pl)))
         poison_fx(target);
 }
 

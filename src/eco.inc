@@ -410,10 +410,13 @@ static void eco_steps(void)
 
 static int eco_on_screen(float x, float y)
 {
+    /* Spawn candidates must be rejected identically on every LAN peer. */
+    const int width = s_lockstep ? SCREEN_BASE_W : SCREEN_W;
+    const int height = s_lockstep ? SCREEN_BASE_H : SCREEN_H;
     for (int i = 0; i < s_num_players; i++) {
         float sx, sy;
         iso_to_screen(x - s_pl[i].x, y - s_pl[i].y, &sx, &sy);
-        if (fabsf(sx) < SCREEN_W / 2 + 40 && fabsf(sy) < SCREEN_H / 2 + 40)
+        if (fabsf(sx) < width / 2 + 40 && fabsf(sy) < height / 2 + 40)
             return 1;
     }
     return 0;

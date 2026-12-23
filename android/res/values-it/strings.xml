@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">Scegli il tuo data.zip non compresso. Verrà copiato nella memoria privata dell’app.</string>
+    <string name="failed">Importazione fallita. Controlla lo spazio libero e le cartelle data/global e data/local nello ZIP non compresso.</string>
+    <string name="update_apk">Scaricare da GitHub? Apri il file APK in Download per installare la nuova versione. Annulla per continuare a giocare.</string>
+</resources>

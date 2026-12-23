@@ -488,7 +488,7 @@ static void chain_lightning(Player *p, int first, int hits, int lo, int hi)
         units_position(cur, 1.0f, &x, &y);
         missiles_effect("lightninghit", x, y);
         overlays_add("lightning", OV_AT_UNIT, cur, x, y, 0); /* ProgOverlay de lightningstrike */
-        int exp = player_hit_unit(p, cur, s_one_hit ? 1 << 20 : units_resist(cur, ELEM_LTNG, roll(lo, hi)));
+        int exp = spell_hit_unit(p, cur, s_one_hit ? 1 << 20 : units_resist(cur, ELEM_LTNG, roll(lo, hi)));
         if (exp > 0)
             award_kill(p, cur, exp);
         int ids[24], m = units_enemies_near(x, y, CHAIN_RANGE, ids, 24), next = -1;
@@ -592,8 +592,8 @@ static void melee_strike(Player *p, int target)
         else
             weapon_damage_pct(p, 0, dmg_pct, &low, &high);
         int physical = roll(low, high) + dmg_flat;
-        if ((int)(rnd() % 100) < crit_chance(p))
-            physical *= 2;
+        int critical=(int)(rnd() % 100) < crit_chance(p);
+        if (critical) physical *= 2;
         int elemental = ehi > 0 ? pvp_elem_hit(opponent, eelem, roll(elo, ehi)) : 0;
         if (!kick) {
             static const int elems[] = { ELEM_FIRE, ELEM_LTNG, ELEM_COLD, ELEM_MAG };
@@ -612,7 +612,13 @@ static void melee_strike(Player *p, int target)
         if (!kick)
             wear_item(p, weapon, 4);
         audio_play_name(k_impact_sounds[weapon_hit_class(p)], ux, uy);
+        if (mana_attack(s, lvl)) {
+            physical = mana_damage(physical);
+            elemental = mana_damage(elemental);
+        }
+        int before=opponent->hp;
         pvp_damage(opponent, physical, elemental, 0, p);
+        if (critical && !s_eco && before>opponent->hp) p->critical_hits++;
         return;
     }
     if (units_is_undead(target)) { /* Santuario: contra los no muertos */
@@ -651,8 +657,8 @@ static void melee_strike(Player *p, int target)
     else
         weapon_damage_pct(p, 0, dmg_pct, &dmin, &dmax);
     int dmg = dmin + (int)(rnd() % (uint32_t)(dmax - dmin + 1)) + dmg_flat;
-    if ((int)(rnd() % 100) < crit_chance(p))
-        dmg *= 2; /* golpe crítico (dominios, Golpe crítico) o mortal (objetos): el daño físico se duplica */
+    int critical=(int)(rnd() % 100) < crit_chance(p);
+    if (critical) dmg *= 2; /* golpe crítico (dominios, Golpe crítico) o mortal (objetos): el daño físico se duplica */
     if (dmg < 1)
         dmg = 1;
     int phys = dmg;
@@ -672,8 +678,11 @@ static void melee_strike(Player *p, int target)
         dmg = 1 << 20;
     int lifetap = units_lifetap(target); /* Robar vida: cura una parte de lo que le pega */
     int exp = !kick ? item_crushing_blow(p, target, 0) : 0;
-    if (!exp)
-        exp = player_hit_unit(p, target, dmg);
+    if (!exp) {
+        int amount=mana_attack(s,lvl)?mana_damage(dmg):dmg;
+        if (critical && amount>0 && !s_eco && !s_one_hit && units_alive_enemy(target)) p->critical_hits++;
+        exp=player_hit_unit(p,target,amount);
+    }
     ass_venom(p, target, exp > 0); /* Veneno */
     if (p->cls == 6)
         dru_hit_effects(p, target, phys, exp > 0); /* Furia salvaje roba vida, Vapulear aturde */
@@ -1068,12 +1077,24 @@ static void skills_tick(Player *p)
         p->bc_bonus = 0;
         refresh_stats(p);
     }
+    /* An area change can clear the visual while the shout is still active. */
+    if (s_ticks % TICK_RATE == 0 && p->state < PS_DYING) {
+        int me = (int)(p - s_pl);
+        if (p->shout_ticks > 0) overlays_add("shout", OV_AT_PLAYER, me, p->x, p->y, p->shout_ticks + 1);
+        if (p->bo_ticks > 0) overlays_add("battleorders", OV_AT_PLAYER, me, p->x, p->y, p->bo_ticks + 1);
+        if (p->bc_ticks > 0) overlays_add("battlecommand", OV_AT_PLAYER, me, p->x, p->y, p->bc_ticks + 1);
+    }
     if (p->frenzy_ticks > 0 && --p->frenzy_ticks == 0)
         p->frenzy_hits = 0;
     if (p->berserk_ticks > 0)
         p->berserk_ticks--;
     if (p->decoy_ticks > 0 && (--p->decoy_ticks == 0 || p->decoy_hp <= 0))
         p->decoy_ticks = 0;
+    if (s_ticks % AURA_SHOW == 0 && units_pet_alive(p->valk_unit)) {
+        float x, y;
+        units_position(p->valk_unit, 1.f, &x, &y);
+        overlays_add("valkyrie", OV_AT_UNIT, p->valk_unit, x, y, AURA_SHOW + 1);
+    }
     if (p->valk_unit >= 0 && !units_pet_alive(p->valk_unit) && ++p->valk_dead > 2 * TICK_RATE) {
         units_pet_remove(p->valk_unit);
         p->valk_unit = -1;
@@ -1155,7 +1176,7 @@ static void burst_explode(Player *p, const Missile *mi)
     int ids[32], n = units_enemies_near(mi->x, mi->y, r > 1.0f ? r : 1.0f, ids, 32);
     for (int k = 0; k < n; k++) {
         int elem = (mi->flags & MF_FREEZE_BURST) ? ELEM_COLD : ELEM_FIRE;
-        int exp = player_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : spell_resist((int)(p - s_pl), ids[k], elem, roll(mi->emin, mi->emax)));
+        int exp = spell_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : spell_resist((int)(p - s_pl), ids[k], elem, roll(mi->emin, mi->emax)));
         if (exp > 0)
             award_kill(p, ids[k], exp);
         else if (mi->flags & MF_FREEZE_BURST)
@@ -1170,6 +1191,7 @@ static void burst_explode(Player *p, const Missile *mi)
     Missile *f = missiles_effect("immolationfire", mi->x, mi->y);
     if (f) {
         f->flags |= MF_BURN;
+        f->free_attack = mi->free_attack;
         f->owner = mi->owner;
         f->emin = 12 + 4 * (mi->count - 1);
         f->emax = 24 + 4 * (mi->count - 1);
@@ -1206,7 +1228,7 @@ static void burn_tick(Missile *mi)
             pvp_elemental(mi, &s_pl[i], elem, d, 0);
     int ids[16], n = units_enemies_near(mi->x, mi->y, mi->radius10 / 10.0f, ids, 16);
     for (int k = 0; k < n; k++) {
-        int exp = player_hit_unit(&s_pl[mi->owner], ids[k], units_resist(ids[k], dmg_elem, d));
+        int exp = player_hit_unit(&s_pl[mi->owner], ids[k], projectile_damage(mi, units_resist(ids[k], dmg_elem, d)));
         if (exp > 0)
             award_kill(&s_pl[mi->owner], ids[k], exp);
     }

@@ -6,9 +6,22 @@
 /* Resolución de Lord of Destruction. Todo se dibuja en un framebuffer de
    8 bits con paleta, igual que el juego original: es barato para la Pi 3B. */
 #define SCREEN_BASE_W 800
-#define SCREEN_MAX_W 1064
 #define SCREEN_BASE_H 600
-#define SCREEN_MAX_H 1200
+/* Shared logical dimensions stay unchanged. Only individual desktop
+   world views need the larger backing store for 720p / 1440p. */
+#ifdef __ANDROID__
+#define SCREEN_LOGICAL_MAX_W 1280
+#else
+#define SCREEN_LOGICAL_MAX_W 1064
+#endif
+#define SCREEN_LOGICAL_MAX_H 1200
+#if defined(D2_PORTMASTER) || defined(__EMSCRIPTEN__)
+#define SCREEN_MAX_W SCREEN_LOGICAL_MAX_W
+#define SCREEN_MAX_H SCREEN_LOGICAL_MAX_H
+#else
+#define SCREEN_MAX_W 1280
+#define SCREEN_MAX_H 1440
+#endif
 extern int g_screen_width;
 extern int g_screen_height;
 #define SCREEN_W g_screen_width
@@ -42,8 +55,9 @@ extern uint8_t  g_text_shift[TEXT_COLORS][256];
 /* Mezclas de pal.pl2: g_blend[modo][sprite * 256 + fondo]. Los efectos de luz
    (explosiones, flechas de fuego) se suman al fondo; los paneles a medias
    dejan ver el juego. */
-enum { BLEND_25, BLEND_50, BLEND_75, BLEND_ADD, BLEND_MUL, BLEND_12, BLEND_COUNT };
+enum { BLEND_25, BLEND_50, BLEND_75, BLEND_ADD, BLEND_MUL, BLEND_12, BLEND_37, BLEND_62, BLEND_87, BLEND_COUNT };
 extern uint8_t *g_blend[BLEND_COUNT];
+void fb_soft_line(int x0,int y0,int x1,int y1,uint8_t c,int mode);
 extern uint32_t g_text_rgb[TEXT_COLORS];
 
 int  video_init(int headless, int fullscreen, int scale);
@@ -53,7 +67,13 @@ void video_mouse_visible(int visible);
 #endif
 void video_shutdown(void);
 int  video_has_vsync(void);
+/* Capture a split viewport before reducing it to the shared logical canvas. */
+int video_pixel_size(int x, int y, int width, int height, int output_w, int output_h,
+                     int *view_w, int *view_h);
+void video_capture_pane(int x, int y, int width, int height);
 void video_present(void);
+void video_set_battery_visible(int visible);
+int  video_battery_visible(void);
 int  video_battery_width(void);
 void video_draw_battery(void);
 void video_text_view(int x, int y, int width, int height, int output_width, int output_height);
@@ -62,12 +82,22 @@ int video_text_mark(void);
 void video_text_rollback(int mark);
 int video_text_glyph(const uint8_t *pixels, int width, int height, int x, int y, int zoom,
                      const uint8_t *lut, int solid);
-void video_set_graphics(int scanlines, int curvature, int fill, int brightness, int color_filter);
+void video_set_graphics(int scanlines, int curvature, int fill, int brightness, int color_filter, int scaling);
+enum { SCALE_SHARP, SCALE_PIXEL, SCALE_SMOOTH, SCALE_COUNT };
+#if defined(D2_PORTMASTER) || defined(__EMSCRIPTEN__) || defined(D2_TOUCH)
+#define SCALE_DEFAULT SCALE_SHARP
+#else
+#define SCALE_DEFAULT SCALE_PIXEL
+#endif
+void video_map_mouse(int *x, int *y);
 void video_refresh_scaling(void);
 double video_upload_ms(void); /* cuánto tardó la última subida del cuadro a la GPU */
 void video_set_565(int on);    /* textura de 16 bits (más rápida en la Pi) o de 32 */
 int  video_is_565(void);
-int  video_memorial(const char *path, void (*draw)(void *), void *context);
+enum { MEM_W=1200, MEM_PHOTO_X=24, MEM_PHOTO_Y=68, MEM_PHOTO_W=564, MEM_PHOTO_H=285,
+       MEM_LIST_Y=650, MEM_BAND=1175 };
+int video_export_memorial(const char *bmp,const char *path);
+int  video_memorial(const char *path, int height, int (*portrait)(void *,uint8_t *), void (*draw)(void *, int, int), void *context);
 int  video_save_bmp(const char *path);
 void video_grab_argb(uint32_t *dst); /* el cuadro de ahora en ARGB (para grabar un video) */
 enum { RECORD_IDLE, RECORD_ACTIVE, RECORD_FINISHING, RECORD_SAVED, RECORD_LIMIT, RECORD_SLOW, RECORD_FAILED };
@@ -123,7 +153,7 @@ const uint8_t *fb_firelight_palette(int intensity);
 /* Al empezar cada cuadro: sin oscuridad pendiente (se aplica al convertirlo) */
 void fb_frame_begin(void);
 void fb_copy_view(uint8_t *dst, int pitch, int x, int w, int h);
-void fb_draw_hud_view(int x, int width, void (*draw)(void *), void *context);
+void fb_draw_hud_view(int x, int width, int source_w, void (*draw)(void *), void *context);
 
 /* Una capa del tamaño de la pantalla que se guarda entre cuadros (el piso del
    mapa): al moverse la cámara solo se dibuja lo que entra. wx, wy: el píxel

@@ -78,10 +78,6 @@ enum { ST_IDLE, ST_CHASE, ST_ATTACK, ST_HIT, ST_RISE, ST_DYING, ST_DEAD };
 
 /* Mercenarias: a qué distancia (en subtiles) siguen a su dueño, a cuál
    pelean y cuándo aparecen a su lado */
-#define MERC_FOLLOW  3.5f /* empieza a seguirlo a esta distancia */
-#define MERC_STOP    2.5f /* y se para a esta (si no, arranca y frena a cada rato) */
-#define MERC_CATCHUP 1.25f /* corriendo para alcanzar al dueño, más rápido que su tabla */
-#define MERC_RUN     7.0f
 #define MERC_WARP    28.0f
 #define MERC_RANGE   10.0f
 #define MERC_LEASH   14.0f
@@ -167,6 +163,7 @@ typedef struct {
     int         zone;     /* zona a la que pertenece (-1 = ninguna: mercenarias), ZONE_FREE = lugar libre */
     char        name[32]; /* clase del objeto o Id del monstruo */
     const char *display;  /* nombre traducido */
+    const char *boss_key; /* Untranslated name from the monster or superunique table. */
     float       x, y, prev_x, prev_y;
     float       home_x, home_y, target_x, target_y;
     float       speed;      /* subtiles por segundo al caminar */
@@ -295,6 +292,15 @@ typedef struct {
     int convert_ticks;  /* Conversión: pelea para un jugador hasta que se termina */
     AllyAura au;        /* aliados: lo que les dan las auras del Paladín */
     /* Los esbirros del Nigromante */
+    int   summoned_by_skill;
+    int   pack, pack_slot;
+    float follow_pace;
+    int close_ranks;
+    uint8_t follow_bonus, follow_near, follow_far;
+    float next_x, next_y;
+    uint32_t follow_until;
+    int wander_wait, meal, meal_wait, rage_ticks;
+    uint8_t roaming, following, dire_wolf, eat_chance;
     int   pet_formation;      /* evita ocupar el mismo lugar que su grupo */
     int   pet_ticks;          /* le queda (Revivir, los muros de hueso); 0 = siempre */
     int   pet_static;         /* el Muro y la Prisión de hueso: no se mueve ni pelea */
@@ -305,6 +311,7 @@ typedef struct {
     int   pet_fire_min, pet_fire_max; /* gólem de fuego */
     int   pet_elem, pet_emin, pet_emax, pet_elen; /* el Druida: frío de los lobos, veneno de la enredadera */
     int   pet_hits;           /* los cuervos: golpes que les quedan (0 = sin límite) */
+    int   corpse_selectable;
     int   revivable;          /* revive de monstats2.txt */
     int   cloak_ticks, cloak_def, cloak_blind; /* Manto de sombras: defensa que les baja y si los ciega */
     int   dark;               /* el Guerrero de las sombras: se dibuja oscuro */
@@ -329,7 +336,6 @@ typedef struct {
     int  boom;        /* murió encantado: explota en el próximo tick */
     int  poison_hit;  /* su golpe envenena (Andariel) */
     /* Mercenaria: si va siguiendo al dueño y a qué velocidad va él */
-    int   following, close; /* close: pegada al dueño (no camina hasta separarse un poco) */
     float own_px, own_py, own_v;
     int  res_target;
     int  rising_caster; /* Shaman index + 1, for the Fallen's visual wind-up only. */
@@ -1752,6 +1758,9 @@ static Unit *create_monster_raw(const char *id, float x, float y, int level, int
         const char *miss_a2 = txt_get(&s_monstats, ms, txt_col(&s_monstats, "MissA2"));
         if (txt_get_int(&s_monstats, ms, "boss", 0) == 1)
             u->unique = u->no_bind = 1; /* jefes de misión (Blood Raven): no huyen y se los muestra en dorado */
+        /* Some ordinary enemies and Baal's decoy also carry the boss flag. */
+        if (u->no_bind && strncmp(id,"putriddefiler",13) && strcmp(id,"baalclone") && strcmp(id,"baalcrabstairs"))
+            u->boss_key = txt_get(&s_monstats, ms, txt_col(&s_monstats, "NameStr"));
         u->undead = txt_get_int(&s_monstats, ms, "lUndead", 0) == 1 || txt_get_int(&s_monstats, ms, "hUndead", 0) == 1;
         snprintf(u->base, sizeof u->base, "%s", txt_get(&s_monstats, ms, txt_col(&s_monstats, "BaseId")));
         u->ai = (uint8_t)ai_kind(ai);
@@ -1785,6 +1794,7 @@ static Unit *create_monster_raw(const char *id, float x, float y, int level, int
         if (u->ai && getenv("D2_AI_DEBUG"))
             printf("IA: aparece %s en (%.0f, %.0f) con IA %d y habilidades %s%s %s%s %s%s\n", id, x, y, u->ai, u->skill[0],
                    u->seqs[0] ? "*" : "", u->skill[1], u->seqs[1] ? "*" : "", u->skill[2], u->seqs[2] ? "*" : "");
+        u->corpse_selectable = txt_get_int(&s_monstats2, ms2, "corpseSel", 0);
         u->revivable = txt_get_int(&s_monstats2, ms2, "revive", 0) == 1;
         u->soft = (uint8_t)(txt_get_int(&s_monstats2, ms2, "soft", 0) == 1);
         u->a4_corpse = -1;
@@ -1922,7 +1932,8 @@ static void spawn_group(const char *id, int count, float x, float y, int level)
             float px = x + cosf(a) * r, py = y + sinf(a) * r;
             if (s_map && map_blocked(s_map, (int)px, (int)py))
                 continue;
-            units_spawn_monster(id, px, py, level);
+            int member = units_spawn_monster(id, px, py, level);
+            if (member >= 0) s_units[member].boss_key = NULL;
             break;
         }
     }
@@ -2171,6 +2182,7 @@ int units_spawn_boss_pack(const char *id, float x, float y, int level)
         Unit *mu = group_spot(x, y, k, &px, &py) ? create_monster(minion, px, py, level, 1) : NULL;
         if (!mu)
             continue;
+        mu->boss_key = NULL;
         mu->max_hp = mu->hp = mu->hp + mu->hp * umod_const(1 + s_diff, 100) / 100; /* (100, 75 o 50 %) */
         apply_mods(mu, mods);
     }
@@ -2216,6 +2228,7 @@ int units_spawn_herald(const char *id, float x, float y, int level, const UnitsH
         Unit *mu = group_spot(x, y, k, &px, &py) ? create_monster(id, px, py, level, 1) : NULL;
         if (!mu)
             continue;
+        mu->boss_key = NULL;
         mu->max_hp = mu->hp = (int)((int64_t)mu->max_hp * (100 + h->minion_hp_pct) / 100);
         int mp = 100 + h->minion_dmg_pct;
         mu->dmg_min = mu->dmg_min * mp / 100;
@@ -2371,7 +2384,8 @@ static int spawn_superunique(const char *name, float x, float y, int level)
         aura_enchant(u, strcmp(name, "Lord De Seis") == 0);
     boss_colors(u, utrans_of(&s_superuniques, row));
     snprintf(u->name, sizeof u->name, "%s", name);
-    u->display = str_get(txt_get(&s_superuniques, row, txt_col(&s_superuniques, "Name")));
+    u->boss_key = txt_get(&s_superuniques, row, txt_col(&s_superuniques, "Name"));
+    u->display = str_get(u->boss_key);
     snprintf(u->tc, sizeof u->tc, "%s", txt_get(&s_superuniques, row, txt_col(&s_superuniques, dcol(&s_superuniques, "TC"))));
     if (u->terror) { /* "TC(H) Desecrated" */
         static const char *const k_dtc[3] = { "TC Desecrated", "TC(N) Desecrated", "TC(H) Desecrated" };
@@ -3151,6 +3165,7 @@ static void sound_tick(Unit *u)
 #define TICK_PLAYERS 8
 static UnitTarget s_tick_pl[TICK_PLAYERS];
 static int        s_tick_npl;
+static int        s_group_size[TICK_PLAYERS];
 
 /* Otro monstruo o un jugador demasiado cerca (según el tamaño de cada uno):
    evita que se apilen. Si ya estaba encimado, lo deja alejarse. */
@@ -3165,6 +3180,18 @@ static int crowded_by(const Unit *self, float x, float y, int ghost)
         if (o == self || (!o->solid && !same_formation))
             continue;
         float dx = o->x - x, dy = o->y - y, r = (self->radius + o->radius) * 0.9f;
+        if (same_formation && self->pack && o->pack) {
+            /* Close ranks for melee, leaving room for the rest of the pack. */
+            if (self->target >= 0 && (self->target == o->target || o->pet_static))
+                r = 1.05f;
+            else if (self->pack == DRU_PACK_GROUND && o->pack == DRU_PACK_GROUND) {
+                float spacing = self->close_ranks ? 1.45f : 1.9f;
+                if (r < spacing) r = spacing;
+            } else if (self->close_ranks)
+                r = 1.0f;
+            else if (r < 1.45f)
+                r = 1.45f;
+        }
         if (dx * dx + dy * dy < r * r) {
             float cx = o->x - self->x, cy = o->y - self->y;
             if (dx * dx + dy * dy < cx * cx + cy * cy - 0.0001f) /* se acerca más */
@@ -3358,7 +3385,10 @@ static void chase_steer(Unit *u, const Map *m, float *tx, float *ty)
     u->detour--;
     int best = -1;
     float best_d = CHASE_NEAR * CHASE_NEAR;
-    for (int k = 0; k < s_tick_npl; k++) {
+    /* A regrouping summon follows its own player's path through a doorway. */
+    if (u->close_ranks && (unsigned)u->owner < (unsigned)s_tick_npl)
+        best = u->owner;
+    for (int k = 0; !u->close_ranks && k < s_tick_npl; k++) {
         float dx = s_tick_pl[k].x - *tx, dy = s_tick_pl[k].y - *ty;
         if (s_tick_pl[k].alive && dx * dx + dy * dy < best_d) {
             best_d = dx * dx + dy * dy;
@@ -3482,7 +3512,7 @@ static void move_towards(Unit *u, const Map *m, float tx, float ty)
         u->squeeze--;
         u->foot = 1;
     }
-    int ghost = u->blocked_ticks >= (u->pet_formation ? 2 * TICK_RATE : TICK_RATE / 2); /* (otro monstruo le tapa el paso hace rato: pasa encimándose) */
+    int ghost = !u->pack && u->blocked_ticks >= (u->pet_formation ? 2 * TICK_RATE : TICK_RATE / 2); /* (otro monstruo le tapa el paso hace rato: pasa encimándose) */
     if (u->hunt && s_flow) {
         flow_steer(u, &tx, &ty);
     } else {
@@ -3509,6 +3539,20 @@ static void move_towards(Unit *u, const Map *m, float tx, float ty)
     if (u->x == ox && u->y == oy && unit_step_ok(m, u, nx, ny) && !crowded_by(u, nx, ny, ghost)) { /* en diagonal (las escaleras angostas) */
         u->x = nx;
         u->y = ny;
+    }
+    /* Slide past another summon instead of disabling collision after a timeout.
+       Alternate sides only if the preferred tangent is blocked. */
+    if (u->pack && step > 0 && ((u->x == ox && u->y == oy) ||
+        (u->target >= 0 && (u->x - ox) * dx + (u->y - oy) * dy < 0.25f * step * d))) {
+        float side = u->pack_slot & 1 ? 1.f : -1.f;
+        for (int j = 0; j < 2; j++, side = -side) {
+            float sx = ox - side * dy * step / d, sy = oy + side * dx * step / d;
+            if (unit_step_ok(m, u, sx, sy) && !crowded(u, sx, sy)) {
+                u->x = sx;
+                u->y = sy;
+                break;
+            }
+        }
     }
     u->foot = foot;
     /* Lo que se acercó a donde va: si casi nada y lo frena otro (no la pared), cuenta como trabado aunque se
@@ -3639,6 +3683,9 @@ static int in_radius_xy(const Unit *u, float x, float y, float radius)
    > 1, un poco más allá del borde); -1 = ninguno */
 static int nearest_player_seen(const Unit *u, const UnitTarget *pl, int n, float scale, float *dist)
 {
+    /* In lockstep, a wider display must not wake monsters sooner on one peer. */
+    const int width = s_lockstep ? SCREEN_BASE_W : SCREEN_W;
+    const int height = s_lockstep ? SCREEN_BASE_H : SCREEN_H;
     int best = -1;
     float best_d = 1e9f;
     for (int i = 0; i < n; i++) {
@@ -3646,7 +3693,7 @@ static int nearest_player_seen(const Unit *u, const UnitTarget *pl, int n, float
             continue;
         float sx, sy;
         iso_to_screen(pl[i].x - u->x, pl[i].y - u->y, &sx, &sy);
-        if (fabsf(sx) > SCREEN_W * 0.5f * scale || fabsf(sy) > SCREEN_H * 0.5f * scale)
+        if (fabsf(sx) > width * 0.5f * scale || fabsf(sy) > height * 0.5f * scale)
             continue;
         float dx = pl[i].x - u->x, dy = pl[i].y - u->y, d = sqrtf(dx * dx + dy * dy) - pl[i].body;
         if (d < best_d) {
@@ -4608,6 +4655,195 @@ static void merc_strike(Unit *u, int dmg_pct, int ar_pct)
 /* Sigue a su dueño y le dispara al monstruo más cercano sin alejarse de él;
    a veces usa la flecha de su habilidad o Percepción. El de lanza va hasta
    el monstruo y a veces usa la Estocada (dos golpes, monseq.txt) */
+static int pack_slot(const Unit *u)
+{
+    uint8_t used[MAX_UNITS / 8] = {0};
+    for (int i = 0; i < s_num_units; i++) {
+        const Unit *p = &s_units[i];
+        if (p != u && p->pack == u->pack && p->owner == u->owner && p->state < ST_DYING && (p->pet || p->merc))
+            used[p->pack_slot / 8] |= 1u << (p->pack_slot % 8);
+    }
+    for (int i = 0; i < MAX_UNITS; i++) if (!(used[i / 8] & (1u << (i % 8)))) return i;
+    return 0;
+}
+
+static void pack_join(Unit *u, int role, int ms, int bonus)
+{
+    u->pack = role;
+    u->pet_formation = 1;
+    u->pack_slot = pack_slot(u);
+    u->target = -1;
+    if (role == DRU_PACK_GROUND) {
+        /* Classic pet AI uses a larger leash in a crowd. Wolves have
+           separate pursuit thresholds in MonStats. AIP3 on Fenris is a
+           corpse-eating chance, not its follow distance. */
+        int spirit = !strcmp(u->name, "spiritwolf"), wolf = !strcmp(u->name, "fenris");
+        int bear = !strcmp(u->name, "druidbear");
+        u->follow_bonus = spirit || wolf || bear ? 6 : 7;
+        u->dire_wolf = wolf;
+        if (wolf) u->eat_chance = txt_get_int(&s_monstats, ms, "aip3", 25);
+        u->wander_wait = 2 * TICK_RATE + rnd(u) % (3 * TICK_RATE);
+        if (spirit || wolf) {
+            u->follow_near = txt_get_int(&s_monstats, ms, spirit ? "aip3" : "aip4", spirit ? 14 : 24);
+            u->follow_far = txt_get_int(&s_monstats, ms, "aip5", spirit ? 26 : 30);
+        } else if (bear) {
+            u->follow_near = 18;
+            u->follow_far = 28;
+        }
+    }
+    /* Shadow summons have zero movement in monstats. Use player defaults. */
+    float factor = 25.f / 16.f * (100 + bonus) / 100.f;
+    int walk = txt_get_int(&s_monstats, ms, "Velocity", 0);
+    int run = txt_get_int(&s_monstats, ms, "Run", 0);
+    u->speed = (walk > 0 ? walk : 6) * factor;
+    u->run_speed = fmaxf(u->speed, (run > 0 ? run : 9) * factor);
+}
+
+static void pack_goal(const Unit *u, float *x, float *y)
+{
+    float angle, radius;
+    float t = (float)(s_unit_ticks % (120 * TICK_RATE)) / TICK_RATE;
+    int slot = u->pack_slot;
+    if (u->pack == DRU_PACK_RAVEN) {
+        angle = slot * 1.256637f + t * 1.04719755f;
+        radius = 6.1f + 0.45f * sinf(2.0943951f * t + slot);
+    } else if (u->pack == PACK_SPIRIT) {
+        angle = 0.8f + 2.0943951f * slot + 0.48f * sinf(t * 1.04719755f);
+        radius = 1.8f;
+    } else { /* hireling */
+        angle = -0.75f;
+        radius = 2.1f;
+    }
+    angle += 0.37f * u->owner;
+    *x += radius * cosf(angle);
+    *y += radius * sinf(angle);
+}
+
+static void pack_move(Unit *u, const Map *m, float x, float y, int follow)
+{
+    float distance = dist_to(u, x, y);
+    float walk = u->speed;
+    if (u->running) {
+        u->speed = u->run_speed * s_mon_run_scale;
+        if (follow) {
+            float pace = u->own_v + fminf(distance * 2.f, 12.f * s_mon_run_scale);
+            if (pace > u->speed) u->speed = pace;
+        }
+    } else u->speed *= s_mon_walk_scale;
+    u->speed *= (100 + u->au.speed) / 100.f;
+    move_towards(u, m, x, y);
+    u->speed = walk;
+}
+
+/* Ground pets leave some slack around their spot. A distance-based pace
+   lets them trail, turn and settle independently without copying each step. */
+static void ground_follow(Unit *u, const Map *m, float x, float y, float d)
+{
+    float temperament = ((u->pack_slot * 7 + u->owner * 3 + 4) % 13) / 12.f;
+    float start = 1.15f + 1.65f * temperament;
+    float stop = 0.45f + 0.45f * temperament;
+    if (d <= (u->follow_pace > 0 ? stop : start)) {
+        u->follow_pace = 0;
+        u->walking = u->running = 0;
+        return;
+    }
+    float walk = fminf(u->speed, 10.f) * s_mon_walk_scale;
+    float run = fminf(u->run_speed, 15.f) * s_mon_run_scale;
+    float lag = d - stop;
+    float pace = lag * (3.8f - 1.25f * temperament) * fmaxf(s_mon_run_scale, s_mon_walk_scale);
+    /* Only close a real gap at a sprint, with room for fast players. */
+    float catchup = fminf(1.f, fmaxf(0.f, (lag - 3.5f) / 3.5f));
+    float cap = fmaxf(walk, run) * (1.04f - 0.1f * temperament);
+    cap += catchup * fmaxf(0.f, u->own_v + 9.f * s_mon_run_scale - cap);
+    pace = fminf(pace, cap) * (100 + u->au.speed) / 100.f;
+    float accel = (0.20f - 0.055f * temperament) * fmaxf(walk, run);
+    u->follow_pace = fminf(pace, u->follow_pace + accel);
+    u->running = u->follow_pace > walk * (u->running ? 0.94f : 1.08f);
+    float base = u->speed;
+    u->speed = u->follow_pace;
+    move_towards(u, m, x, y);
+    u->speed = base;
+}
+
+/* Keep a world-space destination between decisions. A turn or a single
+   step by the owner must not rotate or translate the whole group. */
+static void ground_roam(Unit *u, const Map *m, const UnitTarget *o)
+{
+    float gap = dist_to(u, o->x, o->y);
+    int group = (unsigned)u->owner < (unsigned)s_tick_npl ? s_group_size[u->owner] : 0;
+    float leash = fminf(18.f, u->follow_bonus + 4.f + group / 2);
+    if (u->follow_near) leash = fminf(leash, u->follow_near);
+    if (u->wander_wait > 0) --u->wander_wait;
+    if (!u->follow_until || (int32_t)(s_unit_ticks - u->follow_until) >= 0) {
+        /* Scale the sampling interval at accelerated world speeds. */
+        int delay = 10 + rnd(u) % 6;
+        u->follow_until = s_unit_ticks + (int)fmaxf(3.f, delay / fmaxf(1.f,s_mon_run_scale));
+        if (gap > leash || (u->following && gap > 6.f)) {
+            u->following = 1;
+            u->roaming = 0;
+            u->wander_wait = 2 * TICK_RATE + rnd(u) % (3 * TICK_RATE);
+            u->next_x = o->x;
+            u->next_y = o->y;
+            /* Approach on the near side, varying the route on open ground. */
+            float a = atan2f(u->y - o->y, u->x - o->x) + (rndf(u) - 0.5f) * 2.f;
+            float r = 3.f + 2.f * rndf(u);
+            float x = o->x + cosf(a) * r, y = o->y + sinf(a) * r;
+            if (unit_step_ok(m, u, x, y) && !wall_ahead(m, u, x, y, gap)) {
+                u->next_x = x;
+                u->next_y = y;
+            }
+        } else if (!u->wander_wait && !u->roaming && u->own_v < 0.5f) {
+            u->wander_wait = 2 * TICK_RATE + rnd(u) % (3 * TICK_RATE);
+            for (int k = 0; k < 6; ++k) {
+                float a = rndf(u) * 6.2831853f, r = 2.f + rndf(u) * 3.f;
+                float x = u->x + r * cosf(a), y = u->y + r * sinf(a);
+                float d = hypotf(x - o->x, y - o->y);
+                if (d < 2.f || d > fmaxf(8.f, gap - 1.f) || !unit_step_ok(m,u,x,y) ||
+                    crowded(u,x,y) || wall_ahead(m,u,x,y,r)) continue;
+                u->next_x = x;
+                u->next_y = y;
+                u->roaming = 1;
+                break;
+            }
+        }
+    }
+    float d = dist_to(u, u->next_x, u->next_y);
+    if (u->following && gap > 6.f && d > 1.f) {
+        u->close_ranks = gap > 22.f || wall_ahead(m,u,u->next_x,u->next_y,6.f) || u->detour > 0;
+        ground_follow(u,m,u->next_x,u->next_y,d);
+        u->close_ranks = 0;
+        return;
+    }
+    u->following = 0;
+    u->follow_pace = 0;
+    if (u->roaming && d > 0.55f && u->blocked_ticks < 10 && u->wander_wait) {
+        u->running = 0;
+        u->walking = 1;
+        pack_move(u,m,u->next_x,u->next_y,0);
+        return;
+    }
+    u->roaming = u->walking = u->running = 0;
+}
+
+static void pack_follow(Unit *u, const Map *m, const UnitTarget *o)
+{
+    if (u->pack == DRU_PACK_GROUND) {
+        ground_roam(u,m,o);
+        return;
+    }
+    float x = o->x, y = o->y;
+    pack_goal(u, &x, &y);
+    for (int k = 0; k < 3 && wall_foot(m, x, y, u->foot, u->move_mask); k++) {
+        x = (x + o->x) * 0.5f;
+        y = (y + o->y) * 0.5f;
+    }
+    float d = dist_to(u, x, y);
+    if (d > (u->pack == PACK_SPIRIT ? 0.035f : u->pack == DRU_PACK_RAVEN ? 0.12f : u->walking ? 0.25f : 0.65f)) {
+        u->running = d > 2.5f || u->own_v > u->speed * s_mon_walk_scale;
+        pack_move(u, m, x, y, 1);
+    } else u->walking = u->running = 0;
+}
+
 static void merc_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
 {
     if (u->hidden || u->owner < 0 || u->owner >= n)
@@ -4654,6 +4890,7 @@ static void merc_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                         Missile *mi = missiles_spawn(u->ms.spell_missile[k], u->x, u->y, cosf(ang), sinf(ang));
                         if (!mi)
                             break;
+                        mi->free_attack = 1;
                         mi->owner = u->owner;
                         mi->source = self;
                         mi->flags |= MF_MERC | MF_ALWAYS_HIT | u->ms.spell_flags[k];
@@ -4672,6 +4909,7 @@ static void merc_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                     Missile *mi = missiles_spawn(skill ? u->ms.skill_missile : "arrow", u->x, u->y, t->x - u->x,
                                                  t->y - u->y);
                     if (mi) {
+                        mi->free_attack = 1;
                         mi->owner = u->owner;
                         mi->source = self;
                         mi->flags |= MF_MERC;
@@ -4711,7 +4949,7 @@ static void merc_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
     float d_owner = dist_to(u, o->x, o->y);
     /* La velocidad del dueño (subtiles por segundo, suavizada) */
     float ov = sqrtf((o->x - u->own_px) * (o->x - u->own_px) + (o->y - u->own_py) * (o->y - u->own_py)) * TICK_RATE;
-    if (ov > 30.0f)
+    if (ov > 120.0f)
         ov = 0.0f; /* saltó (waypoint, escalera) */
     u->own_v = u->own_v * 0.85f + ov * 0.15f;
     u->own_px = o->x;
@@ -4741,7 +4979,7 @@ static void merc_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                 u->target = best;
                 u->walking = 1;
                 u->running = 1;
-                move_towards(u, m, e->x, e->y);
+                pack_move(u, m, e->x, e->y, 0);
                 u->anim_acc += u->gfx->anim[current_anim(u)].speed;
                 return;
             }
@@ -4770,37 +5008,8 @@ static void merc_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
         }
     }
 
-    /* Seguir al dueño: caminando, o corriendo si se quedó atrás o si él va
-       más rápido de lo que ella camina. Con márgenes (empieza a seguirlo a
-       una distancia y para a otra más corta; corre hasta alcanzarlo) para
-       que no alterne correr y caminar a cada rato, que se veía trabado. */
-    int owner_fast = u->own_v > u->speed * 1.1f;
-    if (!u->following && d_owner > MERC_FOLLOW)
-        u->following = 1;
-    else if (u->following && d_owner < MERC_STOP && u->own_v < 0.5f)
-        u->following = 0; /* se para recién cuando el dueño se paró */
-    if (u->following) {
-        if (!u->running && (d_owner > MERC_RUN || owner_fast))
-            u->running = 1;
-        else if (u->running && d_owner < MERC_FOLLOW && !owner_fast)
-            u->running = 0;
-        float speed = u->speed;
-        /* Lejos alcanza más rápido; pegada, va al paso del dueño (sin frenar); Entereza la apura */
-        float pace = (u->running ? (d_owner > MERC_FOLLOW + 1.5f ? u->run_speed * MERC_CATCHUP : u->run_speed) : u->speed) *
-                     (100 + u->au.speed) / 100.0f;
-        if (d_owner < MERC_STOP + 0.5f && u->own_v * 0.95f < pace)
-            pace = u->own_v * 0.95f;
-        u->speed = pace;
-        u->close = u->close ? d_owner < MERC_STOP + 0.1f : d_owner < MERC_STOP * 0.8f;
-        if (!u->close)
-            move_towards(u, m, o->x, o->y);
-        else
-            u->walking = 0;
-        u->speed = speed;
-    } else {
-        u->walking = 0;
-        u->running = 0;
-    }
+    u->target = -1;
+    pack_follow(u, m, o);
     u->anim_acc += u->gfx->anim[current_anim(u)].speed;
 }
 
@@ -4827,12 +5036,25 @@ int units_pop_owner_heal(int *owner, int *amount)
 }
 
 /* Un esbirro que dispara (el mago, un arquero revivido) le tira al monstruo */
+static int s_mana_penalty;
+
+void units_set_mana_penalty(int enabled)
+{
+    s_mana_penalty = enabled;
+}
+
+static int pet_damage_amount(const Unit *u, int amount)
+{
+    return s_mana_penalty && u->summoned_by_skill && amount > 1 ? amount / 2 : amount;
+}
+
 static void pet_shoot(Unit *u, const Unit *t)
 {
     const char *name = u->ms.skill_missile[0] ? u->ms.skill_missile : u->missile;
     Missile *mi = missiles_spawn(name, u->x, u->y, t->x - u->x, t->y - u->y);
     if (!mi)
         return;
+    mi->free_attack = !u->summoned_by_skill;
     mi->owner = u->owner;
     mi->source = (int)(u - s_units);
     mi->flags |= MF_MERC; /* el daño es suyo, no el del equipo del jugador */
@@ -5035,6 +5257,68 @@ static void barb_think(Unit *u, const Map *m, const UnitTarget *pl, int n)
     u->timer = 15;
 }
 
+/* Reserve a stable spot until death, even when another summon is replaced.
+   No gameplay RNG is consumed by movement. */
+/* Fenris Rage uses a normal A1 bite. Reserve by index + 1, but recheck
+   at impact because another skill may have consumed or revived the body. */
+static int wolf_food(int index)
+{
+    if (index < 0 || index >= s_num_units) return 0;
+    const Unit *c = &s_units[index];
+    return c->enemy && c->zone != ZONE_FREE && c->state == ST_DEAD &&
+           !c->hidden && !c->searched && !c->unique && c->corpse_selectable;
+}
+
+static int wolf_seek(Unit *u, const Map *m, int fighting)
+{
+    if (!u->meal && !u->meal_wait) {
+        u->meal_wait = 10 + rnd(u) % 6;
+        if (fighting && rnd(u) % 100 >= u->eat_chance) return 0;
+        float nearest = fminf(10.f, u->follow_near * 0.5f);
+        for (int i = 0; i < s_num_units; ++i) {
+            if (!wolf_food(i)) continue;
+            const Unit *c = &s_units[i];
+            float d = dist_to(u,c->x,c->y);
+            if (d > nearest || wall_ahead(m,u,c->x,c->y,d)) continue;
+            int taken = 0;
+            for (int j = 0; j < s_num_units; ++j) {
+                const Unit *w = &s_units[j];
+                if (w->meal == i+1 && w->state < ST_DYING && !w->hidden && w->zone != ZONE_FREE) {
+                    taken = 1;
+                    break;
+                }
+            }
+            if (!taken) {
+                nearest = d;
+                u->meal = i+1;
+            }
+        }
+        if (u->meal) u->meal_wait = 2*TICK_RATE;
+    }
+    if (!u->meal) return 0;
+    if (!u->meal_wait || !wolf_food(u->meal-1)) {
+        u->meal = 0;
+        u->meal_wait = 10;
+        return 0;
+    }
+    const Unit *c = &s_units[u->meal-1];
+    u->target = -1;
+    u->following = u->roaming = 0;
+    u->follow_until = 0;
+    u->follow_pace = 0;
+    if (dist_to(u,c->x,c->y) > u->reach + c->radius) {
+        u->running = 1;
+        pack_move(u,m,c->x,c->y,0);
+    } else {
+        u->walking = u->running = 0;
+        u->sector = sector_from_world(c->x-u->x,c->y-u->y);
+        u->attack_anim = ANIM_ATTACK;
+        u->ranged_attack = u->hit_done = 0;
+        set_state(u,ST_ATTACK);
+    }
+    return 1;
+}
+
 static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
 {
     if (u->hidden || (!u->barb && (u->owner < 0 || u->owner >= n)))
@@ -5043,6 +5327,8 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
         turret_tick(u);
         return;
     }
+    if (u->meal_wait > 0) --u->meal_wait;
+    if (u->state == ST_HIT || u->state >= ST_DYING) u->meal = 0;
     const UnitTarget *o = u->barb ? NULL : &pl[u->owner];
     const CharAnim *a = &u->gfx->anim[current_anim(u)];
     int frames = charanim_frames(a);
@@ -5069,7 +5355,17 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
     case ST_ATTACK: {
         u->anim_acc += a->speed * (100 + u->au.ias + u->pet_ias) / 100; /* Fanatismo (y el Dominio demoníaco) */
         int frame = u->anim_acc >> 8, hit_frame = a->hit_frame > 0 ? a->hit_frame : frames / 2;
-        if (!u->hit_done && frame >= hit_frame && u->ranged_attack) {
+        if (!u->hit_done && frame >= hit_frame && u->meal) {
+            int i = u->meal - 1;
+            u->hit_done = 1;
+            u->meal = 0;
+            if (wolf_food(i) && dist_to(u,s_units[i].x,s_units[i].y) <= u->reach + s_units[i].radius) {
+                units_consume_corpse(i);
+                missiles_effect("corpseexplosion",s_units[i].x,s_units[i].y);
+                u->rage_ticks = 20 * TICK_RATE;
+                overlays_add("direwolfcharged", OV_AT_UNIT, (int)(u-s_units),u->x,u->y,u->rage_ticks);
+            }
+        } else if (!u->hit_done && frame >= hit_frame && u->ranged_attack) {
             u->hit_done = 1;
             const Unit *t = u->target >= 0 && u->target < s_num_units ? &s_units[u->target] : NULL;
             if (t && t->enemy && t->state < ST_DYING)
@@ -5102,7 +5398,7 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                             goat_stun = 30 + 5 * (gl - 1);
                         }
                     }
-                    dmg = dmg * (100 + u->au.dmg_pct + goat_pct) / 100;
+                    dmg = dmg * (100 + u->au.dmg_pct + goat_pct + (u->rage_ticks ? 100 : 0)) / 100;
                     int target = (int)(t - s_units);
                     int dealt = units_resist(target, goat_magic ? ELEM_MAG : ELEM_NONE, dmg);
                     if (HAS_MOD(u, MOD_SPECTRAL)) /* golpe espectral (el demonio vinculado): un elemento al azar */
@@ -5114,7 +5410,7 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                     if (edmg > 0 && u->pet_elem == ELEM_COLD) /* los lobos del Druida: frío */
                         dealt += units_resist(target, ELEM_COLD, edmg);
                     int lifetap = units_lifetap(target);
-                    int exp = units_damage(target, dealt);
+                    int exp = units_damage(target, pet_damage_amount(u, dealt));
                     if (exp > 0 && s_num_kills < MAX_KILLS) { /* la experiencia es del dueño */
                         s_kills[s_num_kills].unit = target;
                         s_kills[s_num_kills].owner = u->barb ? UNITS_KILL_ALLY : u->owner;
@@ -5129,7 +5425,7 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                             if (j == target || !o->enemy || o->state >= ST_DYING ||
                                 dist_to(u, o->x, o->y) > u->reach + o->radius + 0.5f)
                                 continue;
-                            int e2 = units_damage(j, units_resist(j, ELEM_NONE, dmg));
+                            int e2 = units_damage(j, pet_damage_amount(u, units_resist(j, ELEM_NONE, dmg)));
                             if (e2 > 0 && s_num_kills < MAX_KILLS) {
                                 s_kills[s_num_kills].unit = j;
                                 s_kills[s_num_kills].owner = u->owner;
@@ -5142,7 +5438,7 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                     if (!exp && edmg > 0 && u->pet_elem == ELEM_COLD && u->pet_elen > 0)
                         units_chill(target, u->pet_elen);
                     if (!exp && edmg > 0 && u->pet_elem == ELEM_POIS) /* la enredadera venenosa */
-                        units_poison(target, edmg, u->pet_elen > 0 ? u->pet_elen : 100, u->owner);
+                        units_poison(target, pet_damage_amount(u, edmg), u->pet_elen > 0 ? u->pet_elen : 100, u->owner);
                     if (u->pet_hits > 0 && --u->pet_hits == 0) { /* el cuervo se va */
                         u->hp = 0;
                         set_state(u, ST_DYING);
@@ -5174,7 +5470,7 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
     }
     if (u->cooldown > 0)
         u->cooldown--;
-    if (u->pet_static) { /* el muro y los espíritus del Druida: quietos */
+    if (u->pet_static && !u->pack) { /* walls */
         u->anim_acc += u->gfx->anim[current_anim(u)].speed;
         return;
     }
@@ -5185,13 +5481,18 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
         return;
     }
     float d_owner = dist_to(u, o->x, o->y);
-    if (d_owner > MERC_WARP) {
+    if (u->pack) {
+        float speed = hypotf(o->x - u->own_px, o->y - u->own_py) * TICK_RATE;
+        u->own_v = speed > 120.f ? 0.f : speed;
+        u->own_px = o->x;
+        u->own_py = o->y;
+    }
+    if (d_owner > (u->pack == DRU_PACK_GROUND ? 50.f : MERC_WARP)) {
         units_merc_warp((int)(u - s_units), o->x, o->y);
         return;
     }
-    /* Pelear: sigue con el que estaba peleando mientras pueda; si no, el
-       monstruo más cercano al que llega sin alejarse del dueño */
-    if (!o->in_town && o->alive) {
+    /* Keep a valid target while it remains inside the leash. */
+    if (!u->pet_static && !o->in_town && o->alive && (!u->follow_far || d_owner <= u->follow_far)) {
         int best = -1;
         float best_d = PET_RANGE;
         if (u->target >= 0 && u->target < s_num_units) {
@@ -5203,7 +5504,10 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                 best_d = d;
             }
         }
-        for (int i = 0; best < 0 && i < s_num_units; i++) {
+        /* Keep an existing target. For a new one, pack members check the
+           whole list for the nearest enemy instead of all taking index zero. */
+        int candidates = best < 0 ? s_num_units : 0;
+        for (int i = 0; i < candidates; i++) {
             const Unit *e = &s_units[i];
             if (!e->enemy || e->state >= ST_DYING || e->hidden || !e->killable)
                 continue;
@@ -5211,9 +5515,16 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
             if (d < best_d && dist_to(e, o->x, o->y) < PET_LEASH) {
                 best_d = d;
                 best = i;
+                if (!u->pack) break;
             }
         }
+        if (u->dire_wolf && !u->rage_ticks && d_owner <= u->follow_near && wolf_seek(u,m,best >= 0)) {
+            if (u->state != ST_ATTACK) u->anim_acc += u->gfx->anim[current_anim(u)].speed;
+            return;
+        }
+        u->meal = 0;
         if (best >= 0) {
+            u->following = u->roaming = 0;
             const Unit *e = &s_units[best];
             u->sector = sector_from_world(e->x - u->x, e->y - u->y);
             int shoots = u->ms.skill_missile[0] || (u->ranged && u->missile[0]); /* el mago, un arquero revivido */
@@ -5233,6 +5544,20 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                 u->anim_acc += u->gfx->anim[current_anim(u)].speed;
                 return;
             }
+            /* A raven can dive into the inner ring, leaving the edge of
+               melee range for ground summons. Never postpone a hit if blocked. */
+            if (u->pack == DRU_PACK_RAVEN && best_d <= u->reach + e->radius && best_d > 1.65f) {
+                float approach = (best_d - 1.4f) / best_d;
+                float px = u->x + (e->x - u->x) * approach;
+                float py = u->y + (e->y - u->y) * approach;
+                u->target = best;
+                if (best_d - 1.4f <= u->run_speed * s_mon_run_scale / TICK_RATE &&
+                    unit_step_ok(m, u, px, py) && !crowded(u, px, py)) {
+                    u->x = px;
+                    u->y = py;
+                    grid_moved(u);
+                }
+            }
             if (best_d <= u->reach + e->radius) {
                 u->walking = u->running = 0;
                 if (u->cooldown == 0) {
@@ -5246,17 +5571,48 @@ static void pet_tick(Unit *u, const Map *m, UnitTarget *pl, int n)
                 u->anim_acc += u->gfx->anim[current_anim(u)].speed;
                 return;
             }
+            u->follow_pace = 0;
+            u->follow_until = 0;
             u->target = best; /* va por él (y no cambia de idea a cada paso) */
             u->walking = 1;
             u->running = 1;
-            move_towards(u, m, e->x, e->y);
+            if (u->pack) {
+                /* Approach from different sides instead of queuing behind the
+                   first attacker. The actual melee reach still gates hits. */
+                float x = e->x, y = e->y;
+                float angle = u->pack == DRU_PACK_RAVEN ? u->pack_slot * 1.256637f :
+                              u->pack_slot * 2.792527f + 0.35f;
+                float r = u->pack == DRU_PACK_RAVEN ? 1.35f : u->reach + e->radius - 0.12f;
+                float px = x + r * cosf(angle), py = y + r * sinf(angle);
+                if (best_d < u->reach + e->radius + 2.5f) {
+                    /* Head for a vacant gap near this side of the enemy. */
+                    float dx = (u->x - x) / best_d, dy = (u->y - y) / best_d;
+                    float edge = u->reach + e->radius - 0.05f;
+                    /* If this side is full, flank around the outer edge. */
+                    px = u->x - dy * 1.5f + dx * (edge + 1.35f - best_d);
+                    py = u->y + dx * 1.5f + dy * (edge + 1.35f - best_d);
+                    for (int j = 0; j < 5; j++) {
+                        float a = (float)((j + 1) / 2) * (j & 1 ? 0.46f : -0.46f);
+                        float gx = x + (dx * cosf(a) - dy * sinf(a)) * edge;
+                        float gy = y + (dy * cosf(a) + dx * sinf(a)) * edge;
+                        if (!unit_step_ok(m, u, gx, gy) || crowded(u, gx, gy)) continue;
+                        px = gx; py = gy;
+                        break;
+                    }
+                }
+                if (unit_step_ok(m, u, px, py)) { x = px; y = py; }
+                pack_move(u, m, x, y, 0);
+            } else move_towards(u, m, e->x, e->y);
             u->anim_acc += u->gfx->anim[current_anim(u)].speed;
             return;
         }
     }
     u->target = -1;
+    u->meal = 0;
     /* Si no, sigue al dueño */
-    if (d_owner > 3.0f) {
+    if (u->pack) {
+        pack_follow(u, m, o);
+    } else if (d_owner > 3.0f) {
         u->walking = 1;
         u->running = d_owner > 6.0f;
         move_towards(u, m, o->x, o->y);
@@ -5274,6 +5630,7 @@ int units_pet_spawn(int owner, const char *id, float x, float y, int level, int 
         return -1;
     u->merc = 0;
     u->pet = 1;
+    u->summoned_by_skill = 1;
     u->owner = owner;
     /* Lo de un monstruo de ese nivel (monstats y monlvl), más lo de la habilidad */
     monster_stats(u, ms, level);
@@ -5288,6 +5645,8 @@ int units_pet_spawn(int owner, const char *id, float x, float y, int level, int 
     u->level = level;
     u->reach = MELEE_REACH + u->radius;
     int i = (int)(u - s_units);
+    if (!strcmp(id, "valkyrie") || !strcmp(id, "shadowwarrior") || !strcmp(id, "shadowmaster"))
+        pack_join(u, DRU_PACK_GROUND, ms, 0);
     units_merc_warp(i, x, y);
     return i;
 }
@@ -5310,6 +5669,7 @@ int units_pet_summon(int owner, const char *id, float x, float y, const PetSpec 
         size = size < 1 ? 1 : size > 3 ? 3 : size;
         u->radius = 0.25f + 0.25f * (float)size;
     }
+    u->summoned_by_skill = 1;
     u->owner = owner;
     u->zone = -1; /* va con su dueño */
     monster_stats(u, ms, ps->level);
@@ -5343,7 +5703,8 @@ int units_pet_summon(int owner, const char *id, float x, float y, const PetSpec 
     u->pet_slow = ps->slow;
     u->pet_ias = ps->ias;
     /* Los miembros móviles del grupo se dejan espacio, incluso entre especies. */
-    u->pet_formation = !ps->wall && !ps->still;
+    if (!ps->wall)
+        pack_join(u, ps->pack ? ps->pack : DRU_PACK_GROUND, ms, ps->speed_pct);
     u->pet_pdr = ps->pdr;
     u->war_goat = ps->war_goat;
     u->pet_steal = ps->steal;
@@ -5398,6 +5759,7 @@ int units_revive(int i, int owner, const PetSpec *ps)
         return 0;
     u->enemy = 0;
     u->pet = 1;
+    u->summoned_by_skill = 1;
     u->owner = owner;
     u->searched = 1;
     u->zone = -1; /* va con su dueño */
@@ -5420,10 +5782,8 @@ int units_revive(int i, int owner, const PetSpec *ps)
     for (int e = ELEM_FIRE; e <= ELEM_POIS; e++) /* (los inmunes siguen inmunes) */
         if (u->res[e] < 100)
             u->res[e] = u->res[e] + ps->res > 95 ? 95 : u->res[e] + ps->res;
-    u->speed = u->speed * (100.0f + (float)ps->speed_pct) / 100.0f;
-    u->run_speed = u->speed * PET_RUN_PACE;
+    pack_join(u, DRU_PACK_GROUND, mon_row(&s_monstats, u->name), ps->speed_pct);
     u->pet_ticks = ps->ticks;
-    u->pet_formation = 1; /* Revivir reutiliza el cadáver en vez de crear una unidad. */
     u->reach = MELEE_REACH + u->radius;
     u->target = -1;
     u->cooldown = 0;
@@ -5523,6 +5883,7 @@ int units_bind(int i, int owner)
     int ok = units_convert(i, owner, 1 << 30);
     u->unique = unique;
     u->mods = mods;
+    if (ok) pack_join(u, DRU_PACK_GROUND, mon_row(&s_monstats, u->name), 0);
     return ok;
 }
 
@@ -5831,6 +6192,8 @@ int units_merc_spawn(int owner, const char *id, float x, float y)
     if (!u)
         return -1;
     u->owner = owner;
+    pack_join(u, PACK_HIRE, mon_row(&s_monstats, id), 0);
+    units_merc_warp((int)(u - s_units), x, y);
     return (int)(u - s_units);
 }
 
@@ -5894,9 +6257,17 @@ void units_merc_warp(int i, float x, float y)
     /* Al lado del dueño, en un lugar libre */
     float fallback_x = x, fallback_y = y;
     int have_fallback = 0;
-    for (int k = 0; k < 16; k++) {
+    for (int k = u->pack && u->pack != DRU_PACK_GROUND ? -1 : 0; k < (u->pack ? 48 : 16); k++) {
         float a = (float)k * 0.785f, r = 1.5f + (float)(k / 8);
+        if (u->pack == DRU_PACK_GROUND) {
+            a += u->pack_slot * 2.4f;
+            r += 0.7f + (u->pack_slot % 5) * 0.5f;
+        }
         float nx = x + cosf(a) * r, ny = y + sinf(a) * r;
+        if (k == -1) {
+            nx = x; ny = y;
+            pack_goal(u, &nx, &ny);
+        }
         if (!s_map || !wall_foot(s_map, nx, ny, u->foot, u->move_mask)) {
             if (!have_fallback) {
                 fallback_x = nx;
@@ -5912,6 +6283,9 @@ void units_merc_warp(int i, float x, float y)
                         continue;
                     float dx = other->x - nx, dy = other->y - ny;
                     float radius = u->radius + other->radius;
+                    if (u->pack == DRU_PACK_GROUND && other->pack == DRU_PACK_GROUND)
+                        radius = fmaxf(radius,1.9f);
+                    else if (u->pack && other->pack && radius < 1.45f) radius = 1.45f;
                     occupied = dx * dx + dy * dy < radius * radius;
                 }
                 if (occupied)
@@ -5924,6 +6298,9 @@ void units_merc_warp(int i, float x, float y)
     }
     x = fallback_x;
     y = fallback_y;
+    u->follow_pace = 0;
+    u->follow_until = 0;
+    u->following = u->roaming = u->meal = 0;
     u->x = u->prev_x = x;
     u->y = u->prev_y = y;
     grid_moved(u);
@@ -5940,6 +6317,13 @@ void units_tick(const Map *m, UnitTarget *players, int num_players)
     s_unit_ticks++;
     s_tick_npl = num_players < TICK_PLAYERS ? num_players : TICK_PLAYERS;
     memcpy(s_tick_pl, players, (size_t)s_tick_npl * sizeof *players);
+    memset(s_group_size, 0, sizeof s_group_size);
+    for (int i = 0; i < s_num_units; i++) {
+        const Unit *p = &s_units[i];
+        if (p->pet && p->zone != ZONE_FREE && !p->hidden && p->state < ST_DYING &&
+            (unsigned)p->owner < (unsigned)s_tick_npl && p->pack)
+            s_group_size[p->owner]++;
+    }
     ehydra_tick(players, num_players);
     a5_tick();
     for (int i = 0; i < s_num_units; i++) {
@@ -6039,6 +6423,7 @@ void units_tick(const Map *m, UnitTarget *players, int num_players)
             }
         }
         if (u->pet) {
+            if (u->rage_ticks > 0) --u->rage_ticks;
             sound_tick(u);
             pet_tick(u, m, players, num_players);
             if (u->berserk_ticks > 0)
@@ -6569,6 +6954,17 @@ int units_player_engaged(int player)
         if (s_units[i].target == player && units_engaged_enemy(i))
             return 1;
     return 0;
+}
+
+const char *units_named_boss_key(int i)
+{
+    if (i < 0 || i >= s_num_units) return NULL;
+    const Unit *u = &s_units[i];
+    if (!u->no_bind || u->herald || !u->boss_key || !*u->boss_key) return NULL;
+    /* These variants share display strings with the campaign bosses. */
+    if (!strcmp(u->name, "diabloclone")) return "@clone";
+    if (!strncmp(u->name, "uber", 4) && strcmp(u->name, "uberandariel")) return u->name;
+    return u->boss_key;
 }
 
 AutomapRank units_automap_rank(int i)

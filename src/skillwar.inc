@@ -77,7 +77,7 @@ static void war_damage(Player *p, int unit, int elem, int amount)
 {
     if (!units_alive_enemy(unit) || amount <= 0)
         return;
-    int exp = player_hit_unit(p, unit, s_one_hit ? 1 << 20 : elem == ELEM_NONE ? units_resist(unit, ELEM_NONE, amount)
+    int exp = spell_hit_unit(p, unit, s_one_hit ? 1 << 20 : elem == ELEM_NONE ? units_resist(unit, ELEM_NONE, amount)
                                                                            : spell_resist((int)(p - s_pl), unit, elem, amount));
     if (exp > 0)
         award_kill(p, unit, exp);
@@ -264,7 +264,7 @@ static int war_bind_aura_lvl(const Player *c)
    espíritus del Druida): el mancillado tiene Resistir el fuego (Tainted
    Resist Fire: radio ln12 y dm34 %, con el nivel de su invocación hasta el
    30) y el vinculado, desde el nivel 20, un aura del Paladín para todos */
-static void war_aura_give(Player *o)
+static void war_aura_give(Player *o, int at, int id)
 {
     for (int ci = 0; ci < s_num_players; ci++) {
         const Player *c = &s_pl[ci];
@@ -283,6 +283,7 @@ static void war_aura_give(Player *o)
                 best = v;
         }
         o->au_res[0] += best;
+        if (best) aura_visual(SK_RESIST_FIRE, at, id, o->x, o->y);
         if (c->bind_aura >= 0 && c->bind_unit >= 0 && units_converted(c->bind_unit) && units_pet_alive(c->bind_unit)) {
             const SkillDef *s = skills_get(3, c->bind_aura);
             int lvl = war_bind_aura_lvl(c);
@@ -290,6 +291,8 @@ static void war_aura_give(Player *o)
             float ux, uy;
             units_position(c->bind_unit, 1.0f, &ux, &uy);
             float r = (float)skill_calc(s, SC_AURARANGE, lvl, &x), dx = o->x - ux, dy = o->y - uy;
+            if (dx * dx + dy * dy <= r * r && party_aura(s->kind))
+                aura_visual(s->kind, at, id, o->x, o->y);
             if (dx * dx + dy * dy <= r * r)
                 for (int k = 0; k < 3; k++)
                     if (s->aurastat[k][0])
@@ -421,7 +424,7 @@ static void war_blast(Player *p)
         float ux, uy;
         units_position(ids[k], 1.0f, &ux, &uy);
         int d = s_one_hit ? 1 << 20 : spell_resist(me, ids[k], ELEM_MAG, roll(lo, hi));
-        int exp = player_hit_unit(p, ids[k], d);
+        int exp = spell_hit_unit(p, ids[k], d);
         p->hp += d * steal / 100;
         p->mana += d * steal / 100;
         overlays_add("surge_hex_explode", OV_AT_UNIT, ids[k], ux, uy, 0);
@@ -662,7 +665,7 @@ static void war_bind_tick(Player *p)
         set_player_state(p, PS_NORMAL, MODE_NU);
         return;
     }
-    p->mana -= use;
+    spend_mana(p, use);
     /* La animación sigue: antes de terminar vuelve al cuadro del lanzamiento */
     const CharAnim *a = player_anim(p, p->mode);
     int frames = charanim_frames(a), hf = a->hit_frame > 0 ? a->hit_frame : frames / 2;
@@ -807,7 +810,7 @@ static int war_start(Player *p, int skill, int cost)
             p->hits_done = 0;
         }
         overlays_add("warlock_psychic_cast_1", OV_AT_PLAYER, (int)(p - s_pl), p->x, p->y, 0);
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_MIRRORED_BLADES: /* de cerca, calc5 golpes: el suyo y los de las copias del arma */
         if (!p->equip[SLOT_WEAPON].type) {
@@ -820,7 +823,7 @@ static int war_start(Player *p, int skill, int cost)
             p->hits_total = n > 5 ? 5 : n;
             p->hits_done = 0;
             overlays_add("warlock_psychic_cast_1", OV_AT_PLAYER, (int)(p - s_pl), p->x, p->y, 0);
-            p->mana -= cost;
+            spend_mana(p, cost);
             return 1;
         }
         pal_aim(p, AIM_RANGE); /* de lejos, las tira */
@@ -868,7 +871,7 @@ static int war_start(Player *p, int skill, int cost)
         p->bind_ch_frames = p->bind_ch_acc = 0;
         p->attack_skill = skill;
         play_skill_sound(p, s);
-        p->mana -= WAR_BIND_START;
+        spend_mana(p, WAR_BIND_START);
         set_player_state(p, PS_CAST, MODE_SC);
         p->hits_done = 1; /* sin efecto al final: lo hace la canalización */
         return 1;
@@ -887,7 +890,7 @@ static int war_start(Player *p, int skill, int cost)
     p->attack_skill = skill;
     p->hits_done = 0;
     play_skill_sound(p, s);
-    p->mana -= cost; /* (la demora la pone use_skill_mana) */
+    spend_mana(p, cost); /* (la demora la pone use_skill_mana) */
     (void)lvl;
     if (!player_anim(p, MODE_SC)->ok) {
         cast_effect(p);
@@ -1001,7 +1004,7 @@ static int war_effect(Player *p, const SkillDef *s, int lvl)
         p->consume_ticks = skill_ln(s, 1, 2, lvl);
         p->consume_life = skill_ln(s, 3, 4, lvl);
         p->consume_speed = skill_dm(s, 5, 6, lvl);
-        overlays_add("warlockconsume", OV_AT_PLAYER, me, p->x, p->y, 0);
+        overlays_add("warlockconsume", OV_AT_PLAYER, me, p->x, p->y, p->consume_ticks);
         refresh_stats(p);
         return 1;
     }
@@ -1019,12 +1022,13 @@ static int war_effect(Player *p, const SkillDef *s, int lvl)
         p->eldritch_skill = skill;
         p->eldritch_ticks = s->param[3] + war_blvl(p, "Psychic Ward") * s->param[4];
         p->eldritch_next = 0;
+        overlays_add("eldritchblastperiodic", OV_AT_PLAYER, me, p->x, p->y, p->eldritch_ticks);
         overlays_add("surge_hex_explode", OV_AT_PLAYER, me, p->x, p->y, 0);
         return 1;
     case SK_PSYCHIC_WARD: /* absorbe ln34 (+ par8 por punto de Levitación y de Tajo) */
         p->ward = p->ward_max = skill_ln(s, 3, 4, lvl) + (war_blvl(p, "Levitate") + war_blvl(p, "Cleave")) * s->param[8];
         p->ward_skill = skill;
-        overlays_add("psychicward", OV_AT_PLAYER, me, p->x, p->y, 2 * TICK_RATE);
+        overlays_add("psychicward", OV_AT_PLAYER, me, p->x, p->y, 2 * TICK_RATE + 1);
         return 1;
     case SK_ECHOING_STRIKE: { /* ecos del arma que atraviesan (más con las Hojas reflejadas) */
         aim_at(p, p->target, &ax, &ay);
@@ -1392,7 +1396,7 @@ static void war_tick(Player *p)
     if (p->consume_ticks > 0 && --p->consume_ticks == 0)
         refresh_stats(p);
     if (p->ward > 0 && s_ticks % (2 * TICK_RATE) == 0) /* el escudo mental se ve mientras le quede */
-        overlays_add("psychicward", OV_AT_PLAYER, me, p->x, p->y, 2 * TICK_RATE);
+        overlays_add("psychicward", OV_AT_PLAYER, me, p->x, p->y, 2 * TICK_RATE + 1);
     if (p->eldritch_ticks > 0) {
         p->eldritch_ticks--;
         if (--p->eldritch_next <= 0) {
@@ -1414,16 +1418,16 @@ static void war_tick(Player *p)
                 float x, y;
                 units_position(p->pets[k], 1.0f, &x, &y);
                 if (rf->back)
-                    overlays_add(rf->back, OV_AT_UNIT, p->pets[k], x, y, AURA_SHOW);
+                    overlays_add(rf->back, OV_AT_UNIT, p->pets[k], x, y, AURA_SHOW + 1);
             }
         const AuraLook *bl = p->bind_aura >= 0 && p->bind_unit >= 0 ? aura_look(skills_get(3, p->bind_aura)->kind) : NULL;
         if (bl) {
             float x, y;
             units_position(p->bind_unit, 1.0f, &x, &y);
             if (bl->back)
-                overlays_add(bl->back, OV_AT_UNIT, p->bind_unit, x, y, AURA_SHOW);
+                overlays_add(bl->back, OV_AT_UNIT, p->bind_unit, x, y, AURA_SHOW + 1);
             if (bl->front)
-                overlays_add(bl->front, OV_AT_UNIT, p->bind_unit, x, y, AURA_SHOW);
+                overlays_add(bl->front, OV_AT_UNIT, p->bind_unit, x, y, AURA_SHOW + 1);
         }
     }
     if (p->abyss_ticks > 0) { /* el Abismo atrae; cada 12 cuadros daña; al cerrarse estalla */

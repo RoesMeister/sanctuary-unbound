@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">Wähle deine unkomprimierte data.zip. Sie wird in den App-Speicher kopiert.</string>
+    <string name="failed">Import fehlgeschlagen. Prüfe den freien Speicher und die Ordner data/global und data/local im unkomprimierten ZIP.</string>
+    <string name="update_apk">Update von GitHub herunterladen? Öffne die APK in Downloads zur Installation. Abbrechen zum Weiterspielen.</string>
+</resources>

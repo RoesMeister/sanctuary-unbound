@@ -4,7 +4,7 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 
 **First install?** Export the game data once on a Windows PC. Choose [loose files](#4-install-on-your-platform) for the simplest setup or [one data.zip](#optional-single-file-game-data) for an easier transfer. Both methods work on all three platforms.
 
-[Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](INSTALL-LINUX.md) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
+[Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](INSTALL-LINUX.md) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Android](#android-arm64-experimental) · [Automap](#original-automap-graphics) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
 
 **Two different ZIPs** — The release archive contains the port. You create `data.zip` yourself from your game files. Never rename the release archive to `data.zip`.
 
@@ -13,13 +13,14 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 - Install your own copy of Diablo II: Resurrected on the PC you will use for the export. [Diablo II: Resurrected on Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected)
 - Download the Windows build of CASC Modern from the author's release page. The steps below use version 0.4.0. [CASC Modern releases](https://github.com/TrayHard/casc-modern/releases)
 - For a handheld, install PortMaster if your firmware does not already have it. [Official PortMaster setup guide](https://portmaster.games/installation/installing-portmaster/)
-- Open [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) and expand **Assets**. Choose one download below. The examples use v0.602. For later releases, use the version number shown there.
+- Open [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) and expand **Assets**. Choose one download below. The examples use v0.603. For later releases, use the version number shown there.
 
 | Device | Download | Start the game with |
 | --- | --- | --- |
 | PortMaster ARM64 | `sanctuaryunbound.zip` | `Diablo II - Sanctuary Unbound.sh` |
-| Windows x64 | `Sanctuary-Unbound-v0.602-Windows.zip` | `Sanctuary Unbound.exe` |
-| Linux x86-64 | `Sanctuary-Unbound-v0.602-Linux-x86_64.tar.gz` | `Sanctuary Unbound.sh` |
+| Windows x64 | `Sanctuary-Unbound-v0.603-Windows.zip` | `Sanctuary Unbound.exe` |
+| Linux x86-64 | `Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz` | `Sanctuary Unbound.sh` |
+| Android 8+ ARM64 | `Sanctuary-Unbound-Android-ARM64-experimental-10.apk` | [Install the APK](#android-arm64-experimental) |
 
 Files starting with `Reimagined-Port-` are duplicates for older automatic updaters. Skip them, the **Source code** archives and the optional checksum list for a normal installation.
 
@@ -97,9 +98,21 @@ Copy your exported `data/` folder or your [packed data.zip](#optional-single-fil
 2. Copy your exported `data/` folder or [data.zip](#optional-single-file-game-data) into that folder.
 3. Start `Sanctuary Unbound.exe`.
 
+### Android ARM64 (experimental)
+
+1. On your PC, [create a Store mode data.zip](#optional-single-file-game-data) from your own Resurrected export. The archive must contain `data/global/` and `data/local/`. Include the [automap files](#original-automap-graphics) before packing.
+2. Copy the ZIP and the [v0.603 APK](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) to Downloads on your Android device. Allow enough space for a second copy of the ZIP.
+3. Open the APK and confirm installation. If prompted, allow your file manager to install this app. You can turn that permission off afterwards.
+4. Launch the app, tap **data.zip** and select the archive. Wait for the import to finish. Once the game starts, you can delete the copy in Downloads. The game uses its private copy.
+5. Play in landscape. A controller hides the touch controls. Tap the life and mana globes to use potions and the red + buttons to spend points.
+
+**Updates and saves.** Install a newer signed APK over the existing installation. Uninstalling or clearing app storage can erase saves and imported data. Android uses its own imported archive. Adding loose files to Downloads does not update it.
+
 ### Linux Desktop (experimental)
 
 Follow the [Linux setup guide](INSTALL-LINUX.md). Put the same data beside `Sanctuary Unbound.sh`.
+
+**Legion Go on SteamOS** — Before launching, open the game's **Properties → Controller** in Steam and explicitly select **Enable Steam Input**. The default setting gave partial control in testing.
 
 ![Where to put loose data or data.zip on a handheld and Windows](install-layout.svg)
 
@@ -118,7 +131,7 @@ The Steam entry launches your local copy. For updates, follow the instructions b
 
 Back up your complete save folder first. For a fresh desktop installation choose the Sanctuary-Unbound archive. Reimagined-Port downloads contain the same build with older filenames for automatic updates. Install only one package. If updating manually, extract into your existing installation, start the new launcher and update any Steam shortcuts. Keep save/, data/, data.zip and recordings/ in place. Keep your backup until you have checked your characters and stash.
 
-For LAN use the same release on all devices. A known issue can disconnect players when they travel far apart. Please share both lan-host-*.log and lan-guest-*.log from the game folders when reporting a disconnect.
+For LAN use the same release on all devices. Version 0.603 fixes a desync when players move apart on different screen sizes. Please share both lan-host-*.log and lan-guest-*.log from the game folders when reporting a disconnect.
 
 Close the game and back up the entire `save/` folder to a separate location. If you are updating in place, keep `save/`, `data/` and `data.zip` where they are. Merge the new files into the existing installation. Check your characters and shared stash before removing any backup.
 
@@ -202,6 +215,35 @@ You can also create the ZIP manually using **Store** or **No compression**. Incl
 Keep the original export on your PC. A loose `data/` folder still works by itself. With both sources present, the port loads a matching loose file first and uses the ZIP for files missing from `data/`. You can add optional files such as Warlock icons this way. The packer skips `global/video/`. Put any converted cinematics in the loose `data/global/video/` folder. Saves stay in `save/`.
 
 The archive uses the ZIP Store method. This option bundles your files for copying and does not compress them. If the archive exceeds the 4 GB per-file limit of a FAT32 card, use loose files on that card.
+
+## Original automap graphics
+
+If the map already shows blue rivers, paths and detailed walls, you can skip this step. Older exports may only show simple outlines. The port falls back to those outlines if the map table or main graphics file is missing.
+
+### Add the files alongside an existing data.zip
+
+These steps apply to PortMaster, Windows and Linux Desktop. **Keep your existing `data.zip` in place.** You can add just the three files below without unpacking or rebuilding it.
+
+1. Close the game. In your own Diablo II: Resurrected export, find `global/excel/automap.txt`, `global/ui/automap/maximap.dc6` and `global/ui/automap/maximaps.dc6`. If they are missing, use CASC Modern as described in steps 2 and 3 of this guide to export them from `data/global/`. Both DC6 files are needed for the two map sizes.
+2. Open the folder containing `data.zip`. On PortMaster this is `ports/sanctuaryunbound/`. On Windows and Linux Desktop it is the game folder.
+3. Open or create a folder named `data` **next to** `data.zip`. Copy the three files into the matching subfolders below. Create missing folders and keep the names lowercase. Merge with any existing folders so your other files stay in place.
+
+```text
+sanctuaryunbound/
+  data.zip
+  data/
+    global/
+      excel/
+        automap.txt
+      ui/
+        automap/
+          maximap.dc6
+          maximaps.dc6
+```
+
+4. Start the game and check both the full map and the corner map in an explored area. If you still see only outlines, check for an extra `data/` folder. The table belongs in `data/global/excel/`, not `data/data/global/excel/`.
+
+The game checks loose files first and reads the remaining files from the ZIP. Leave `save/` untouched. If you already use loose game data, add the same three files to your existing `data/` folder.
 
 ## Optional Warlock skill icons and panels
 

@@ -1337,6 +1337,7 @@ static void add_level(const char *name, int zone, int x0, int y0, int x1, int y1
         return;
     }
     l->id = txt_get_int(t, row, "Id", 0);
+    l->map_type = txt_get_int(t, row, "LevelType", 0);
     l->pal = txt_get_int(t, row, "Pal", s_act - 1);
     l->sound_env = txt_get_int(t, row, "SoundEnv", 2);
     for (int k = 0; k < 8; k++) {

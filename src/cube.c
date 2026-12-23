@@ -312,6 +312,12 @@ static int in_matches(const CubeIn *c, const Item *it)
     return 1;
 }
 
+int cube_matches_input(int recipe, int input, const Item *item)
+{
+    return recipe >= 0 && recipe < s_nrec && input >= 0 && input < s_rec[recipe].nin &&
+           in_matches(&s_rec[recipe].in[input], item);
+}
+
 /* Reparte los objetos entre las entradas (cada una con su cantidad): todos
    tienen que ir a alguna. first: el primero que tomó la entrada 0. */
 static int assign(const Recipe *rc, int spec, int got, const Item *in, int n, uint8_t *used, int *first)
@@ -466,7 +472,7 @@ const char *cube_category_name(int cat)
     static const char *const k_names[CUBE_CATS] = { "Cómo se usa", "Gemas",   "Runas",     "Palabras rúnicas",
                                                     "Pociones",    "Engarces", "Mágicos",   "Artesanía",
                                                     "Mejoras",     "Varios" };
-    return cat >= 0 && cat < CUBE_CATS ? k_names[cat] : "";
+    return cat >= 0 && cat < CUBE_CATS ? tr(k_names[cat]) : "";
 }
 
 int cube_recipe_count(void)
@@ -513,7 +519,7 @@ static const char *type_text(const char *code)
     };
     for (unsigned k = 0; k < sizeof k_types / sizeof k_types[0]; k++)
         if (!strcmp(k_types[k].code, code))
-            return k_types[k].text;
+            return tr(k_types[k].text);
     return NULL;
 }
 
@@ -524,6 +530,7 @@ static const ItemType *icon_of(const char *code)
         return NULL;
     if (!items_itype_exists(code)) {
         const ItemType *t = items_find(code);
+        if (!t) t = items_unique_base(code);
         if (t)
             return t;
     }

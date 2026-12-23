@@ -354,6 +354,7 @@ const char *items_label(const Item *it, char *buf, size_t cap); /* "Hacha de man
    original ("+25-35% ..."), armadas sobre una base que las acepta (0 si no
    hay ninguna) */
 int         items_runeword_count(void);
+int         items_runeword_base(int w, const Item *it);
 const char *items_runeword_name(int w);
 int         items_runeword_runes(int w, const ItemType **out); /* hasta 6 */
 void        items_runeword_where(int w, char *buf, size_t cap);
@@ -378,10 +379,13 @@ uint8_t     items_label_color(const Item *it);
 void        items_to_text(const Item *it, char *buf, size_t cap);
 int         items_from_text(const char *text, Item *it);
 void        items_draw_inv(const ItemType *t, int x, int y); /* dibujo del inventario, esquina sup. izq. */
+void        items_draw_gear_icon(const Item *it,int x,int y,int size);
 void        items_draw_item(const Item *it, int x, int y);   /* el de ese objeto (los únicos y los anillos tienen el suyo) */
 void        items_inv_size(const ItemType *t, int *w, int *h); /* tamaño de ese dibujo */
 
 /* Objetos en el suelo */
+void        items_drop_reward(const Item *it, float x, float y);
+int         items_fresh_loot(int i);
 int         items_ground_add(const Item *it, float x, float y);
 void        items_ground_tick(void (*landed)(const Item *, float, float));
 int         items_ground_count(void);

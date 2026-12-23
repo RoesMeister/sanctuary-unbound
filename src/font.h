@@ -22,6 +22,7 @@ enum {
     FONT_EXOCET_ENGRAVED = 15,
 };
 
+void font_guide_buttons(int enabled);
 int  font_init_d2(void); /* 0 si cargó las fuentes del juego */
 int  font_width(const char *s, int scale);
 int  font_height(int scale);

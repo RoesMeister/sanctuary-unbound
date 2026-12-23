@@ -29,6 +29,7 @@ void input_mapping_factory(int *mapping)
 static const int *s_player_mapping[MAX_LOCAL];
 static int s_mapping_view = -1;
 static char s_mapping_path[300];
+static char s_positions_path[320];
 static int s_mapping_style;
 static const int *s_player_style[MAX_LOCAL];
 static const int k_key_defaults[2][KEY_ACTION_COUNT] = {
@@ -325,6 +326,9 @@ void input_mapping_upgrade(int *mapping, int style, int version)
 void input_mapping_load(const char *save_dir)
 {
     keyboard_load(save_dir);
+    s_positions_path[0] = 0;
+    if (save_dir && *save_dir)
+        snprintf(s_positions_path, sizeof s_positions_path, "%s/controller-positions.txt", save_dir);
     s_stickless = 0;
     input_mapping_factory(s_mapping);
 #if defined(_WIN32) || (defined(__linux__) && !defined(D2_PORTMASTER))
@@ -482,6 +486,7 @@ typedef struct {
     float sx, sy;       /* dónde empezó a estar quieto (hasta que cuenta) */
     Uint32 calm_since;  /* desde cuándo está quieto */
     char  guid[64];
+    unsigned face_swap; /* device wiring only, independent of player labels */
     int   mirror;       /* repite lo que hace otro joystick igual: es el mismo control visto dos veces */
     int   solo;         /* apretó algo que el otro no (dos veces seguidas: era otro control de verdad) */
     int   pend_code;    /* (el último que apretó siendo eco, para ver si el otro lo repite) */
@@ -865,6 +870,40 @@ static void join(int i)
     }
 }
 
+/* Some firmwares map by printed letter. Optional per-device calibration:
+   GUID followed by raw joystick indices for south, east, west, north.
+   Only accept complete A/B and X/Y pairs. Recheck SDL bindings on reconnect. */
+static unsigned face_wiring(SDL_GameController *pad, const char *guid)
+{
+    FILE *f = s_positions_path[0] ? fopen(s_positions_path, "r") : NULL;
+    if (!f) return 0;
+    char line[160], id[64];
+    int raw[4], found = 0;
+    while (fgets(line, sizeof line, f))
+        if (sscanf(line, "%63s %d %d %d %d", id, raw, raw+1, raw+2, raw+3) == 5 && !strcmp(id, guid)) {
+            found = 1;
+            break;
+        }
+    fclose(f);
+    if (!found) return 0;
+    unsigned swaps = 0;
+    for (int i = 0; i < 4; i++) {
+        SDL_GameControllerButtonBind b = SDL_GameControllerGetBindForButton(pad, k_mapping_buttons[i]);
+        if (b.bindType != SDL_CONTROLLER_BINDTYPE_BUTTON) return 0;
+        for (int j = 0; j < i; j++) if (raw[j] == raw[i]) return 0;
+        if (b.value.button == raw[i ^ 1]) swaps |= 1u << i;
+        else if (b.value.button != raw[i]) return 0;
+    }
+    return swaps == 3 || swaps == 12 || swaps == 15 ? swaps : 0;
+}
+
+/* The same permutation converts presses to positions and positions to held buttons. */
+static int face_position(const Pad *pad, int button)
+{
+    if (button >= 0 && button < 4 && (pad->face_swap & (1u << button))) return button ^ 1;
+    return button;
+}
+
 static void open_pad(int device_index)
 {
     char guid[64];
@@ -881,11 +920,15 @@ static void open_pad(int device_index)
     if (i == MAX_PADS)
         return;
     SDL_GameController *pad = SDL_GameControllerOpen(device_index);
-    if (!pad)
+    if (!pad) {
+        input_log("controller %d open failed: %s", device_index, SDL_GetError());
         return;
+    }
     Pad *pd = &s_pads[i];
     memset(pd, 0, sizeof *pd);
     pd->pad = pad;
+    pd->face_swap = face_wiring(pad, guid);
+    if (pd->face_swap) input_log("joystick %d: corrected face wiring %u", i + 1, pd->face_swap);
     pd->player = -1;
     pd->opened_at = now_ms();
     snprintf(pd->guid, sizeof pd->guid, "%s", guid);
@@ -982,18 +1025,26 @@ int input_shared_keyboard(void)
 
 int input_mapping_view_keyboard(void)
 {
+#ifdef D2_TOUCH
+    if (!input_num_pads()) return 0;
+#endif
     return input_roster_keyboard(s_mapping_view);
 }
 
 static int keyboard_input_seat(int layout)
 {
-    return s_roster_target == ROSTER_LEGACY || (s_solo_keyboard && !input_roster_ready(1)) ?
-           layout : s_keyboard_owner[layout];
+    /* Steam can send Enter and arrows on different keyboard layouts. */
+    if (s_solo_keyboard && !input_roster_ready(1))
+        return 0;
+    return s_roster_target == ROSTER_LEGACY ? layout : s_keyboard_owner[layout];
 }
 
 void input_name_entry(int enabled)
 {
     s_name_input = enabled;
+#ifdef D2_TOUCH
+    if (enabled && input_num_pads()) return; /* Keep the on-screen gamepad name grid unobstructed. */
+#endif
     if (enabled)
         SDL_StartTextInput();
     else
@@ -1008,6 +1059,7 @@ void input_clear_events(InputState *in)
         p->swap_skills &= SKILL_SWITCH_HELD;
         p->nav_up = p->nav_down = p->nav_left = p->nav_right = p->drop = p->back = 0;
         p->button[0] = p->button[1] = p->button[2] = p->button[3] = p->skill_tree = p->stats_page = 0;
+        in->guide_tab[i] = 0;
         in->panel_left[i] = in->panel_right[i] = 0;
         p->belt = p->automap = p->chat = p->loot_cycle = p->swap_weapons = 0;
     }
@@ -1022,6 +1074,7 @@ void input_clear_events(InputState *in)
     in->cinema_press = 0;
     in->name_text[0] = 0;
     in->name_accept = in->name_erase = in->name_click = 0;
+    in->name_dx = in->name_dy = 0;
 }
 
 static void on_key(InputState *in, const SDL_KeyboardEvent *k)
@@ -1044,11 +1097,15 @@ static void on_key(InputState *in, const SDL_KeyboardEvent *k)
         return;
     }
     if (s_name_input) {
-        if (k->keysym.sym == SDLK_BACKSPACE)
+        if (k->keysym.scancode == SDL_SCANCODE_LEFT || k->keysym.scancode == SDL_SCANCODE_RIGHT)
+            in->name_dx = k->keysym.scancode == SDL_SCANCODE_LEFT ? -1 : 1;
+        else if (k->keysym.scancode == SDL_SCANCODE_UP || k->keysym.scancode == SDL_SCANCODE_DOWN)
+            in->name_dy = k->keysym.scancode == SDL_SCANCODE_UP ? -1 : 1;
+        else if (k->keysym.sym == SDLK_BACKSPACE)
             in->name_erase = 1;
-        else if (k->keysym.sym == SDLK_RETURN || k->keysym.sym == SDLK_KP_ENTER)
+        else if (k->keysym.scancode == SDL_SCANCODE_RETURN || k->keysym.scancode == SDL_SCANCODE_KP_ENTER)
             in->name_accept = !k->repeat;
-        else if (k->keysym.sym == SDLK_ESCAPE)
+        else if (k->keysym.scancode == SDL_SCANCODE_ESCAPE)
             in->escape = 1;
         return;
     }
@@ -1120,7 +1177,7 @@ static void on_key(InputState *in, const SDL_KeyboardEvent *k)
         case KEY_SKILL_TREE: p->skill_tree = 1; break;
         case KEY_STATS:     p->stats_page = 1; break;
         case KEY_INVENTORY: p->inventory = 1; break;
-        case KEY_MAP:       p->automap = 1; break;
+        case KEY_MAP:       in->guide_tab[player] = 1; p->automap = 1; break;
         case KEY_DROP:      p->drop = 1; break;
         case KEY_BACK:
             p->back = 1;
@@ -1130,8 +1187,8 @@ static void on_key(InputState *in, const SDL_KeyboardEvent *k)
                 in->menu_delete = 1;
             break;
         case KEY_CHAT: p->chat = 1; break;
-        case KEY_LIFE: p->potion_life = 1; break;
-        case KEY_MANA: p->potion_mana = 1; break;
+        case KEY_LIFE: in->guide_tab[player] = -1; p->potion_life = 1; break;
+        case KEY_MANA: in->guide_tab[player] = 1; p->potion_mana = 1; break;
         case KEY_SWITCH_SKILLS: p->swap_skills |= SKILL_SWITCH_PRESSED; break;
         case KEY_SWAP_WEAPONS: p->swap_weapons = 1; break;
         case KEY_PAUSE:
@@ -1146,6 +1203,7 @@ static void on_key(InputState *in, const SDL_KeyboardEvent *k)
 
 static int pad_button_held(const Pad *pad, SDL_GameControllerButton button)
 {
+    button = (SDL_GameControllerButton)face_position(pad, button);
     return SDL_GameControllerGetButton(pad->pad, button) && !pad->held[button];
 }
 
@@ -1200,7 +1258,9 @@ static void on_button(InputState *in, const SDL_ControllerButtonEvent *b, int do
     }
     join(i);
     PlayerInput *p = pd->player >= 0 ? &in->player[pd->player] : NULL;
-    int button = b->button, mode = stickless_for(pd->player);
+    if (p && (b->button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b->button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER))
+        in->guide_tab[pd->player] = b->button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ? -1 : 1;
+    int button = face_position(pd, b->button), mode = stickless_for(pd->player);
     int belt = button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? 1 :
                button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 2 :
                button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? 3 :
@@ -1397,12 +1457,13 @@ int input_any(const InputState *in)
      a=T        el botón A en el tick T (down=T: la cruceta abajo)
      stuck=1    la cruceta abajo apretada desde que se conecta
      at=T       se conecta en el tick T
+     off=T      se desconecta en el tick T
    Los tiempos (lo apretado al conectar, el eco) van con un reloj de 40 ms por tick. */
 #if SDL_VERSION_ATLEAST(2, 24, 0)
 #define FAKE_MAX 4
 typedef struct {
     float lx, ly, noise, fly;
-    int   floating, mirror, push0, push1, a_at, down_at, down_until, pause_at, inventory_at, stuck, at, n;
+    int   floating, mirror, push0, push1, a_at, down_at, down_until, pause_at, inventory_at, stuck, at, off, n;
     SDL_Joystick *js[2];
 } FakePad;
 static FakePad  s_fake[FAKE_MAX];
@@ -1446,6 +1507,7 @@ static void fake_parse(void)
             else if (!strcmp(key, "inventory")) f->inventory_at = atoi(val);
             else if (!strcmp(key, "stuck")) f->stuck = atoi(val);
             else if (!strcmp(key, "at")) f->at = atoi(val);
+            else if (!strcmp(key, "off")) f->off = atoi(val);
             if (*p == ',')
                 p++;
         }
@@ -1471,6 +1533,20 @@ int input_fake_pads(int tick)
         FakePad *f = &s_fake[i];
         if (tick < f->at)
             continue;
+        if (f->off > 0 && tick >= f->off) {
+            for (int k = 0; k < f->n; k++) {
+                if (!f->js[k]) continue;
+                SDL_JoystickID id = SDL_JoystickInstanceID(f->js[k]);
+                SDL_JoystickClose(f->js[k]);
+                f->js[k] = NULL;
+                for (int j = 0; j < SDL_NumJoysticks(); j++)
+                    if (SDL_JoystickGetDeviceInstanceID(j) == id && SDL_JoystickIsVirtual(j)) {
+                        SDL_JoystickDetachVirtual(j);
+                        break;
+                    }
+            }
+            continue;
+        }
         for (int k = f->n; k < (f->mirror ? 2 : 1); k++) { /* (el eco: el mismo modelo, mismo GUID) */
             SDL_VirtualJoystickDesc d;
             SDL_zero(d);
@@ -1577,8 +1653,42 @@ static void cursor_activity(const SDL_Event *event)
 }
 #endif
 
+#ifdef D2_TOUCH
+extern void touch_event(InputState *,const SDL_TouchFingerEvent *);
+extern void touch_poll(InputState *,int);
+static void touch_controller(void)
+{
+    if (!s_solo_keyboard || s_roster_target == ROSTER_LEGACY || input_roster_ready(1)) return;
+    if (!input_num_pads()) {
+        s_keyboard_owner[0] = 0;
+        s_keyboard_joined = KEYBOARD_FALLBACK;
+        s_roster_device[0][0] = 0;
+        return;
+    }
+    for (int i=0;i<MAX_PADS;i++)
+        if(s_pads[i].pad && s_pads[i].player==0) return;
+    for (int i=0;i<MAX_PADS;i++) {
+        Pad *pad=&s_pads[i];
+        if(!pad->pad || pad->mirror || pad->stuck || pad->player>=0)continue;
+        s_keyboard_owner[0]=-1;
+        s_keyboard_joined=KEYBOARD_OFF;
+        s_roster_target=0;
+        roster_button(pad, SDL_CONTROLLER_BUTTON_A);
+        return;
+    }
+}
+#endif
+
 void input_poll(InputState *in)
 {
+    static int scanned;
+    if (!scanned && SDL_WasInit(SDL_INIT_GAMECONTROLLER)) {
+        scanned = 1;
+        int count = SDL_NumJoysticks();
+        input_log("SDL joystick devices at startup: %d", count);
+        for (int j = 0; j < count; ++j)
+            open_pad(j); /* also handles devices present before event polling */
+    }
     memset(in->right_y, 0, sizeof in->right_y);
     SDL_Event e;
 #ifdef D2_DESKTOP_CURSOR
@@ -1589,9 +1699,21 @@ void input_poll(InputState *in)
         cursor_activity(&e);
 #endif
         switch (e.type) {
+#ifdef D2_TOUCH
+        case SDL_FINGERUP: case SDL_FINGERDOWN: case SDL_FINGERMOTION:
+            if(!s_input_unfocused) touch_event(in,&e.tfinger);
+            break;
+        case SDL_APP_WILLENTERBACKGROUND:
+            touch_poll(in,1);
+            input_clear_events(in);
+            break;
+#endif
         case SDL_WINDOWEVENT:
             if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                 s_input_unfocused = 1;
+#ifdef D2_TOUCH
+                touch_poll(in,1);
+#endif
                 for (int i = 0; i < MAX_PADS; ++i)
                     s_pads[i].exit_buttons = 0;
                 input_clear_events(in);
@@ -1605,7 +1727,12 @@ void input_poll(InputState *in)
         case SDL_QUIT:                    in->quit = 1; break;
         case SDL_CONTROLLERDEVICEADDED:   open_pad(e.cdevice.which); break;
         case SDL_CONTROLLERDEVICEREMOVED: close_pad(e.cdevice.which); break;
-        case SDL_KEYDOWN:                 if (!s_input_unfocused) on_key(in, &e.key); break;
+        case SDL_KEYDOWN:
+#ifdef D2_TOUCH
+            if (e.key.keysym.sym == SDLK_AC_BACK) { in->escape=1; break; }
+#endif
+            if (!s_input_unfocused) on_key(in, &e.key);
+            break;
         case SDL_TEXTINPUT:
             if (s_name_input) {
                 size_t used = strlen(in->name_text);
@@ -1644,6 +1771,7 @@ void input_poll(InputState *in)
         case SDL_MOUSEMOTION:
             in->mouse_x = e.motion.x;
             in->mouse_y = e.motion.y;
+            video_map_mouse(&in->mouse_x, &in->mouse_y);
             break;
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP:
@@ -1651,6 +1779,7 @@ void input_poll(InputState *in)
                 break;
             in->mouse_x = e.button.x;
             in->mouse_y = e.button.y;
+            video_map_mouse(&in->mouse_x, &in->mouse_y);
             if (e.button.button == SDL_BUTTON_LEFT) {
                 in->mouse_down = e.type == SDL_MOUSEBUTTONDOWN;
                 in->mouse_pressed |= in->mouse_down;
@@ -1716,11 +1845,11 @@ void input_poll(InputState *in)
                 continue;
             PlayerInput *p = &in->player[player];
             const int *keys = s_keys[layout];
-            p->sprint = k[keys[KEY_RUN]];
+            p->sprint |= k[keys[KEY_RUN]];
             p->move_x += k[keys[KEY_RIGHT]] - k[keys[KEY_LEFT]];
             p->move_y += k[keys[KEY_DOWN]] - k[keys[KEY_UP]];
             for (int i = 0; i < 4; i++)
-                p->held[i] = k[keys[KEY_SKILL_A + i]];
+                p->held[i] |= k[keys[KEY_SKILL_A + i]];
             p->held[0] |= k[layout ? SDL_SCANCODE_KP_ENTER : SDL_SCANCODE_RETURN];
             if (k[keys[KEY_SWITCH_SKILLS]])
                 p->swap_skills |= SKILL_SWITCH_HELD;
@@ -1739,6 +1868,10 @@ void input_poll(InputState *in)
     /* Joysticks: el stick (caminar) y correr se miran en cada tick */
     mirror_settle();
     roster_settle();
+#ifdef D2_TOUCH
+    touch_controller();
+    touch_poll(in,0);
+#endif
     for (int i = 0; i < MAX_PADS; i++) {
         Pad *pd = &s_pads[i];
         if (!pd->pad)
@@ -1776,6 +1909,16 @@ void input_poll(InputState *in)
             if (newly & bit)
                 input_log("joystick %d: %s se soltó: ya cuenta", i + 1, arm_name(bit));
         pd->armed |= newly;
+        /* A launch button held during detection must not hide a pad forever. */
+        if (pd->stuck && now - pd->opened_at >= GRACE_MS &&
+            !(active & (ARM_ALL & ~ARM_STICK))) {
+            int b = 0;
+            while (b < SDL_CONTROLLER_BUTTON_MAX && !pd->held[b]) ++b;
+            if (b == SDL_CONTROLLER_BUTTON_MAX) {
+                pd->stuck = 0;
+                input_log("controller %d ready after startup release", i + 1);
+            }
+        }
         int use = active & pd->armed;
         if ((use & ARM_STICK) && !pd->mirror) { /* (un eco que mueve el stick igual que su par) */
             for (int k = 0; k < MAX_PADS; k++) {

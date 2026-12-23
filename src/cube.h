@@ -38,6 +38,7 @@ typedef struct {
 const char *cube_category_name(int cat);
 int         cube_recipe_count(void);
 int         cube_recipe_category(int i);
+int         cube_matches_input(int recipe, int input, const Item *item);
 /* Lo que lleva (devuelve cuántas líneas) y lo que da (out) */
 int         cube_recipe_info(int i, CubeLine *in, int max_in, CubeLine *out);
 

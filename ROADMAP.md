@@ -4,20 +4,21 @@ These priorities and ideas may change. See [GitHub Releases](https://github.com/
 
 ## Release order
 
-1. **Stabilize the next release.** Verify controller input on SteamOS and Linux Desktop, LAN stability on real devices, split-screen cameras and HUDs, summons, character profiles, Hardcore memorials and both recipe guides. Run the startup and multiplayer checks before releasing Windows, Linux Desktop and PortMaster together.
-2. **Improve LAN play across devices.** Support joining, leaving and reconnecting during a session, including split-screen guests on connected devices. Allow up to eight simultaneous players, reuse free slots for different characters and keep the session running while at least one player remains on the host device. Test the world progression options below.
-3. **Android after the LAN improvements.** Aim for an APK with optional touchscreen controls, automatic switching to regular gamepads, compatible saves and the same game data layout, including `data.zip`. Verify LAN cross-play with Windows, Linux and PortMaster. Early input prototypes may be tested separately before Android is ready for release.
+Version 0.603 introduced an experimental Android build. A four-device LAN session passed on Windows, Linux (SteamOS), Android and PortMaster.
+
+1. **Improve LAN play across devices.** Support joining, leaving and reconnecting during a session, including split-screen guests on connected devices. Allow up to eight simultaneous players, reuse free slots for different characters and keep the session running while at least one player remains on the host device. Test the world progression options below.
+2. **Expand Android support.** Test on more devices, improve save portability and refine the optional touch controls.
 
 ### Android control goals
 
-- Use a left movement stick, four skill buttons, a secondary skill switch, a weapon switch and Start and Select at the top.
+- Refine movement, skill switching and the Menu and Inventory controls for different aspect ratios.
 - Tap the health and mana orbs to drink potions. Support direct taps on menu tabs and stat upgrades, with directional navigation as a fallback.
 - Let players adjust touch control size, placement and opacity. Hide the overlay when a controller connects and restore it on disconnect.
 
 ## Current testing priorities
 
 - **Four-player local co-op.** Test controller assignment and local controller reconnection, split-screen transitions, menus and performance on widescreen devices.
-- **LAN cross-play.** Test lobby connections, session stability and saved progress across Windows and PortMaster. Verify Linux Desktop separately. Joining from another device after the game starts and reconnecting a disconnected device are future work.
+- **LAN cross-play.** Test longer sessions, additional handhelds and save persistence across all four platforms.
 - **Hardcore characters.** Solo, local co-op and LAN have distinct character pools and permanent death. Local Hardcore has a separate shared stash. Verify the fallen-character picker and mixed-mode rejection on real devices.
 - **PvP and ear trophies.** The pause menu supports town-only hostility declarations. Melee and many missile and area attacks can hit hostile players, and PvP deaths drop a persistent ear trophy. Verify each skill and gear effect against the original and playtest local and LAN duels, including Hardcore deaths.
 - **Original 2D Warlock artwork.** Start with a single pose or short walk cycle and test its readability on a handheld. See the [volunteer artist call](docs/warlock-art.md).

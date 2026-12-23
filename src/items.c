@@ -31,6 +31,7 @@ typedef struct {
     int      used;
     uint32_t born; /* cuándo cayó (lleno, se pisa el más viejo) */
     uint32_t since; /* el tick de items_ground_tick en que cayó (items_ground_age) */
+    int fresh_loot;
 } GroundItem;
 
 /* Gráficos de objetos (animación de caída e inventario), cargados al usarlos */
@@ -1547,6 +1548,25 @@ int items_can_socket(const Item *host, const Item *filler)
 }
 
 /* ¿Lo engarzado arma una palabra rúnica en este objeto? */
+static int runeword_base_type(const Item *it, const RunewordDef *d)
+{
+    int type_ok = 0;
+    for (int k = 0; k < 6 && !type_ok; k++)
+        type_ok = d->itype[k][0] && type_is(it->type->type, d->itype[k], 0);
+    for (int k = 0; k < 3 && type_ok; k++)
+        if (d->etype[k][0] && type_is(it->type->type, d->etype[k], 0))
+            type_ok = 0;
+    return type_ok;
+}
+
+int items_runeword_base(int w, const Item *it)
+{
+    return w >= 0 && w < s_num_runewords && it->type && !it->nsocketed &&
+           it->sockets == s_runewords[w].nrunes && !items_unidentified(it) &&
+           (it->quality == QUALITY_NORMAL || it->quality == QUALITY_SUPERIOR || it->quality == QUALITY_LOW) &&
+           runeword_base_type(it, &s_runewords[w]);
+}
+
 static int match_runeword(const Item *it)
 {
     if (it->quality != QUALITY_NORMAL && it->quality != QUALITY_SUPERIOR && it->quality != QUALITY_LOW) /* como el original: no los mágicos ni mejores */
@@ -1560,12 +1580,7 @@ static int match_runeword(const Item *it)
             ok = strcmp(d->rune[k], it->socketed[k]) == 0;
         if (!ok)
             continue;
-        int type_ok = 0;
-        for (int k = 0; k < 6 && !type_ok; k++)
-            type_ok = d->itype[k][0] && type_is(it->type->type, d->itype[k], 0);
-        for (int k = 0; k < 3 && type_ok; k++)
-            if (d->etype[k][0] && type_is(it->type->type, d->etype[k], 0))
-                type_ok = 0;
+        int type_ok = runeword_base_type(it, d);
         if (type_ok)
             return w;
     }
@@ -1646,7 +1661,7 @@ static const char *runeword_type_name(const char *code)
     };
     for (unsigned k = 0; k < sizeof k_names / sizeof k_names[0]; k++)
         if (strcmp(k_names[k][0], code) == 0)
-            return k_names[k][1];
+            return tr(k_names[k][1]);
     return code;
 }
 
@@ -2762,11 +2777,11 @@ const uint8_t *items_helm_tint(const Item *it)
     return cap ? cap : tint;
 }
 
-void items_draw_item(const Item *it, int x, int y)
+static const SpriteFrame *inventory_frame(const Item *it,const uint8_t **palette)
 {
     const ItemType *t = it->type;
     if (!t)
-        return;
+        return NULL;
     const char *base = it->gfx > 0 && it->gfx <= 6 && t->invgfx[it->gfx - 1][0]
         ? t->invgfx[it->gfx - 1] : t->invfile;
     int identified = !items_unidentified(it);
@@ -2782,13 +2797,41 @@ void items_draw_item(const Item *it, int x, int y)
     if (!s)
         s = get_gfx(t->invfile);
     if (!s)
-        return;
+        return NULL;
+    *palette = item_palette(t->inv_palette, unique ? unique->inv_color : set ? set->inv_color : -1);
+    return &s->frames[0];
+}
+
+/* Match the inventory variant and tint, including unique rings and set pieces. */
+void items_draw_gear_icon(const Item *it,int x,int y,int size)
+{
+    const uint8_t *lut;
+    const SpriteFrame *f=inventory_frame(it,&lut);
+    uint8_t icon[108*108];
+    if (!f || f->width<1 || f->height<1 || size<1 || size>108) return;
+    int longest=f->width>f->height?f->width:f->height;
+    int extent=size<longest?size:(size>=2*longest?2*longest:longest);
+    int w=f->width*extent/longest,h=f->height*extent/longest;
+    for (int row=0;row<h;row++) {
+        const uint8_t *src=f->pixels+(row*f->height/h)*f->width;
+        for (int col=0;col<w;col++) {
+            uint8_t pixel=src[col*f->width/w];
+            icon[row*w+col]=pixel && lut?lut[pixel]:pixel;
+        }
+    }
+    if (w && h) fb_blit(icon,w,h,x+(size-w)/2,y+(size-h)/2);
+}
+
+void items_draw_item(const Item *it, int x, int y)
+{
+    const ItemType *t=it->type;
+    const uint8_t *lut;
+    const SpriteFrame *f=inventory_frame(it,&lut);
+    if (!f) return;
     /* Centrado donde iría el dibujo de siempre */
     int bw, bh;
     items_inv_size(t, &bw, &bh);
-    const SpriteFrame *f = &s->frames[0];
     int dx = x + (bw - f->width) / 2, dy = y + (bh - f->height) / 2;
-    const uint8_t *lut = item_palette(t->inv_palette, unique ? unique->inv_color : set ? set->inv_color : -1);
     if (lut)
         fb_blit_remap_spans(f->pixels, f->spans, f->width, f->height, dx, dy, lut);
     else
@@ -2843,6 +2886,7 @@ int items_ground_add(const Item *it, float x, float y)
                 slot = i;
     }
     GroundItem *g = &s_ground[slot];
+    g->fresh_loot = 0;
     g->item = *it;
     g->x = x;
     g->y = y;
@@ -2854,6 +2898,18 @@ int items_ground_add(const Item *it, float x, float y)
         s_ground_top = slot + 1;
     return slot;
 }
+/* Only newly generated rewards count. Player drops always use items_ground_add. */
+void items_drop_reward(const Item *it, float x, float y)
+{
+    int slot = items_ground_add(it, x, y);
+    if (slot >= 0) s_ground[slot].fresh_loot = 1;
+}
+
+int items_fresh_loot(int i)
+{
+    return items_ground_item(i, NULL, NULL) && s_ground[i].fresh_loot;
+}
+
 
 void items_ground_tick(void (*landed)(const Item *, float, float))
 {

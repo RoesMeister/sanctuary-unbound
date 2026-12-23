@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">Wybierz własny plik data.zip bez kompresji. Zostanie skopiowany do pamięci aplikacji.</string>
+    <string name="failed">Błąd importu. Sprawdź wolne miejsce i foldery data/global oraz data/local w archiwum ZIP bez kompresji.</string>
+    <string name="update_apk">Pobrać aktualizację z GitHub? Otwórz APK w folderze Pobrane, aby ją zainstalować. Anuluj, aby grać dalej.</string>
+</resources>

@@ -67,6 +67,7 @@ static int      s_slot_sel = CREATE_ROW; /* Zero-based save index, or CREATE_ROW
 static int      s_creation_slot;
 static int      s_class_sel;
 static int      s_creator = -1, s_name_key;
+static int      s_name_grid;
 static uint32_t s_class_selected_at;
 static int      s_creation_light;
 static int      s_creation_hardcore, s_join_hardcore;
@@ -447,6 +448,13 @@ static void slots_enter(void)
     /* (con un joystick, o solo el teclado, como antes: de a uno, así un solo control elige por los dos;
        D2_DUAL_PICK=1 lo fuerza, para las pruebas) */
     memset(s_slots, 0, sizeof s_slots);
+#ifdef D2_TOUCH
+    /* LAN player count is local to this device. A touchscreen provides one
+       player without a physical join button. Use the tap-enabled grid and
+       the same automatic seat assignment as in single player. */
+    if ((s_mode==MODE_NET_HOST || s_mode==MODE_NET_JOIN) && !input_num_pads())
+        s_players=1;
+#endif
     s_dual = s_players == 2 && getenv("D2_DUAL_PICK");
     s_seat_limit = !s_dual && s_players > 1 ? net_device_limit() : 0;
     if (s_seat_limit) {
@@ -460,6 +468,12 @@ static void slots_enter(void)
             input_roster_auto_single();
     }
     s_slot_sel = slot_at_row(0);
+    if (!s_seat_limit && s_players == 1 && (s_mode == MODE_STORY || s_mode == MODE_ECO)) {
+        int last = game_last_solo_slot() - 1;
+        if (last >= 0 && last < SAVE_SLOTS && s_info[last].used && !s_info[last].damaged &&
+            !s_info[last].fallen && slot_at_row(slot_row(last)) == last)
+            s_slot_sel = last;
+    }
     s_pk[0].sel = s_pk[1].sel = s_slot_sel;
     s_pk[0].stage = s_pk[1].stage = PK_SLOT;
     s_state = s_seat_limit ? MS_SEATS : MS_SLOTS;
@@ -576,7 +590,30 @@ static MenuResult finish_creation(void)
 #define HC_CHOICE_Y (HC_TOP + 158)
 #define HC_ROW 40
 
+#ifdef D2_TOUCH
+static int touch_margin(void)
+{
+    if (input_num_pads() || SCREEN_W <= 800 || s_state < MS_STATS || s_state > MS_DELETE) return 0;
+    return SCREEN_W >= 1152 ? 176 : (SCREEN_W-800)/2;
+}
+static MenuResult menu_tick_inner(const InputState *in);
 MenuResult menu_tick(const InputState *in)
+{
+    int margin=touch_margin();
+    if (!margin) return menu_tick_inner(in);
+    InputState local=*in;
+    local.mouse_x-=margin;
+    g_screen_width-=2*margin;
+    clip_reset();
+    MenuResult result=menu_tick_inner(&local);
+    g_screen_width+=2*margin;
+    clip_reset();
+    return result;
+}
+static MenuResult menu_tick_inner(const InputState *in)
+#else
+MenuResult menu_tick(const InputState *in)
+#endif
 {
     s_ticks++;
     if (s_note_ticks > 0)
@@ -597,8 +634,9 @@ MenuResult menu_tick(const InputState *in)
     int back = in->menu_back || in->escape;
     switch (s_state) {
     case MS_MAIN: {
+        /* Steam desktop layouts send Escape for Back. Only Exit quits here. */
         if (in->escape)
-            return MENU_QUIT;
+            return MENU_NONE;
         if (in->menu_up)
             s_sel = (s_sel + NUM_ITEMS - 1) % NUM_ITEMS;
         if (in->menu_down)
@@ -753,13 +791,23 @@ MenuResult menu_tick(const InputState *in)
     }
 
     case MS_STATS:
-        if (back || raw->mouse_pressed) {
+        if (!back && (raw->player[s_picking].button[3] || raw->player[s_picking].stats_page ||
+            (raw->mouse_pressed && raw->mouse_y>=536 && raw->mouse_y<564 &&
+             raw->mouse_x>=40+(SCREEN_W-80)*2/3 && raw->mouse_x<SCREEN_W-40))) {
+            click();
+            note(game_stats_export()?"PNG saved to screenshots/profiles/":"Could not export PNG");
+        } else if (game_stats_item_input(s_stats_page,in,raw,back)) {
+            s_note_ticks=0;
+            click();
+        } else if (back || raw->mouse_pressed) {
             click();
             game_stats_close();
             s_state = MS_SLOTS;
         } else if (in->menu_left || in->menu_right || in->confirm) {
             click();
-            s_stats_page = (s_stats_page + (in->menu_left ? 2 : 1)) % 3;
+            s_stats_page = (s_stats_page + STATS_TABS + (in->menu_left ? -1 : 1)) % STATS_TABS;
+        } else if (in->menu_up || in->menu_down || raw->mouse_wheel) {
+            game_stats_scroll(s_stats_page,in->menu_up || raw->mouse_wheel > 0 ? -1 : 1);
         }
         return MENU_NONE;
 
@@ -834,7 +882,8 @@ MenuResult menu_tick(const InputState *in)
              (s_info[s_slot_sel].fallen && (clicked || in->confirm || in->start)))) {
             if (game_stats_open(s_slot_sel + 1)) {
                 click();
-                s_stats_page = s_info[s_slot_sel].fallen ? 2 : 0;
+                s_note_ticks=0;
+                s_stats_page = STATS_CHARACTER;
                 s_state = MS_STATS;
             } else note("Damaged save");
             return MENU_NONE;
@@ -913,10 +962,15 @@ MenuResult menu_tick(const InputState *in)
             if (accept) {
                 click();
                 s_state = MS_NAME;
+                s_name_grid = !s_creation_name[0];
                 input_name_entry(1);
             }
             return MENU_NONE;
         }
+        /* Steam may send both a D-pad event and the corresponding arrow. */
+        if (!dx) dx = raw->name_dx;
+        if (!dy) dy = raw->name_dy;
+        if (dx || dy) s_name_grid = 1;
         int col = (s_name_key % NAME_COLS + NAME_COLS + dx) % NAME_COLS;
         int row = (s_name_key / NAME_COLS + NAME_ROWS + dy) % NAME_ROWS;
         s_name_key = row * NAME_COLS + col;
@@ -930,6 +984,8 @@ MenuResult menu_tick(const InputState *in)
                     s_creation_name[len++] = *c;
             }
             s_creation_name[len] = 0;
+            if (raw->name_text[0] || raw->name_erase)
+                s_name_grid = !len;
             if (raw->name_click) {
                 int key_w = (SCREEN_W - 2 * 128 - 36) / NAME_COLS;
                 int x = raw->mouse_x - (128 + 18), y = raw->mouse_y - (110 + 106);
@@ -939,8 +995,8 @@ MenuResult menu_tick(const InputState *in)
                     accept = 1;
                 }
             }
-            if (raw->name_accept) {
-                s_name_key = NAME_DONE;
+            if (raw->name_accept && !accept) {
+                if (!s_name_grid) s_name_key = NAME_DONE;
                 accept = 1;
             }
         }
@@ -1246,6 +1302,9 @@ static void draw_main(void)
     char buf[64];
     snprintf(buf, sizeof buf, tr("Joysticks conectados: %d"), input_num_pads());
     font_draw_centered(SCREEN_W / 2, SCREEN_H - 50, buf, 2, COL(R_GRAY, 13));
+#ifdef D2_VERSION
+    font_draw(SCREEN_W - 18 - font_width(D2_VERSION, 1), SCREEN_H - 24, D2_VERSION, 1, COL(R_GRAY, 11));
+#endif
     if (s_note_ticks > 0) /* (en el navegador: la red local) */
         font_draw_centered(SCREEN_W / 2, SCREEN_H - 72, s_note, font_fit(s_note, 2, 600), COL(R_RED, 13));
 }
@@ -2023,7 +2082,7 @@ static const uint8_t (*seat_ground_palette(int act))[256]
     return lookup[index];
 }
 
-static void draw_seat_ground(int cls, int x, int y, int width)
+static void seat_ground_into(int cls, int x, int y, int width, uint8_t *pixels)
 {
     static uint8_t ground[NUM_CLASSES + 1][SEAT_GROUND_W * SEAT_GROUND_H];
     static int loaded[NUM_CLASSES + 1];
@@ -2056,9 +2115,19 @@ static void draw_seat_ground(int cls, int x, int y, int width)
             int shade = (256 - distance) * (SEAT_GROUND_SHADES - 1) / fade;
             if (shade >= SEAT_GROUND_SHADES)
                 shade = SEAT_GROUND_SHADES - 1;
-            g_fb.px[(y + row) * SCREEN_W + x + width / 2 + dx] = palette[shade][pixel];
+            pixels[(y + row) * SCREEN_W + x + width / 2 + dx] = palette[shade][pixel];
         }
     }
+}
+
+static void draw_seat_ground(int cls, int x, int y, int width)
+{
+    seat_ground_into(cls,x,y,width,g_fb.px);
+}
+
+void menu_profile_ground(int cls,int x,int y,uint8_t *pixels)
+{
+    seat_ground_into(cls,x-SEAT_GROUND_W/2,y-SEAT_GROUND_CENTER_Y,SEAT_GROUND_W,pixels);
 }
 
 static void draw_bonfire_scene(int center, int y, int width)
@@ -2258,13 +2327,42 @@ static void draw_lobby(void)
     }
 }
 
+#ifdef D2_TOUCH
+static void menu_render_inner(void);
 void menu_render(void)
+{
+    int margin=touch_margin(), width=SCREEN_W;
+    if (!margin) { menu_render_inner(); return; }
+    g_screen_width-=2*margin;
+    clip_reset();
+    menu_render_inner();
+    /* Expand rows backwards so the side controls never cover the selection. */
+    for(int y=SCREEN_H-1;y>=0;--y){
+        uint8_t *row=g_fb.px+y*width;
+        memmove(row+margin,g_fb.px+y*SCREEN_W,SCREEN_W);
+        memset(row,0,margin);
+        memset(row+width-margin,0,margin);
+    }
+    g_screen_width=width;
+    clip_reset();
+}
+static void menu_render_inner(void)
+#else
+void menu_render(void)
+#endif
 {
     clip_reset();
     fb_clear(0);
     switch (s_state) {
     case MS_MAIN:   draw_main(); break;
-    case MS_STATS: draw_menu_background(); game_stats_draw(s_stats_page); break;
+    case MS_STATS:
+        draw_menu_background();
+        game_stats_draw(s_stats_page);
+        if (s_note_ticks>0) {
+            fb_fill_rect(38,536,SCREEN_W-76,28,COL(R_GRAY,0));
+            font_draw_centered(SCREEN_W/2,540,s_note,font_fit(s_note,2,SCREEN_W-88),COL(R_GOLD,15));
+        }
+        break;
     case MS_SLOTS:  draw_slots(); break;
     case MS_CLASS:  draw_class_choice(); break;
     case MS_NAME:   draw_character_name(); break;

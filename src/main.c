@@ -110,7 +110,7 @@ static int parse_args(int argc, char **argv, Options *o)
 {
     memset(o, 0, sizeof *o);
     o->scale = 0; /* (sin --scale: en Windows, la ventana más grande que entra; si no, 800x600) */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
     o->fullscreen = 1;
 #endif
     o->demo_angle = 20.0f;
@@ -964,6 +964,30 @@ static void dump_close(void)
     printf("audio grabado: %.1f s\n", s_dump_frames / (double)AUDIO_RATE);
 }
 
+static int check_lan_walk(const Options *o)
+{
+    if (o->players != 1 || net_test_begin(1) != 2 || !game_check_start(2, 1, 0, 0))
+        return 2;
+    printf("WALK_VIEW %dx%d\n", SCREEN_W, SCREEN_H);
+    int runner = getenv("D2_WALK_GUEST") != NULL, apart = 0;
+    const char *role = net_role() == NET_HOST ? "host" : "guest";
+    for (int t = 0; t < 2200; t++) {
+        InputState in = {0};
+        int far = game_test_walk(&in, runner, t);
+        if (far < 0 || net_step(&in, t, 1, 1) != 1) {
+            game_lan_dump(role, D2_VERSION, "walk failed", net_mismatch());
+            return 3;
+        }
+        apart += far;
+        if (t % (net_role() == NET_HOST ? 7 : 19) == 0)
+            game_render(1.0f);
+        if (t % 25 == 24)
+            printf("CHECK %d %016llx\n", t+1, (unsigned long long)game_state_hash());
+    }
+    printf("WALK_END apart=%d\n", apart);
+    return apart >= 100 ? 0 : 4;
+}
+
 static int check_startup(const Options *o)
 {
     int lan = getenv("D2_NET_HOST") || getenv("D2_NET_JOIN");
@@ -993,6 +1017,8 @@ static int check_startup(const Options *o)
     }
     if (!game_check_start(count, o->players, demo, 1))
         return 7;
+    if (!lan && !demo && count == 4 && !game_check_camera())
+        return 8;
     if (lan && getenv("D2_TEST_LAN_TRACE"))
         game_lan_dump(net_role() == NET_HOST ? "host" : "guest", D2_VERSION, "startup test", net_mismatch());
     printf("START_OK %016llx\n", (unsigned long long)game_state_hash());
@@ -1001,6 +1027,8 @@ static int check_startup(const Options *o)
 
 static int run_headless(const Options *o)
 {
+    if (o->autotest && !strcmp(o->autotest, "lan-walk") && (getenv("D2_NET_HOST") || getenv("D2_NET_JOIN")))
+        return check_lan_walk(o);
     if (o->autotest && !strcmp(o->autotest, "startup"))
         return check_startup(o);
     if (o->sprite_test)
@@ -1026,7 +1054,24 @@ static int run_headless(const Options *o)
         for (int t = 0; t < ticks; t++) {
             char c = script && t < (int)strlen(script) ? script[t] : '.';
             input_clear_events(&in);
-            if (input_fake_pads(t)) /* (D2_FAKE_PAD: lo de los joysticks virtuales, y encima lo del guion) */
+            /* Exercise actual SDL keyboard routing, including the name grid. */
+            SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
+            switch (c) {
+            case '>': key = SDL_SCANCODE_RIGHT; break;
+            case '<': key = SDL_SCANCODE_LEFT; break;
+            case '!': key = SDL_SCANCODE_ESCAPE; break;
+            case '=': key = SDL_SCANCODE_RETURN; break;
+            case '^': key = SDL_SCANCODE_UP; break;
+            }
+            if (key && SDL_WasInit(SDL_INIT_EVENTS)) {
+                SDL_Event event = {0};
+                event.type = SDL_KEYDOWN;
+                event.key.state = SDL_PRESSED;
+                event.key.keysym.scancode = key;
+                event.key.keysym.sym = SDL_GetKeyFromScancode(key);
+                SDL_PushEvent(&event);
+            }
+            if (input_fake_pads(t) || key)
                 input_poll(&in);
             in.menu_up |= c == 'u';
             in.menu_down |= c == 'd';
@@ -1050,6 +1095,8 @@ static int run_headless(const Options *o)
             if (getenv("D2_MENU_DELAY")) /* (pruebas de la red: ticks de verdad, para que la otra máquina conteste) */
                 SDL_Delay((Uint32)atoi(getenv("D2_MENU_DELAY")));
             MenuResult r = menu_tick(&in);
+            if (r == MENU_QUIT)
+                fprintf(stderr, "menu test: quit requested at tick %d\n", t);
             dump_tick();
             if (getenv("D2_RENDER_EVERY")) /* (pruebas: el dibujo de cada pantalla del menú) */
                 menu_render();
@@ -1341,6 +1388,7 @@ static int run_window(const Options *o)
             if (state == ST_MENU) {
                 MenuResult r = menu_tick(&in);
                 if (r == MENU_QUIT) {
+                    fprintf(stderr, "menu: Exit selected\n");
                     in.quit = 1;
                 } else if (r == MENU_START) {
                     if (measure_load)
@@ -1478,6 +1526,10 @@ static int run_window(const Options *o)
         } else
             game_render((float)(acc / tick_s));
         video_draw_battery();
+#ifdef D2_TOUCH
+        extern void touch_draw(int menu);
+        touch_draw(state == ST_MENU);
+#endif
         Uint64 d1 = SDL_GetPerformanceCounter();
         video_present();
         Uint64 d2 = SDL_GetPerformanceCounter();
@@ -1532,9 +1584,20 @@ static int run_window(const Options *o)
 
 int main(int argc, char **argv)
 {
+#if defined(_WIN32) && defined(SDL_HINT_WINDOWS_DPI_AWARENESS)
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
 #ifndef D2_PORTMASTER
     if (argc >= 2 && !strcmp(argv[1], "--importar-steam")) /* la pantalla de importar desde Steam (la Pi; steamui.c) */
         return steamui_run(argc >= 3 ? argv[2] : "enUS");
+#endif
+#ifdef __ANDROID__
+    const char *root = SDL_AndroidGetInternalStoragePath();
+    if (!root || chdir(root)) return 1;
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
 #endif
     compat_start(); /* (Windows: la carpeta del .exe y el registro) */
 #ifdef _WIN32

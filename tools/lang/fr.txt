@@ -895,7 +895,30 @@
 894	En attente du joueur %d
 895	Pour le réseau local, ouvrez le jeu avec d2port-servidor
 
+896	Ce mercenaire ne peut pas porter de bouclier
+897	Adressez-vous à un recruteur pour ressusciter votre mercenaire
+898	Lance ou arme d'hast
+899	Bouclier (indisponible)
+900	Vitesse de marche
+901	Vitesse de course
+902	Sans endurance
+903	%s uniquement
+904	Identification
+905	Sans identification
+906	Taille des infobulles
+907	Identifier les objets
+908	Non identifié
+909	Objet non identifié
+910	Objet identifié
+911	Objets identifiés
+912	Tous les objets sont identifiés
+913	Aucun parchemin d'identification dans l'inventaire
+914	A: Prendre  X: Identifier  RB: Jeter  B: Fermer
 915	MODE DIEU
+916	Taille du texte du butin
+917	Masquer le butin
+918	Taille de la mini-carte
+919	Autres couleurs de carte
 920	FILTRE DE BUTIN
 921	TOUJOURS AFFICHER LES OBJETS À CHÂSSES
 922	PRENDRE UNE CAPTURE D’ÉCRAN
@@ -1236,3 +1259,99 @@
 1241	La mort est définitive. Aucune résurrection possible.
 1242	Les modes Hardcore et Softcore ont des coffres partagés distincts.
 1243	Créer un personnage Hardcore
+1244	Aucune usure
+1245	Inscription définitive pour tous
+1246	A: Activer   B: Annuler
+1247	Aides utilisées
+1248	Ni EXP ni butin sauf les objets de quête.
+1249	EXP et dégâts des attaques à mana divisés par deux.
+1250	Aucun bonus de vitesse de course.
+1251	Or au sol réduit de 10%.
+1252	Non : or au sol réduit de 25%.
+1253	BATTERIE
+1254	Afficher l’icône et le pourcentage de batterie.
+1255	ÉCHELLE
+1256	Net
+1257	Pixel parfait
+1258	Lissé
+1259	Pour des pixels carrés en mode Pixel parfait, réglez la courbure CRT sur zéro.
+1260	Encyclopédie des mots runiques
+1261	Ordre des runes, objets de base et bonus.
+1262	Vert : dans l’inventaire ou le cube
+1263	armes
+1264	épées
+1265	haches
+1266	masses
+1267	gourdins
+1268	marteaux
+1269	sceptres
+1270	dagues
+1271	lances
+1272	bâtons
+1273	baguettes
+1274	griffes
+1275	armures de torse
+1276	casques
+1277	boucliers
+1278	grimoires
+1279	En ville uniquement
+1280	Gardez le cube dans votre inventaire
+1281	Rangez d’abord l’objet en main
+1282	Ingrédients manquants
+1283	Échec du transfert
+1284	Espace insuffisant
+1285	Cube prêt
+1286	Vert : disponible   A: Remplir le cube
+1287	Remplir le cube ?
+1288	Les autres objets iront dans le coffre ou l’inventaire.
+1289	A: Remplir le cube   B: Annuler
+1290	Cadre vert : tous les ingrédients sont disponibles.
+1291	1. Choisissez un objet non magique du type indiqué.
+1292	2. Il faut exactement le nombre indiqué de châsses, toutes vides.
+1293	3. Prenez les runes du coffre dans votre inventaire.
+1294	4. Insérez les runes dans l’ordre, de gauche à droite.
+1295	La dernière active le mot. N’utilisez pas le cube.
+1296	Le niveau ne compte que pour équiper l’objet.
+1297	Vert : runes et support   A: Prendre les runes
+1298	Seules les runes sont déplacées. Vous choisissez le support.
+1299	Prendre les runes ?
+1300	A: Prendre les runes   B: Annuler
+1301	LB/RB : onglets. Sur la première recette, appuyez sur Haut pour y accéder.
+1302	Haut/bas : recette   Gauche/droite : objet   LB/RB : onglets   B: retour
+1303	Élites tuées
+1304	Champions
+1305	Uniques
+1306	Boss nommés
+1307	Aucun boss nommé enregistré pour le moment.
+1308	Clone de Diablo
+1309	Uber Diablo
+1310	Uber Baal
+1311	Uber Méphisto
+1312	Uber Izual
+1313	Uber Duriel
+1314	Élites nommées
+1315	Vie perdue
+1316	Mana dépensé
+1317	Oreilles collectées
+1318	Survie de justesse
+1319	Dégâts infligés
+1320	Coups critiques
+1321	Uniques trouvés
+1322	Runes trouvées
+1323	Meilleure rune
+1324	Joueurs tués
+1325	Morts du mercenaire
+1326	Profil du personnage
+1327	Équipement
+1328	Y: Exporter en PNG
+1329	PNG enregistré dans screenshots/profiles/
+1330	Échec de l’export PNG
+1331	A: Voir équipement
+1332	Haut/Bas: Objet   B: Retour
+1333	A: Page suivante
+1334	Durabilité : %d / %d
+1335	Gauche/droite ou LB/RB : onglets   Haut/bas : recette   B : retour
+1336	Le coffre est accessible uniquement en ville.
+1337	Hors de la ville, le surplus va dans l'inventaire.
+1338	Vert : inventaire ou cube   A : remplir le cube
+1339	Menu

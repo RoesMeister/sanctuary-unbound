@@ -245,7 +245,7 @@ static int nec_start(Player *p, int skill, int cost)
     switch (s->kind) {
     case SK_POISON_DAGGER:
         start_attack(p, skill);
-        p->mana -= cost;
+        spend_mana(p, cost);
         return 1;
     case SK_RAISE_SKELETON:
     case SK_RAISE_MAGE:
@@ -303,7 +303,7 @@ static int nec_start(Player *p, int skill, int cost)
     p->attack_skill = skill;
     p->hits_done = 0;
     play_skill_sound(p, s);
-    p->mana -= cost;
+    spend_mana(p, cost);
     if (!player_anim(p, MODE_SC)->ok) {
         cast_effect(p);
         return 1;
@@ -565,7 +565,7 @@ static int corpse_explosion(Player *p, const SkillDef *s, int lvl)
     int ids[64], n = units_enemies_near(x, y, r, ids, 64);
     for (int k = 0; k < n; k++) {
         int d = units_resist(ids[k], ELEM_NONE, phys) + units_resist(ids[k], ELEM_FIRE, fire);
-        int exp = player_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : d);
+        int exp = spell_hit_unit(p, ids[k], s_one_hit ? 1 << 20 : d);
         if (exp > 0)
             award_kill(p, ids[k], exp);
     }
@@ -590,7 +590,7 @@ static int poison_explosion(Player *p, const SkillDef *s, int lvl)
         missiles_effect("poisonexplosioncloud", x + 1.5f * cosf((float)k * 0.785f), y + 1.5f * sinf((float)k * 0.785f));
     int ids[64], n = units_enemies_near(x, y, 3.0f, ids, 64);
     for (int k = 0; k < n; k++)
-        if (units_poison(ids[k], roll(lo, hi), skill_elen(s, lvl), (int)(p - s_pl)))
+        if (units_poison(ids[k], mana_damage(roll(lo, hi)), skill_elen(s, lvl), (int)(p - s_pl)))
             poison_fx(ids[k]);
     return n + 1;
 }
@@ -684,6 +684,18 @@ static void nec_tick(Player *p)
         overlays_add("bonearmor_front", OV_AT_PLAYER, me, p->x, p->y, 4);
         overlays_add("bonearmor_back", OV_AT_PLAYER, me, p->x, p->y, 4);
     }
+    /* The ground animation continues between damage pulses. */
+    if (s_ticks % AURA_SHOW == 0) {
+        for (int k = 0; k < NEC_PETS; k++) {
+            int g = p->pets[k];
+            if (p->pet_kind[k] != PK_GOLEM || !units_pet_alive(g)) continue;
+            float x, y;
+            units_position(g, 1.f, &x, &y);
+            if (p->golem_fire > 0) aura_visual(SK_HOLY_FIRE, OV_AT_UNIT, g, x, y);
+            else if (units_pet_thorns(g) > 0) aura_visual(SK_THORNS, OV_AT_UNIT, g, x, y);
+            break;
+        }
+    }
     /* El gólem de fuego: Fuego sagrado (de nivel sumsk1calc) cada 2 segundos */
     if (p->golem_fire > 0 && --p->golem_next <= 0) {
         p->golem_next = NEC_GOLEM_PULSE;
@@ -707,11 +719,10 @@ static void nec_tick(Player *p)
             float ux, uy;
             units_position(ids[k], 1.0f, &ux, &uy);
             overlays_add("hit_holyfire", OV_AT_UNIT, ids[k], ux, uy, 0);
-            int exp = units_damage(ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], ELEM_FIRE, roll(lo, hi)));
+            int exp = units_damage(ids[k], s_one_hit ? 1 << 20 : mana_damage(units_resist(ids[k], ELEM_FIRE, roll(lo, hi))));
             if (exp > 0)
                 award_kill(p, ids[k], exp);
         }
-        overlays_add("aura_holyfire_back", OV_AT_UNIT, g, gx, gy, NEC_GOLEM_PULSE + 2);
     }
 }
 
@@ -723,6 +734,6 @@ static void nec_after_hit(Player *p, const SkillDef *s, int lvl, int target, int
     SkillCtx c = pctx(p);
     int lo, hi;
     skill_poison_syn(s, lvl, &c, &lo, &hi);
-    if (units_poison(target, roll(lo, hi), skill_elen(s, lvl), (int)(p - s_pl)))
+    if (units_poison(target, mana_damage(roll(lo, hi)), skill_elen(s, lvl), (int)(p - s_pl)))
         poison_fx(target);
 }

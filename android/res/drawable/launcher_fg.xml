@@ -1,0 +1,3 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/icon" android:insetLeft="14%" android:insetRight="12%"
+    android:insetTop="14%" android:insetBottom="12%"/>

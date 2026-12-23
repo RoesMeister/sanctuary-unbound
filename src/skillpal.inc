@@ -25,7 +25,6 @@
 #define HAMMER_STEP  (2.0f * PI_F / 32.0f)      /* radianes entre punto y punto */
 #define HAMMER_PITCH (9600.0f / 65536.0f / HAMMER_STEP) /* subtiles que se aleja por radián */
 #define HAMMER_END   (77.0f * HAMMER_STEP)      /* los puntos del camino (MAXPATHLEN - 1) */
-#define AURA_SHOW    4               /* ticks que se renueva el dibujo del aura */
 
 static int s_aura_debug = -1; /* D2_AURA_DEBUG: cada 5 s, lo que dan las auras y los bloqueos */
 
@@ -88,6 +87,15 @@ static const AuraLook *aura_look(int kind)
 }
 
 /* Lo que cuesta cada pulso: el maná de skills.txt sin el mínimo (Poder no gasta; Plegaria sí) */
+/* Renew past the next update. overlays_tick also runs on the tick of insertion. */
+static void aura_visual(int kind, int at, int id, float x, float y)
+{
+    const AuraLook *look = aura_look(kind);
+    if (!look) return;
+    if (look->front) overlays_add(look->front, at, id, x, y, AURA_SHOW + 1);
+    if (look->back) overlays_add(look->back, at, id, x, y, AURA_SHOW + 1);
+}
+
 static int aura_mana(const SkillDef *s, int lvl)
 {
     return ((s->mana + s->lvlmana * (lvl - 1)) << s->manashift) >> 8;
@@ -337,7 +345,7 @@ static void aura_pulse(Player *c, const SkillDef *s, int lvl, float r, int cost)
             } else {
                 overlays_add(s->kind == SK_HOLY_FIRE ? "hit_holyfire" : "holyshockhit", OV_AT_UNIT, ids[k], ux, uy, 0);
             }
-            int exp = player_hit_unit(c, ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], elem, roll(lo, hi)));
+            int exp = player_hit_unit(c, ids[k], s_one_hit ? 1 << 20 : cost > 0 ? mana_damage(units_resist(ids[k], elem, roll(lo, hi))) : units_resist(ids[k], elem, roll(lo, hi)));
             if (exp > 0)
                 award_kill(c, ids[k], exp);
             n++;
@@ -355,7 +363,7 @@ static void aura_pulse(Player *c, const SkillDef *s, int lvl, float r, int cost)
             float ux, uy;
             units_position(ids[k], 1.0f, &ux, &uy);
             overlays_add("sanctuaryknockback", OV_AT_UNIT, ids[k], ux, uy, 0);
-            int exp = player_hit_unit(c, ids[k], s_one_hit ? 1 << 20 : units_resist(ids[k], ELEM_MAG, roll(lo, hi)));
+            int exp = player_hit_unit(c, ids[k], s_one_hit ? 1 << 20 : cost > 0 ? mana_damage(units_resist(ids[k], ELEM_MAG, roll(lo, hi))) : units_resist(ids[k], ELEM_MAG, roll(lo, hi)));
             if (exp > 0)
                 award_kill(c, ids[k], exp);
             else
@@ -397,7 +405,7 @@ static void aura_pulse(Player *c, const SkillDef *s, int lvl, float r, int cost)
         break;
     }
     if (cost > 0 && n > 0) {
-        c->mana -= cost;
+        spend_mana(c, cost);
         c->aura_nomana = 1;
     } else {
         c->aura_nomana = 0;
@@ -425,14 +433,10 @@ static void aura_allies(void)
                 aura_outranked(c, s, lvl, &tmp))
                 continue;
             aura_give(&tmp, c, s, lvl);
-            const AuraLook *look = aura_look(s->kind);
-            if (look && look->front)
-                overlays_add(look->front, OV_AT_UNIT, ids[k], tmp.x, tmp.y, AURA_SHOW);
-            if (look && look->back)
-                overlays_add(look->back, OV_AT_UNIT, ids[k], tmp.x, tmp.y, AURA_SHOW);
+            aura_visual(s->kind, OV_AT_UNIT, ids[k], tmp.x, tmp.y);
         }
-        dru_spirit_give(&tmp); /* los espíritus del Druida */
-        war_aura_give(&tmp);   /* y los demonios del Brujo */
+        dru_spirit_give(&tmp, OV_AT_UNIT, ids[k]); /* los espíritus del Druida */
+        war_aura_give(&tmp, OV_AT_UNIT, ids[k]);   /* y los demonios del Brujo */
         AllyAura a;
         memset(&a, 0, sizeof a);
         a.dmg_pct = tmp.au_dmg_pct;
@@ -484,7 +488,6 @@ static void pal_auras_tick(void)
         SkillCtx x = pctx(c);
         float r = (float)skill_calc(s, SC_AURARANGE, lvl, &x);
         int cost = aura_mana(s, lvl);
-        const AuraLook *look = aura_look(s->kind);
         for (int oi = 0; oi < s_num_players; oi++) {
             Player *o = &s_pl[oi];
             float dx = o->x - c->x, dy = o->y - c->y;
@@ -493,10 +496,7 @@ static void pal_auras_tick(void)
                 continue;
             if (c->mana >= cost)
                 aura_give(o, c, s, lvl);
-            if (look && look->front)
-                overlays_add(look->front, OV_AT_PLAYER, oi, o->x, o->y, AURA_SHOW);
-            if (look && look->back)
-                overlays_add(look->back, OV_AT_PLAYER, oi, o->x, o->y, AURA_SHOW);
+            aura_visual(s->kind, OV_AT_PLAYER, oi, o->x, o->y);
         }
         if (--c->aura_next <= 0) {
             c->aura_next = s->perdelay > 5 ? s->perdelay : 5;
@@ -505,8 +505,8 @@ static void pal_auras_tick(void)
     }
     for (int i = 0; i < s_num_players; i++) /* los espíritus del Druida */
         if (s_pl[i].state < PS_DYING) {
-            dru_spirit_give(&s_pl[i]);
-            war_aura_give(&s_pl[i]);
+            dru_spirit_give(&s_pl[i], OV_AT_PLAYER, i);
+            war_aura_give(&s_pl[i], OV_AT_PLAYER, i);
         }
     aura_allies();
     if (s_aura_debug && s_ticks % (5 * TICK_RATE) == 0)
@@ -539,7 +539,7 @@ static void pal_thorns(Player *p, int attacker, int dmg)
     overlays_add("hit_thorns", OV_AT_UNIT, attacker, x, y, 0);
     audio_play_name("paladin_thorns_hit", x, y);
     int back = units_resist(attacker, ELEM_NONE, dmg * p->au_thorns / 100 + p->au_thorns_flat);
-    int exp = units_damage(attacker, s_one_hit ? 1 << 20 : back);
+    int exp = player_hit_unit(p, attacker, s_one_hit ? 1 << 20 : back);
     if (exp > 0)
         award_kill(p, attacker, exp);
 }
@@ -654,7 +654,7 @@ static int pal_start(Player *p, int skill, int cost)
         p->cast_target = -1;
         p->hits_done = 0;
         play_skill_sound(p, s);
-        p->mana -= cost;
+        spend_mana(p, cost);
         if (!player_anim(p, MODE_SC)->ok) {
             cast_effect(p);
             return 1;
@@ -664,7 +664,7 @@ static int pal_start(Player *p, int skill, int cost)
     default:
         return 0;
     }
-    p->mana -= cost;
+    spend_mana(p, cost);
     return 1;
 }
 
@@ -937,7 +937,7 @@ static void pal_tick(Player *p)
         if (units_alive_enemy(t)) {
             overlays_add("handofgod", OV_AT_UNIT, t, x, y, 0);
             skill_elem_syn(s, lvl, &c, &lo, &hi);
-            int exp = player_hit_unit(p, t, s_one_hit ? 1 << 20 : units_resist(t, ELEM_LTNG, roll(lo, hi)));
+            int exp = spell_hit_unit(p, t, s_one_hit ? 1 << 20 : units_resist(t, ELEM_LTNG, roll(lo, hi)));
             if (exp > 0)
                 award_kill(p, t, exp);
         }

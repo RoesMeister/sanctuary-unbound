@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">Choose your own uncompressed data.zip. The game will copy it to private app storage.</string>
+    <string name="failed">Import failed. Check free space and the data/global and data/local folders in your uncompressed ZIP.</string>
+    <string name="update_apk">Download the update from GitHub? Open the APK in Downloads to install. Cancel to keep playing.</string>
+</resources>

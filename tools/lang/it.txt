@@ -895,7 +895,30 @@
 894	In attesa del giocatore %d
 895	Per la rete locale, apri il gioco con d2port-servidor
 
+896	Questo mercenario non può usare scudi
+897	Rivolgiti a un reclutatore per resuscitare il mercenario
+898	Lancia o arma in asta
+899	Scudo (non disponibile)
+900	Velocità camminata
+901	Velocità corsa
+902	Senza vigore
+903	Solo %s
+904	Identificazione
+905	Senza identificazione
+906	Dimensione dettagli oggetti
+907	Identifica oggetti
+908	Non identificato
+909	Oggetto non identificato
+910	Oggetto identificato
+911	Oggetti identificati
+912	Tutti gli oggetti sono identificati
+913	Nessuna pergamena di identificazione nell'inventario
+914	A: Prendi  X: Identifica  RB: Getta  B: Chiudi
 915	MODALITÀ DIO
+916	Testo bottino
+917	Nascondi bottino
+918	Dimensione minimappa
+919	Colori mappa alternativi
 920	FILTRO BOTTINO
 921	MOSTRA SEMPRE EQUIPAGGIAMENTO CON INCASTRI
 922	CATTURA SCHERMATA
@@ -1236,3 +1259,99 @@
 1241	La morte è definitiva. Non potrai risorgere.
 1242	Hardcore e Softcore hanno forzieri condivisi separati.
 1243	Crea personaggio Hardcore
+1244	Nessuna usura
+1245	Registrato per sempre per tutti
+1246	A: Attiva   B: Annulla
+1247	Aiuti usati
+1248	Niente PE né bottino salvo oggetti missione.
+1249	PE e danni degli attacchi con mana dimezzati.
+1250	Nessun bonus alla corsa.
+1251	Oro a terra ridotto del 10%.
+1252	No: oro a terra ridotto del 25%.
+1253	BATTERIA
+1254	Mostra l’icona e la percentuale della batteria.
+1255	SCALA
+1256	Nitido
+1257	Pixel esatti
+1258	Morbido
+1259	Per pixel quadrati in modalità Pixel esatti, imposta la curvatura CRT a zero.
+1260	Enciclopedia delle parole runiche
+1261	Ordine delle rune, oggetti base e bonus.
+1262	Verde: in inventario o nel cubo
+1263	armi
+1264	spade
+1265	asce
+1266	mazze
+1267	randelli
+1268	martelli
+1269	scettri
+1270	pugnali
+1271	lance
+1272	bastoni
+1273	verghe
+1274	artigli
+1275	armature
+1276	elmi
+1277	scudi
+1278	grimori
+1279	Solo in città
+1280	Tieni il cubo nell’inventario
+1281	Riponi prima l’oggetto in mano
+1282	Ingredienti mancanti
+1283	Trasferimento fallito
+1284	Spazio insufficiente
+1285	Cubo pronto
+1286	Verde: disponibile   A: Riempi cubo
+1287	Riempire il cubo?
+1288	Gli altri oggetti andranno nel forziere o nell’inventario.
+1289	A: Riempi cubo   B: Annulla
+1290	Bordo verde: tutti gli ingredienti disponibili.
+1291	1. Scegli un oggetto non magico del tipo indicato.
+1292	2. Il numero di incavi deve essere esatto e devono essere vuoti.
+1293	3. Sposta le rune dal forziere all’inventario.
+1294	4. Inserisci le rune in ordine, da sinistra a destra.
+1295	L’ultima attiva la parola. Non usare il cubo.
+1296	Il livello conta solo per equipaggiare l’oggetto.
+1297	Verde: rune e base   A: Prendi rune
+1298	Si spostano solo le rune. Scegli tu la base.
+1299	Prendere le rune?
+1300	A: Prendi rune   B: Annulla
+1301	LB/RB: schede. Premi su dalla prima ricetta per scegliere la scheda.
+1302	Su/giù: ricetta   Sin./des.: oggetto   LB/RB: schede   B: indietro
+1303	Élite uccise
+1304	Campioni
+1305	Unici
+1306	Boss con nome
+1307	Nessun boss con nome registrato.
+1308	Clone di Diablo
+1309	Uber Diablo
+1310	Uber Baal
+1311	Uber Mefisto
+1312	Uber Izual
+1313	Uber Duriel
+1314	Élite con nome
+1315	Vita persa
+1316	Mana consumato
+1317	Orecchie raccolte
+1318	Vita minima
+1319	Danni inflitti
+1320	Colpi critici
+1321	Unici trovati
+1322	Rune trovate
+1323	Runa più alta
+1324	Giocatori uccisi
+1325	Morti del mercenario
+1326	Profilo personaggio
+1327	Equipaggiamento
+1328	Y: Esporta PNG
+1329	PNG salvato in screenshots/profiles/
+1330	Esportazione PNG non riuscita
+1331	A: Esamina equip.
+1332	Su/Giù: Oggetto   B: Indietro
+1333	A: Pagina seguente
+1334	Durata: %d / %d
+1335	Sinistra/destra o LB/RB: schede   Su/giù: ricetta   B: indietro
+1336	Il forziere è accessibile solo in città.
+1337	Fuori città, gli oggetti in più vanno nell'inventario.
+1338	Verde: inventario o cubo   A: Riempi cubo
+1339	Menu

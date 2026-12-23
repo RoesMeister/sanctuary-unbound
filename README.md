@@ -4,11 +4,12 @@
 
 Choose **one** package for your device. If you're updating, **back up your entire `save/` folder first**.
 
-| Platform | Download v0.602 |
+| Platform | Download v0.603 |
 | --- | --- |
-| Windows x64 | [Sanctuary-Unbound-v0.602-Windows.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.602/Sanctuary-Unbound-v0.602-Windows.zip) |
-| Linux Desktop x86-64 (experimental) | [Sanctuary-Unbound-v0.602-Linux-x86_64.tar.gz](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.602/Sanctuary-Unbound-v0.602-Linux-x86_64.tar.gz) |
-| PortMaster ARM64 | [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.602/sanctuaryunbound.zip) |
+| Windows x64 | [Sanctuary-Unbound-v0.603-Windows.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Windows.zip) |
+| Linux Desktop x86-64 (experimental) | [Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz) |
+| PortMaster ARM64 | [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/sanctuaryunbound.zip) |
+| Android ARM64 (experimental) | [Android 8+ APK](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) · [Setup](docs/install/INSTALL.md#android-arm64-experimental) |
 
 > **Installing manually?** Ignore the two files starting with `Reimagined-Port`. They contain the same game builds under the old names so older automatic updaters can still find them.
 
@@ -16,11 +17,21 @@ Choose **one** package for your device. If you're updating, **back up your entir
 
 **Sanctuary Unbound** (formerly Diablo II Reimagined) is an unofficial Diablo II port designed for controllers. Play solo, share a screen with friends or connect PCs and handhelds over your local network. The port is based on [d2port](https://github.com/rodrireddev/d2r-re-imagination) and requires game data from your own copy of **Diablo II: Resurrected**.
 
-[Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Release notes for v0.602](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.602) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
+[Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Release notes for v0.603](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.603) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
 
-**Known LAN issue.** Moving far apart can cause a disconnect. If this happens, please include the matching lan-host and lan-guest logs from the game folders.
+**LAN cross-play tested on four devices in one session** — Windows, PortMaster, Android and a Lenovo Legion Go running SteamOS. Use v0.603 on every device and connect before starting. On the Legion Go, explicitly select **Enable Steam Input** in the game's Steam controller properties.
 
-## Highlights in v0.602
+## Highlights in v0.603
+
+- **Android preview** with landscape touch controls and physical controller support.
+- **Original automap graphics** on the full and corner maps. [Add missing files without rebuilding your desktop or PortMaster ZIP](docs/install/INSTALL.md#original-automap-graphics).
+- **Smoother split-screen transitions**, widescreen HUD improvements, three video scaling modes and a fix for a LAN desync when players move apart.
+- **Singleplayer crafting guides** in the Horadric Cube and stash. Check ingredients and move them into place before crafting.
+- **Shareable character profiles and Hardcore memorials**, equipment inspection, expanded statistics, improved summons and gameplay assist balancing.
+
+[All changes in v0.603](docs/release-v0603.md) · [Controls and gameplay settings](docs/install/INSTALL.md#first-launch-and-controls)
+
+### More features
 
 | Spot valuable drops | Check a character’s progress |
 | --- | --- |
@@ -31,7 +42,7 @@ Choose **one** package for your device. If you're updating, **back up your entir
 - **Potion belts** refill from your inventory. Each column has its own timer, so one spare potion only starts one refill.
 - **[Xbox, Nintendo and PlayStation controllers](docs/install/INSTALL.md#default-face-buttons)** use consistent button positions across layouts. The right button confirms and the bottom button goes back. Choose dual-stick, single-stick or stickless controls.
 
-[Controls and gameplay settings](docs/install/INSTALL.md#first-launch-and-controls) · [All changes in v0.602](docs/release-v0602.md#changes-since-v0601)
+[Previous release notes](docs/release-v0602.md#changes-since-v0601)
 
 ## Platforms
 
@@ -40,8 +51,9 @@ Choose **one** package for your device. If you're updating, **back up your entir
 | Windows x86-64 | Beta | [Windows guide](docs/install/INSTALL.md#windows-pc) |
 | PortMaster ARM64 handhelds | Beta, varies by device and firmware | [Handheld guide](docs/install/INSTALL.md#portmaster-handheld) |
 | Linux Desktop x86-64 | Experimental | [Linux guide](docs/install/INSTALL-LINUX.md) |
+| Android ARM64 | Experimental | [Android guide](docs/install/INSTALL.md#android-arm64-experimental) |
 
-Linux desktop gameplay, controllers, audio, display modes, recording, LAN and the full update process still need testing on real hardware. macOS and Android builds are under consideration.
+Linux Desktop and Android remain experimental. Feedback on other devices, controllers and updates is welcome.
 
 ### PortMaster handhelds
 

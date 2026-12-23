@@ -609,6 +609,9 @@ static void draw_raw(int x, int y, const char *s, int scale, uint8_t color)
 
 /* Sentences with button names in running text need explicit context. A bare
    'A' in an item name or 'JOIN A GAME' is not a controller prompt. */
+static int s_guide_buttons;
+void font_guide_buttons(int enabled) { s_guide_buttons = enabled; }
+
 static int button_sentence(const char *s)
 {
     static const char *const keys[] = {
@@ -661,6 +664,18 @@ static const char *screen_text(const char *text, char *out, size_t cap)
                     if (sentence < 0)
                         sentence = button_sentence(s);
                     prompt = sentence;
+                }
+                if (s_guide_buttons && (buttons[i].action == 4 || buttons[i].action == 5)) {
+                    int right = buttons[i].action == 5;
+                    word = input_keyboard_hint(buttons[i].action);
+                    if (!word) {
+                        int style = input_mapping_style();
+                        word = style == PAD_PLAYSTATION ? (right ? "R1" : "L1") :
+                               style == PAD_NINTENDO ? (right ? "R" : "L") : (right ? "RB" : "LB");
+                    }
+                    count = n;
+                    len = strlen(word);
+                    break;
                 }
                 if (prompt) {
                     word = input_keyboard_hint(buttons[i].action);

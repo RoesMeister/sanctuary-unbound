@@ -1,0 +1,5 @@
+<resources>
+    <string name="instructions">압축하지 않은 data.zip을 선택하세요. 앱 전용 저장소로 복사됩니다.</string>
+    <string name="failed">가져오기에 실패했습니다. 여유 공간과 무압축 ZIP 안의 data/global 및 data/local 폴더를 확인하세요.</string>
+    <string name="update_apk">GitHub에서 업데이트를 다운로드할까요? 다운로드 폴더에서 APK를 열어 설치하세요. 취소하면 게임을 계속합니다.</string>
+</resources>

@@ -160,7 +160,8 @@ int dc6_load(const uint8_t *data, size_t size, Sprite *out)
     int32_t version = rb_i32(&r);
     rb_skip(&r, 12); /* flags, codificación, terminador */
     int32_t dirs = rb_i32(&r), fpd = rb_i32(&r);
-    if (r.err || version != 6 || dirs <= 0 || fpd <= 0 || dirs > 64 || fpd > 1024)
+    if (r.err || version != 6 || dirs <= 0 || fpd <= 0 || dirs > 64 ||
+        fpd > (dirs==1 ? 2048 : 1024) || (size_t)dirs * fpd > (size-24)/4)
         return -1;
 
     int n = dirs * fpd;
