@@ -100,7 +100,9 @@ Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunboun
 - **Capture gameplay.** Use the pause menu to take screenshots or record short gameplay clips on supported setups.
 - **Create a character at the campfire.** Browse classes in an in-engine selection scene with animated sprites and an on-screen keyboard.
 
-| Shared screen | Split screen |
+[See how four-player co-op splits into three views when one player opens their inventory](docs/screenshots/README.md#four-player-local-co-op).
+
+| Four players together | Four views with two inventories open |
 | --- | --- |
 | ![Four local players together in camp](docs/screenshots/four-player-shared.png) | ![Four independent views with inventories open](docs/screenshots/four-player-split.png) |
 

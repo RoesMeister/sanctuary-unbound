@@ -12,15 +12,25 @@ The green beam marks a set item. The other drops show how a rare item, a unique 
 
 ## Character records
 
-Highlight a single-player save and open **Stats**. Use left and right to switch between **Character**, **Lifetime statistics** and **Death history**. The lifetime page tracks kills, play time, distance traveled, deaths and your biggest hits dealt and survived.
+Highlight a single-player save and open **Stats**. Use left and right to switch between **Character**, **Lifetime statistics** and **Death history**. Use up and down to turn pages within a tab.
 
-![A test Barbarian with 345 kills, 14 hours 38 minutes played and 12.34 km traveled](lifetime-statistics.png)
+**Lifetime statistics** shows your closest call, total damage, critical hits, runes found and more. Turn the page to see how often you defeated each boss or named elite. Names appear after your first kill. Choose **Export PNG** to [save a shareable card](#shareable-character-cards).
+
+![Asgar's lifetime statistics in v0.603, including his closest call at 3 life and his highest rune, Sur](lifetime-statistics.png)
+
+![Kill counts for act bosses, champions and named elites on the next page](named-kills.png)
+
+On the **Character** tab, choose **Inspect gear** to see the properties of each equipped item. Select either screenshot for a closer look.
+
+| Attributes and equipment | Inspecting the Steel long sword |
+| --- | --- |
+| [![Base attributes, bonuses, resistances and equipped items](character-gear.png)](character-gear.png) | [![Steel's damage, requirements and bonuses](inspect-gear.png)](inspect-gear.png) |
 
 ## Hardcore memorial
 
-Selecting a fallen Hardcore character opens their record. This simulated death shows the final screenshot, attacker, attack, damage, date and time. The character can no longer resume play.
+Select a fallen Hardcore hero to see the final screenshot and fatal hit. You can still inspect their gear under **Character** and browse **Monsters killed**. This example uses a simulated death.
 
-![Example Hardcore memorial for Aldric with a screenshot and a summary of the fatal hit](hardcore-memorial.png)
+![Asgar's Hardcore memorial after Andariel dealt 131 damage with Poison Spray](hardcore-memorial.png)
 
 ## Shareable character cards
 
@@ -64,11 +74,15 @@ We played one session across Windows, PortMaster, SteamOS and Android. The Andro
 
 ## Four-player local co-op
 
-Four players share a view when they stay close together.
+These v0.603 screenshots show the same four characters in camp. When everyone stays close together, all four share one view.
 
 ![Four new local co-op characters in the shared Rogue Encampment view](four-player-shared.png)
 
-Separate views let players use inventory panels independently. This test screenshot shows the four-way split with two inventories open.
+One player opens their inventory. The right half splits, while the two players on the left keep sharing a view.
+
+![Three views with one inventory open at the top right and two players sharing the left half](four-player-three-views.png)
+
+A second player opens their inventory on the left. Both players on the bottom can keep playing independently.
 
 ![Four-way split-screen test in the Rogue Encampment with two inventory panels open](four-player-split.png)
 
