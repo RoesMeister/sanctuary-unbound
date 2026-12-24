@@ -64,10 +64,28 @@ Guests join at the party’s current point in the story. They keep loot, gold, X
 
 If the starting player leaves, the next local player on the host device takes over session controls. The party keeps its current world and quest progress. Taking over never replaces the world or writes it into the successor’s campaign.
 
+## One build for Classic and Resurrected
+
+**Current status.** The standard release still requires Diablo II: Resurrected data. The separate OG D2 test build imports game files from an English Diablo II 1.14b installation with Lord of Destruction (LoD) into `data.zip`. It runs without Resurrected files.
+
+- **One download per platform.** Bring OG D2 support into the main build. Detect Classic + LoD or Resurrected data at startup, whether packed in `data.zip` or supplied as loose files. Explain what to fix if files are missing or the two editions are mixed in one folder.
+- **Match features to the files available.** Use each player’s own graphics, audio and translations. Offer the seven original expansion classes with Classic + LoD data. Keep Warlock, Terror Zones and other edition-specific features available only where supported.
+- **Protect characters and stashes.** Check compatibility before loading or joining. Explain which characters or items are incompatible and leave the original saves untouched.
+- **Expand Classic testing.** Verify all five acts, NPC dialogue, cinematics and additional languages on PC and handhelds. Explore reading MPQ archives directly as an alternative to conversion.
+
+### Mixed-edition LAN cross-play
+
+**Experimental, not yet playable.** With the current LAN design, each device runs the simulation independently. Classic and Resurrected use different game tables, so the first mixed test failed its synchronization check at tick 25.
+
+A prototype lets the host run the simulation while the guest sends movement input. Two processes on one PC matched all 800 snapshots in each direction, with each edition taking a turn as host. The host reached the Blood Moor. The guest received player and monster data without rendering a playable view.
+
+1. **Build the guest view.** Draw the host’s world using local assets. Keep controls responsive and smooth out movement between updates.
+2. **Agree on shared content in the lobby.** Limit mixed sessions to compatible classes, gear and modes. Keep game files on each player’s device.
+3. **Synchronize gameplay.** Let the host resolve combat, summons, loot and quests. Test saving, joining mid-game and reconnecting, including local split-screen guests.
+4. **Verify on real devices.** Test both host choices across PC and handhelds. Check bandwidth, memory use and performance on 1 GB devices before enabling mixed play in the regular menu.
+
 ## Ideas to explore
 
-- **Classic + LoD and Resurrected in the same LAN session.** The experimental OG D2 build imports English Classic 1.14b and Lord of Destruction MPQs into `data.zip`. Separate same-data tests passed on one PC. In a mixed test, the two clients connected but disagreed on unit health and random state before anyone moved. The first sync check failed at tick 25 with either host. Keep the two editions separate until both simulate the same world. Verify movement, combat, loot, quests and saves with both host choices on real devices, including a handheld.
-- **Classic data import.** Test the full campaign, NPC dialogue, cinematics and additional languages. Investigate reading MPQs directly. The standard release still requires Resurrected data.
 - **More platforms.** Investigate a macOS build and test packaging, controller support and performance.
 - **Borrow or transfer a character over LAN.** In the character picker, browse characters offered by another device on the local network. The owner gets a **Borrow / Transfer / Decline** prompt. **Borrow** lets a guest play their character on the host's TV, including split-screen, while their handheld can be off. When the session ends, the host keeps the temporary save and prompts the guest to reopen the game on their device. Sync XP, inventory and personal stash back, keeping the guest’s own campaign intact, then remove the temporary character from the host's list once the handoff is confirmed. Keep the original save on the owner's device until sync succeeds. **Transfer** permanently moves the character to the receiving player profile after the destination confirms it saved the character. The host can also use this flow while setting up a solo session. Shared stash contents stay with the host's game.
 - **Sync your own character across devices.** Pick up where you left off when moving between your PC and handheld. Explore local-network sync with a clear choice if both devices have played the character since the last sync.
