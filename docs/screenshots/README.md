@@ -52,7 +52,7 @@ Choose a saved character or select the campfire card to create one.
 
 ![Character selection with four saved characters and the Create New Character card](character-select.png)
 
-Choose a class at the campfire before entering a name.
+Choose a class with left and right. Use up and down to choose Softcore or Hardcore before entering a name.
 
 ![A new Amazon selected at the campfire](campfire-creation.png)
 
@@ -88,7 +88,9 @@ A second player opens their inventory on the left. Both players on the bottom ca
 
 ## Controls and languages
 
-![The in-game gamepad diagram with its controls labelled](controller-layout.png)
+The Xbox layout uses B to confirm and A to go back. [Compare Nintendo, PlayStation and Xbox controls](../install/INSTALL.md#first-launch-and-controls).
+
+![Xbox controls showing B for interaction and A for back](controller-layout.png)
 
 ![The language selection menu](language-menu.png)
 

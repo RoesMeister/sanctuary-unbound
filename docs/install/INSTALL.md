@@ -263,7 +263,7 @@ The archive uses the ZIP Store method. This option bundles your files for copyin
 
 If the map already shows blue rivers, paths and detailed walls, you can skip this step. Older exports may only show simple outlines. The port falls back to those outlines if the map table or main graphics file is missing.
 
-![Detailed automap with the river, paths and waypoint in the Rogue Encampment](../screenshots/automap.png)
+![Detailed automap with the river, paths and waypoint in the Rogue Encampment](automap.png)
 
 ### Add the files alongside an existing data.zip
 
@@ -396,9 +396,15 @@ In the pause menu, choose **Record Gameplay**, return to the game, and then choo
 
 ## First launch and controls
 
-Select a saved character or the campfire card to create one. Open **Controls** to check your assigned buttons. The controller diagram below shows an example layout. If you have only one stick or no sticks, choose the corresponding layout under **Button Mapping**.
+Select a saved character or choose the campfire to create one. On the class selection screen, use left and right to change class and up and down to switch between Softcore and Hardcore.
 
-![Controller diagram showing the actions assigned to each button](controller-layout.png)
+Open **Controls** to check your assigned buttons. The diagrams below show the default positions. If you have one stick or no sticks, choose the corresponding layout under **Button Mapping**.
+
+| Xbox (desktop default) | Nintendo (PortMaster default) | PlayStation |
+| --- | --- | --- |
+| [![Xbox controller with B for interact](controller-layout.png)](controller-layout.png) | [![Nintendo controller with A for interact](controller-nintendo.png)](controller-nintendo.png) | [![PlayStation controller with Circle for interact](controller-playstation.png)](controller-playstation.png) |
+
+Select a diagram to see it at full size. The right button confirms and the bottom button goes back on all three layouts.
 
 ### Android touch controls (experimental)
 
@@ -423,6 +429,10 @@ Use the physical position to find an action when switching controllers. Custom m
 
 You can play solo or share one keyboard between two players in local co-op. Keyboard controls are still experimental.
 
+Open **Controls → Keyboard** to view or change the bindings for each player.
+
+![Keyboard settings for Player 1 with the default WASD layout](keyboard-layout.png)
+
 In the local co-op lobby, press **Enter** for the WASD layout. When the next player slot is ready, press **Right Ctrl** or **numpad Enter** for the arrow-key layout. Each layout can be assigned to one player at a time.
 
 | Default controls | WASD layout | Arrow-key layout |
@@ -438,6 +448,8 @@ In the local co-op lobby, press **Enter** for the WASD layout. When the next pla
 ### Character statistics and Hardcore
 
 On the single-player **Choose Character** screen, highlight a save and press the top face button for **Stats**. Use left and right to check attributes, lifetime records and death history. In game, compare your base attributes with equipment bonuses and check the four skills in your active set.
+
+![Choose Character with a saved Barbarian highlighted and the Stats shortcut at the bottom](character-select.png)
 
 **Hardcore death is permanent.** Check the confirmation before starting. Selecting a fallen hero opens their memorial. Hardcore and regular characters have separate shared stashes.
 

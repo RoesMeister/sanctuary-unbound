@@ -4,13 +4,13 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 
 **First install?** Export the game data once on a Windows PC. Choose [loose files](#4-install-on-your-platform) for the simplest setup or [one data.zip](#optional-single-file-game-data) for an easier transfer. Windows, Linux and PortMaster support both methods. **Android requires an uncompressed ZIP.** [Follow the Android instructions](#android-arm64-experimental).
 
-[Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](INSTALL-LINUX.md) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Android](#android-arm64-experimental) · [Automap](#original-automap-graphics) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
+[Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](../../docs/install/INSTALL-LINUX.md) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Android](#android-arm64-experimental) · [Automap](#original-automap-graphics) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
 
 **Two different ZIPs** — The release archive contains the port. You create `data.zip` yourself from your game files. Never rename the release archive to `data.zip`.
 
 ## 1. Get the software
 
-- Install your own copy of Diablo II: Resurrected on the PC you will use for the export. [Diablo II: Resurrected on Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected)
+- Install your own PC copy of Diablo II: Resurrected from [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both versions work with the same export steps. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali.
 - Download the Windows build of CASC Modern from the author's release page. The steps below use version 0.4.0. [CASC Modern releases](https://github.com/TrayHard/casc-modern/releases)
 - For a handheld, install PortMaster if your firmware does not already have it. [Official PortMaster setup guide](https://portmaster.games/installation/installing-portmaster/)
 - Open [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) and expand **Assets**. Choose one download below. The examples use v0.603. For later releases, use the version number shown there.
@@ -27,13 +27,14 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 ## 2. Open your copy of Resurrected
 
 1. Close Diablo II: Resurrected.
+   If you installed it through Steam, right-click the game in your Library and choose **Manage → Browse local files** to find the folder for step 3.
 2. Open CASC Modern and select **Open storage…**.
 3. Select the game installation folder itself, where you can see both `.build.info` and `Data`. The app will then show a virtual folder tree.
 4. Open `data` and locate `global`, `local` and `hd`. On some installations these appear under `data/data`.
 
-![CASC Modern with Open storage, the folder tree and the Windows export folders highlighted](casc-raw-overview.png)
+![CASC Modern with Open storage, the folder tree and the Windows export folders highlighted](../../docs/install/casc-raw-overview.png)
 
-![The Data folder and .build.info file in the installed game directory](resurrected-install-folder.png)
+![The Data folder and .build.info file in the installed game directory](../../docs/install/resurrected-install-folder.png)
 
 ## 3. Export the folders
 
@@ -47,7 +48,7 @@ Create an empty folder on your PC, for example `C:\Sanctuary Unbound\data`. This
 | `data/hd/global/sfx` (optional) | `hd/global/sfx/` |
 | `data/hd/ui` (optional) | `hd/ui/` |
 
-![CASC Modern showing Export folder in the context menu and its location next to the file list](casc-menu-overview.png)
+![CASC Modern showing Export folder in the context menu and its location next to the file list](../../docs/install/casc-menu-overview.png)
 
 The legacy folders are the base installation. With the optional HD folders omitted, the port uses the available legacy game data and may fall back on graphics or audio. The HD Excel folder provides updated game tables. The two optional Warlock sprite files are listed separately below.
 
@@ -152,18 +153,18 @@ data.zip
 
 ### Linux Desktop (experimental)
 
-Follow the [Linux setup guide](INSTALL-LINUX.md). Put the same data beside `Sanctuary Unbound.sh`.
+Follow the [Linux setup guide](../../docs/install/INSTALL-LINUX.md). Put the same data beside `Sanctuary Unbound.sh`.
 
 **Legion Go on SteamOS** — Before launching, open the game's **Properties → Controller** in Steam and explicitly select **Enable Steam Input**. The default setting gave partial control in testing.
 
-![Where to put loose data or data.zip on a handheld and Windows](install-layout.svg)
+![Where to put loose data or data.zip on a handheld and Windows](../../docs/install/install-layout.svg)
 
 **Game cannot find its files?** Check for an extra directory. The correct path is `data/global/palette/act1/pal.dat`, including inside the ZIP. Avoid `data/data/global/`. On handheld, open `log.txt` in your [port folder](#portmaster-handheld).
 
 ## Optional Steam shortcut and artwork
 
 1. Open the Steam desktop client. Choose **Games → Add a Non-Steam Game to My Library**.
-2. Choose **Browse**, select `Sanctuary Unbound.exe` on Windows or `Sanctuary Unbound.sh` on Linux, then choose **Add Selected Programs**. On Linux, [use the native launcher](INSTALL-LINUX.md) with Proton disabled.
+2. Choose **Browse**, select `Sanctuary Unbound.exe` on Windows or `Sanctuary Unbound.sh` on Linux, then choose **Add Selected Programs**. On Linux, [use the native launcher](../../docs/install/INSTALL-LINUX.md) with Proton disabled.
 3. In the Steam Library, open the shortcut's **Properties** if you want to rename it to **Sanctuary Unbound**. Keep the shortcut pointed at the Windows executable or Linux launcher in your permanent installation folder. [Steam Support instructions](https://help.steampowered.com/en/faqs/view/4B8B-9697-2338-40EC)
 4. Use the images in **Steam Artwork**. In the Library grid, right-click the game tile and use **Manage → Set custom artwork**. Choose **Library Cover.png** for the tall cover or **Library Tile.png** for a wide tile.
 5. On the game's Library page, right-click the header area and use the custom background and logo options. Choose **Library Background.png** and **Library Logo.png**.
@@ -200,7 +201,7 @@ Close the game and back up the entire `save/` folder to a separate location. If 
 
 The Windows build keeps the original backup name. If you have existing saves and no `save-backup-v0.600/` folder, the game copies the contents of `save/`, including loot filter profiles, into `save-backup-v0.600/`. This copy is never refreshed. Custom `D2_SAVE_DIR` locations are excluded. Linked folders are not traversed. Check the backup before relying on it. If needed, close the game, keep the current folder separately and copy the backup files into an empty `save/`. A failed backup is logged in `d2port.log`.
 
-**Linux Desktop (experimental)** — Update in place and keep `save/`, `data/` and `data.zip`. Make a manual backup. See [Linux update requirements](INSTALL-LINUX.md#updates).
+**Linux Desktop (experimental)** — Update in place and keep `save/`, `data/` and `data.zip`. Make a manual backup. See [Linux update requirements](../../docs/install/INSTALL-LINUX.md#updates).
 
 **Moving to another folder** — Close the game, install the full archive and copy your entire old `save/` folder and game data into the new installation. Never merge occupied slots. Verify characters, settings and shared stash before retiring the old folder. For fresh artwork or updated guides, extract the full archive. Automatic updates only refresh program components.
 
@@ -226,7 +227,7 @@ You can copy a single `data.zip` to your device instead of copying the exported 
 .\pack-game-data.ps1 -DataDirectory 'C:\Sanctuary Unbound\data' -OutputDirectory 'C:\Sanctuary Unbound'
 ```
 
-![PowerShell example showing the source folder, output folder and finished data.zip](pack-data.svg)
+![PowerShell example showing the source folder, output folder and finished data.zip](../../docs/install/pack-data.svg)
 
 In this example the result is `C:\Sanctuary Unbound\data.zip`. If that file already exists, the script stops. Keep your previous ZIP somewhere safe or choose another output folder.
 
@@ -261,6 +262,8 @@ The archive uses the ZIP Store method. This option bundles your files for copyin
 ## Original automap graphics
 
 If the map already shows blue rivers, paths and detailed walls, you can skip this step. Older exports may only show simple outlines. The port falls back to those outlines if the map table or main graphics file is missing.
+
+![Detailed automap with the river, paths and waypoint in the Rogue Encampment](../../docs/install/automap.png)
 
 ### Add the files alongside an existing data.zip
 
@@ -312,13 +315,13 @@ Create an empty folder, for example `C:\Games\Cutscenes`. In File Explorer, enab
 
 Copy the three files side by side. Leave the act folders in your original export.
 
-![Matching WEBM and FLAC files go into FFmpeg. Only the resulting MPG goes into the loose video folder.](convert-video.svg)
+![Matching WEBM and FLAC files go into FFmpeg. Only the resulting MPG goes into the loose video folder.](../../docs/install/convert-video.svg)
 
 ### 2. Open a terminal in that folder
 
 Click the **address bar** at the top of the folder showing those three files (or press **Alt+D**). Type `cmd` and press **Enter**. In the window that opens, type `dir /b` and press Enter. You should see all three names, in any order.
 
-![Press Alt+D in the folder, enter cmd, then run dir /b to check the three files](cutscene-terminal.svg)
+![Press Alt+D in the folder, enter cmd, then run dir /b to check the three files](../../docs/install/cutscene-terminal.svg)
 
 If any are missing, check the folder and spelling before continuing. You can also open `powershell` there and use `Get-ChildItem -Name` instead.
 
@@ -361,7 +364,7 @@ Create missing folders and copy only the MPG. Keep it outside `data.zip` even if
 | PortMaster | `ports/sanctuaryunbound/data/global/video/act02start.mpg` on your games card |
 | Windows or Linux | `data/global/video/act02start.mpg` inside the folder containing the game launcher |
 
-![Copy the finished MPG beside the other movies in the loose video folder on the card](cutscene-copy.svg)
+![Copy the finished MPG beside the other movies in the loose video folder on the card](../../docs/install/cutscene-copy.svg)
 
 ### 6. Repeat for the other movies
 
@@ -386,22 +389,28 @@ Keep the finished filenames lowercase. All seven MPG files go directly into the 
 Screenshots and ordinary gameplay work without FFmpeg. MP4 recording uses FFmpeg to encode video and game audio.
 
 - **Windows.** Follow the Windows build links on the [official FFmpeg download page](https://ffmpeg.org/download.html). Choose a build with H.264 (libx264) and AAC support. Extract the archive and copy `bin/ffmpeg.exe` next to `Sanctuary Unbound.exe`. No system-wide install or PATH change is needed when you launch the game from that folder.
-- **Linux Desktop (experimental).** Install FFmpeg with libx264 and AAC support through your distribution or place an executable `ffmpeg` beside `d2port`. See the [Linux guide](INSTALL-LINUX.md).
+- **Linux Desktop (experimental).** Install FFmpeg with libx264 and AAC support through your distribution or place an executable `ffmpeg` beside `d2port`. See the [Linux guide](../../docs/install/INSTALL-LINUX.md).
 - **PortMaster.** Use a compatible ARM64 `ffmpeg` supplied by your firmware or place one next to the port binary.
 
 In the pause menu, choose **Record Gameplay**, return to the game, and then choose **Stop Recording**. Wait for the save confirmation and open the `recordings/` folder next to the port executable. If the Windows build reports that it cannot save the MP4, first check that `ffmpeg.exe` is next to the game executable.
 
 ## First launch and controls
 
-Select a saved character or the campfire card to create one. Open **Controls** to check your assigned buttons. The controller diagram below shows an example layout. If you have only one stick or no sticks, choose the corresponding layout under **Button Mapping**.
+Select a saved character or choose the campfire to create one. On the class selection screen, use left and right to change class and up and down to switch between Softcore and Hardcore.
 
-![Controller diagram showing the actions assigned to each button](controller-layout.png)
+Open **Controls** to check your assigned buttons. The diagrams below show the default positions. If you have one stick or no sticks, choose the corresponding layout under **Button Mapping**.
+
+| Xbox (desktop default) | Nintendo (PortMaster default) | PlayStation |
+| --- | --- | --- |
+| [![Xbox controller with B for interact](../../docs/install/controller-layout.png)](../../docs/install/controller-layout.png) | [![Nintendo controller with A for interact](../../docs/install/controller-nintendo.png)](../../docs/install/controller-nintendo.png) | [![PlayStation controller with Circle for interact](../../docs/install/controller-playstation.png)](../../docs/install/controller-playstation.png) |
+
+Select a diagram to see it at full size. The right button confirms and the bottom button goes back on all three layouts.
 
 ### Android touch controls (experimental)
 
 This is the first version of the Android touch layout. Button placement and size may change based on your feedback. Connect a controller to hide the touch controls automatically.
 
-![Android touch controls with labelled buttons](android-controls.png)
+![Android touch controls with labelled buttons](../../docs/install/android-controls.png)
 
 In menus, the movement stick becomes a D-pad. With the default layout, tap the right button to confirm or the bottom button to go back. Tap a red **+** when you level up to spend attribute or skill points.
 
@@ -420,6 +429,10 @@ Use the physical position to find an action when switching controllers. Custom m
 
 You can play solo or share one keyboard between two players in local co-op. Keyboard controls are still experimental.
 
+Open **Controls → Keyboard** to view or change the bindings for each player.
+
+![Keyboard settings for Player 1 with the default WASD layout](../../docs/install/keyboard-layout.png)
+
 In the local co-op lobby, press **Enter** for the WASD layout. When the next player slot is ready, press **Right Ctrl** or **numpad Enter** for the arrow-key layout. Each layout can be assigned to one player at a time.
 
 | Default controls | WASD layout | Arrow-key layout |
@@ -436,7 +449,20 @@ In the local co-op lobby, press **Enter** for the WASD layout. When the next pla
 
 On the single-player **Choose Character** screen, highlight a save and press the top face button for **Stats**. Use left and right to check attributes, lifetime records and death history. In game, compare your base attributes with equipment bonuses and check the four skills in your active set.
 
+![Choose Character with a saved Barbarian highlighted and the Stats shortcut at the bottom](../../docs/install/character-select.png)
+
 **Hardcore death is permanent.** Check the confirmation before starting. Selecting a fallen hero opens their memorial. Hardcore and regular characters have separate shared stashes.
+
+The game automatically saves a Hardcore memorial in `screenshots/memorials/` when the character dies. Back up this folder along with `save/` to keep the death image when moving to another device.
+
+To share a card, open **Stats → Export PNG** from character selection. The PNG goes in `screenshots/profiles/`. You can inspect gear on both living and fallen heroes. [Compare the three example cards](https://github.com/RoesMeister/sanctuary-unbound/blob/main/docs/screenshots/README.md#shareable-character-cards).
+
+### Crafting guides
+
+Both guides are available in single-player.
+
+- **Horadric Cube Guide** — Once you have the Cube, open it and select the guide. Pick a recipe, review the ingredients and confirm the transfer. In town you can draw from your stash. Outside town you can only use the Cube and inventory. Return to the Cube and press **Transmute** to craft.
+- **Runeword Encyclopedia** — Open the guide from your stash. Check the required base type, exact socket count and rune order. Transfer the runes to your inventory, then insert them into the non-magical socketed item in the listed order. Runewords do not use the Cube.
 
 ### Loot beams and sounds
 
