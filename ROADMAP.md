@@ -2,6 +2,12 @@
 
 These priorities and ideas may change. See [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases) for shipped changes and [Platforms](README.md#platforms) for current support.
 
+## Next release
+
+**The next release will support game files from the original Diablo II with the Lord of Destruction expansion.** You’ll be able to use your own Classic + LoD files without owning Resurrected. The same build will continue to support Resurrected and automatically detect which data you provide.
+
+[LAN cross-play between the two editions](#mixed-edition-lan-cross-play) is a separate project planned for later.
+
 ## Release order
 
 Version 0.603 introduced an experimental Android build. A four-device LAN session passed on Windows, Linux (SteamOS), Android and PortMaster.
