@@ -1,8 +1,6 @@
 # Sanctuary Unbound
 
-> **[Coming up in v0.604 · Preview and Classic character selection GIF](ROADMAP.md#next-release)**
->
-> We’re testing mid-game LAN joins and reconnects, original Diablo II + Lord of Destruction files in the same build, four Rogue Encampment exits, and new lighting, shadows and weather. Plans may change. **The current v0.603 downloads still require Resurrected files and all devices must join in the lobby.**
+**Current release · v0.603** — [Downloads and setup](#which-version-should-i-download) · [What we’re working on (subject to change)](ROADMAP.md#next-release)
 
 ## Which version should I download?
 
@@ -17,6 +15,7 @@ Choose **one** package for your device. If you're updating, **back up your entir
 | Windows x64 | [Sanctuary-Unbound-v0.603-Windows.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Windows.zip) |
 | Linux Desktop x86-64 (experimental) | [Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz) |
 | PortMaster ARM64 | [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/sanctuaryunbound.zip) |
+| Raspberry Pi ARM64 (experimental) | [Sanctuary-Unbound-v0.603-Raspberry-Pi-ARM64.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Raspberry-Pi-ARM64.zip) · [Pi OS and Batocera setup](docs/install/INSTALL.md#raspberry-pi-arm64-experimental) |
 | Android ARM64 (experimental) | [Android 8+ APK](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) · [Setup](docs/install/INSTALL.md#android-arm64-experimental) · [Touch controls](docs/install/INSTALL.md#android-touch-controls-experimental) |
 
 ![Sanctuary Unbound](assets/branding-v0600/GitHub.png)
@@ -63,6 +62,7 @@ In single-player, open the **Horadric Cube Guide** from the Cube or the **Runewo
 | Windows x86-64 | Beta | [Windows guide](docs/install/INSTALL.md#windows-pc) |
 | PortMaster ARM64 handhelds | Beta, varies by device and firmware | [Handheld guide](docs/install/INSTALL.md#portmaster-handheld) |
 | Linux Desktop x86-64 | Experimental | [Linux guide](docs/install/INSTALL-LINUX.md) |
+| Raspberry Pi ARM64 | Experimental, hardware testing pending | [Pi OS Desktop and Batocera](docs/install/INSTALL.md#raspberry-pi-arm64-experimental) |
 | Android ARM64 | Experimental | [Android guide](docs/install/INSTALL.md#android-arm64-experimental) |
 
 Linux Desktop and Android remain experimental. Feedback on other devices, controllers and updates is welcome.

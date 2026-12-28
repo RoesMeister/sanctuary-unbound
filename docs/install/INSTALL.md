@@ -4,7 +4,7 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 
 **First install?** Export the game data once on a Windows PC. Choose [loose files](#4-install-on-your-platform) for the simplest setup or [one data.zip](#optional-single-file-game-data) for an easier transfer. Windows, Linux and PortMaster support both methods. **Android requires an uncompressed ZIP.** [Follow the Android instructions](#android-arm64-experimental).
 
-[Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](INSTALL-LINUX.md) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Android](#android-arm64-experimental) · [Automap](#original-automap-graphics) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
+[Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](INSTALL-LINUX.md) · [Raspberry Pi](#raspberry-pi-arm64-experimental) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Android](#android-arm64-experimental) · [Automap](#original-automap-graphics) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
 
 **Two different ZIPs** — The release archive contains the port. You create `data.zip` yourself from your game files. Never rename the release archive to `data.zip`.
 
@@ -20,6 +20,7 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 | PortMaster ARM64 | `sanctuaryunbound.zip` | `Diablo II - Sanctuary Unbound.sh` |
 | Windows x64 | `Sanctuary-Unbound-v0.603-Windows.zip` | `Sanctuary Unbound.exe` |
 | Linux x86-64 | `Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz` | `Sanctuary Unbound.sh` |
+| Raspberry Pi ARM64 | `Sanctuary-Unbound-v0.603-Raspberry-Pi-ARM64.zip` | [Pi OS Desktop or Batocera](#raspberry-pi-arm64-experimental) |
 | Android 8+ ARM64 | `Sanctuary-Unbound-Android-ARM64-experimental-10.apk` | [Install the APK](#android-arm64-experimental) |
 
 **Installing for the first time or updating manually?** On Windows and Linux, choose the file starting with **Sanctuary-Unbound**. Skip both `Reimagined-Port` files. They contain the same game and are only there for older automatic updaters. Skip the **Source code** archives and checksum list for a normal installation.
@@ -160,6 +161,30 @@ Follow the [Linux setup guide](INSTALL-LINUX.md). Put the same data beside `Sanc
 ![Where to put loose data or data.zip on a handheld and Windows](install-layout.svg)
 
 **Game cannot find its files?** Check for an extra directory. The correct path is `data/global/palette/act1/pal.dat`, including inside the ZIP. Avoid `data/data/global/`. On handheld, open `log.txt` in your [port folder](#portmaster-handheld).
+
+### Raspberry Pi ARM64 (experimental)
+
+Use the [Raspberry Pi ZIP for v0.603](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Raspberry-Pi-ARM64.zip) on 64-bit Raspberry Pi OS Desktop or 64-bit Batocera. Hardware testing is pending. Extract the package and read `START-HERE.txt`. You can reuse your [Resurrected data.zip](#optional-single-file-game-data). Leave that file zipped. Loose `data/global/` and `data/local/` folders also work beside the game binary.
+
+**Raspberry Pi OS Desktop**
+
+1. Extract the package into a writable folder under your home directory. Put `data.zip` in the extracted `ports/sanctuaryunboundpi/` folder.
+2. Open a terminal in the extracted `ports/` folder. Run these commands one at a time.
+
+```sh
+sudo apt update
+sudo apt install libsdl2-2.0-0 python3 python3-tk ca-certificates
+chmod +x "Diablo II - Sanctuary Unbound Pi.sh" sanctuaryunboundpi/sanctuaryunbound-pi
+sh "Diablo II - Sanctuary Unbound Pi.sh"
+```
+
+3. Use the launcher as your regular desktop user. It asks before downloading an update and installs it after the game closes. Offline play works. Back up `ports/sanctuaryunboundpi/save/` before updating.
+
+**Batocera**
+
+1. Copy both entries from the extracted `ports/` folder into `roms/ports/` on the Batocera share. The launcher and the `sanctuaryunboundpi/` folder should sit side by side.
+2. Put `data.zip` in `roms/ports/sanctuaryunboundpi/`. Refresh the games list and launch **Diablo II - Sanctuary Unbound Pi** from Ports.
+3. Updates are manual. Back up `/userdata/saves/ports/sanctuaryunboundpi/` first and keep your game data in place.
 
 ## Optional Steam shortcut and artwork
 
