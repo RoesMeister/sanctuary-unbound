@@ -1,5 +1,9 @@
 # Sanctuary Unbound
 
+> **[Coming up in v0.604 · Preview and Classic character selection GIF](ROADMAP.md#next-release)**
+>
+> We’re testing mid-game LAN joins and reconnects, original Diablo II + Lord of Destruction files in the same build, four Rogue Encampment exits, and new lighting, shadows and weather. Plans may change. **The current v0.603 downloads still require Resurrected files and all devices must join in the lobby.**
+
 ## Which version should I download?
 
 **Game files required.** Use your own PC copy of Diablo II: Resurrected from either [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both work. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali. [How to export your game files](docs/install/INSTALL.md#2-open-your-copy-of-resurrected)
@@ -17,7 +21,7 @@ Choose **one** package for your device. If you're updating, **back up your entir
 
 ![Sanctuary Unbound](assets/branding-v0600/GitHub.png)
 
-**Sanctuary Unbound** (formerly Diablo II Reimagined) is an unofficial Diablo II port designed for controllers. Play solo, share a screen with friends or connect PCs and handhelds over your local network. The port is based on [d2port](https://github.com/rodrireddev/d2r-re-imagination) and requires game data from your own copy of **Diablo II: Resurrected**.
+**Sanctuary Unbound** is an unofficial Diablo II port designed for controllers. Play solo, share a screen with friends or connect PCs and handhelds over your local network. The port is based on [d2port](https://github.com/rodrireddev/d2r-re-imagination) and requires game data from your own copy of **Diablo II: Resurrected**.
 
 [Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Release notes for v0.603](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.603) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
 
@@ -93,7 +97,7 @@ Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunboun
 - **Local co-op.** Play with up to two people on compact displays. Four-player local co-op is experimental on supported widescreen setups.
 - **Dynamic split-screen.** Share a view when nearby. The screen splits as players move apart or open individual menus.
 - **[LAN cross-play](#lan-cross-play).** Play with up to eight people across devices. Linux Desktop and Android support is experimental.
-- **Join in the lobby.** All devices must connect before the game starts. A device cannot join or reconnect to a running session. Reconnecting a local controller is a separate action.
+- **Join in the lobby in v0.603.** All devices must connect before the game starts. A device cannot join or reconnect to a running session. Reconnecting a local controller is a separate action.
 - **[Keyboard controls](docs/install/INSTALL.md#keyboard-controls-experimental) are experimental.** Play solo or share one keyboard in local co-op. One player uses WASD and the other uses the arrow keys.
 - **Set up your controller.** Remap buttons and assign primary and secondary skill sets. Adjust the HUD and display for your screen, with optional scanlines and CRT curvature.
 - **Manage loot on a small screen.** Set loot filters per character, name your stash tabs and configure how the belt refills potions.
@@ -116,7 +120,7 @@ We tested four devices in one game. The photo shows Windows, a PortMaster handhe
 
 1. Connect every device to the same local network and run the same game version.
 2. Host a LAN game on one device. Join from the others and choose characters in the lobby.
-3. Start once everyone is ready. A new or disconnected device cannot join a game already in progress.
+3. Start once everyone is ready. In v0.603, new or disconnected devices have to wait for a new lobby. [See the planned LAN changes](ROADMAP.md#joining-a-running-game).
 
 **Legion Go on SteamOS:** In Steam, open the game's controller properties and select **Enable Steam Input**. The default setting gave us inconsistent controls. [Linux setup](docs/install/INSTALL-LINUX.md)
 

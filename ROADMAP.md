@@ -4,9 +4,51 @@ These priorities and ideas may change. See [GitHub Releases](https://github.com/
 
 ## Next release
 
-**The next release will support game files from the original Diablo II with the Lord of Destruction expansion.** You’ll be able to use your own Classic + LoD files without owning Resurrected. The same build will continue to support Resurrected and automatically detect which data you provide.
+**v0.604 preview · Subject to change.** These features are in testing. The [current v0.603 downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.603) still require Resurrected files.
 
-[LAN cross-play between the two editions](#mixed-edition-lan-cross-play) is a separate project planned for later.
+### Joining a running game
+
+If a friend arrives late or their handheld drops off Wi-Fi, the goal is to keep the rest of the party playing.
+
+| Situation | v0.603 | Planned for v0.604 |
+| --- | --- | --- |
+| A friend switches on another device after the game starts | Everyone has to return to the lobby. | Join the running game with an eligible saved character if a seat is free. |
+| A guest loses connection | The disconnected device cannot rejoin that session. | Reconnect to the same host and catch up with the party, even if the local players have changed. |
+| Two people start local co-op on a widescreen device | The starting party limits how many can play. | Bring in a third and fourth player during play. |
+| A player leaves | A new device cannot take the vacant seat mid-game. | Reuse a free seat with another eligible character, up to eight players across devices. |
+
+**How it works.** The host keeps a history of player inputs and party changes. A joining device replays them, then checks that its game state matches the host before taking a seat. The longer the session, the more there may be to catch up on.
+
+**Current test limits.** Join with one character per incoming device. Use the same build, game data type and character mode, and a character that has unlocked the difficulty. The host must stay online. If the host reaches the 32 MiB history limit, the session continues but new connections and reconnects are disabled for the rest of that game.
+
+An automated test on one PC disconnected a guest, changed the host’s local party and successfully reconnected the guest. We also tested local co-op growing from two players to four. Repeating these tests across physical devices and longer sessions is still on the checklist.
+
+### Classic and Resurrected in one build
+
+Choose the download for your platform. The game will detect the files you supply and show **Classic** or **Resurrected** beside the version number on the main menu. Keep the two exports in separate installations.
+
+**Classic requires your own original Diablo II and Lord of Destruction expansion.** You won’t need Resurrected for this setup. We’ve tested the English 1.14b PC installation. Other versions, languages and modified installations still need testing.
+
+- **Seven classes and the original campfire screen.** Each hero steps forward when selected. The clip below shows all seven in the Classic test build.
+- **Classic content limits.** Classic excludes the Warlock, Terror Zones, other modes introduced in Resurrected, and any runes, runewords or items exclusive to Resurrected. The original expansion’s runes and runewords remain available.
+- **Separate characters and shared stashes.** Classic uses `save/classic-lod/`. Resurrected keeps using `save/`. Back up the entire `save/` folder before updating.
+- **Same-edition LAN only.** Classic can play with Classic and Resurrected with Resurrected across supported devices. [Mixed-edition LAN](#mixed-edition-lan-cross-play) is a separate research project.
+
+![Classic character creation. The Amazon, Assassin, Necromancer, Barbarian, Paladin, Sorceress and Druid step forward in turn.](docs/screenshots/classic-selection.gif)
+
+### Light, weather and sound
+
+- **Light sources.** Campfires and torches pulse at different rates. Light pools overlap more smoothly, with fewer hard edges and less visible banding. Projectiles use their own light colours and flicker settings, so a fireball casts a warm glow while ice spells cast blue light.
+- **Day and night.** Outdoor brightness changes gradually through a 12-minute cycle. Area lighting and available daytime and nighttime sounds help distinguish locations.
+- **Weather.** Rain builds and fades, storms darken the landscape and thunder follows lightning. Snow drifts in suitable Act V areas. Roof coverage reduces precipitation indoors.
+- **Shadows and buildings.** Animated character silhouettes follow movement and equipment. Roofs and walls fade more selectively as you walk behind them, especially around larger buildings in Harrogath.
+- **Local graphics settings.** Choose Performance, Classic or Enhanced for lighting, shadows and weather. Players can use different profiles in the same LAN session. The Classic graphics profile is independent of which game files you use.
+
+### A different way out of camp
+
+The map seed selects one of four Rogue Encampment layouts. Lut Gholein also has two possible exits, north and west. Different seeds can put the exit on different sides of town. Starting another character does not guarantee a different exit.
+
+Blood Moor now connects to the selected gate. Where the river crosses the boundary, it continues into the wilderness with a bridge to the other bank. Trees and terrain fill the exposed corners beside the camp. Low walls and rock formations are spaced farther apart to leave wider paths. Fewer Fallen camps and smaller groups give zombies and Quill Rats more room in the opening area.
 
 ## Release order
 
@@ -24,12 +66,12 @@ Version 0.603 introduced an experimental Android build. A four-device LAN sessio
 ## Current testing priorities
 
 - **Four-player local co-op.** Test controller assignment and local controller reconnection, split-screen transitions, menus and performance on widescreen devices.
-- **LAN cross-play.** Test longer sessions, additional handhelds and save persistence across all four platforms.
+- **LAN cross-play.** Repeat the [mid-game join and reconnect tests](#joining-a-running-game) across physical devices. Check longer sessions and save persistence.
 - **Hardcore characters.** Solo, local co-op and LAN have distinct character pools and permanent death. Local Hardcore has a separate shared stash. Verify the fallen-character picker and mixed-mode rejection on real devices.
 - **PvP and ear trophies.** The pause menu supports town-only hostility declarations. Melee and many missile and area attacks can hit hostile players, and PvP deaths drop a persistent ear trophy. Verify each skill and gear effect against the original and playtest local and LAN duels, including Hardcore deaths.
 - **Original 2D Warlock artwork.** Start with a single pose or short walk cycle and test its readability on a handheld. See the [volunteer artist call](docs/warlock-art.md).
 
-- **Rogue Encampment exits.** Support original camp layouts with exits in different directions. Update Blood Moor placement, transitions, zone boundaries and pathfinding for each layout. Verify that both areas remain connected across many seeds and new games.
+- **Rogue Encampment exits.** All four layouts passed initial route checks with both data sets. Keep testing the bridges, forest edges and routes to the Den of Evil and Cold Plains across more seeds.
 - **New-game world seeds.** Investigate seed selection when starting another game from the menu, including appropriate map persistence for single-player characters and synchronized LAN games.
 - **Desktop updates.** Check that existing Windows installations find new releases. Test the full update on Linux desktops. Verify save preservation on both platforms.
 
@@ -72,9 +114,9 @@ If the starting player leaves, the next local player on the host device takes ov
 
 ## One build for Classic and Resurrected
 
-**Current status.** The standard release still requires Diablo II: Resurrected data. The separate OG D2 test build imports game files from an English Diablo II 1.14b installation with Lord of Destruction (LoD) into `data.zip`. It runs without Resurrected files.
+**Current status.** The standard release still requires Diablo II: Resurrected data. The [v0.604 test build](#classic-and-resurrected-in-one-build) runs with either data set. The Classic preparation tool imports an English Diablo II 1.14b installation with Lord of Destruction (LoD) into `data.zip`.
 
-- **One download per platform.** Bring OG D2 support into the main build. Detect Classic + LoD or Resurrected data at startup, whether packed in `data.zip` or supplied as loose files. Explain what to fix if files are missing or the two editions are mixed in one folder.
+- **One download per platform.** Verify automatic detection of Classic or Resurrected data on every platform, whether packed in `data.zip` or supplied as loose files. Explain what to fix if files are missing or the two editions are mixed in one folder.
 - **Match features to the files available.** Use each player’s own graphics, audio and translations. Offer the seven original expansion classes with Classic + LoD data. Keep Warlock, Terror Zones and other edition-specific features available only where supported.
 - **Protect characters and stashes.** Check compatibility before loading or joining. Explain which characters or items are incompatible and leave the original saves untouched.
 - **Expand Classic testing.** Verify all five acts, NPC dialogue, cinematics and additional languages on PC and handhelds. Explore reading MPQ archives directly as an alternative to conversion.
