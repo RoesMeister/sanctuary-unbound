@@ -27,7 +27,9 @@ An automated test on one PC disconnected a guest, changed the host’s local par
 
 Choose the download for your platform. The game will detect the files you supply and show **Classic** or **Resurrected** beside the version number on the main menu. Keep the two exports in separate installations.
 
-**Classic requires your own original Diablo II and Lord of Destruction expansion.** You won’t need Resurrected for this setup. We’ve tested the English 1.14b PC installation. Other versions, languages and modified installations still need testing.
+The Classic preparation tool creates `data.zip` from your own installation of **Diablo II and Lord of Destruction (LoD)**. You do not need Resurrected for this setup. We tested and recommend the **English 1.14b** PC installation. Other patches, languages and modified installations are unverified.
+
+**Language support in the test build.** Choose **Language** on the main menu to change the port's menus without rebuilding `data.zip`. The importer currently looks for English text tables and English movie files. Changing the menu language leaves the imported game text, voices and movies unchanged.
 
 - **Seven classes and the original campfire screen.** Each hero steps forward when selected. The clip below shows all seven in the Classic test build.
 - **Classic content limits.** Classic excludes the Warlock, Terror Zones, other modes introduced in Resurrected, and any runes, runewords or items exclusive to Resurrected. The original expansion’s runes and runewords remain available.
@@ -114,7 +116,7 @@ If the starting player leaves, the next local player on the host device takes ov
 
 ## One build for Classic and Resurrected
 
-**Current status.** The standard release still requires Diablo II: Resurrected data. The [v0.604 test build](#classic-and-resurrected-in-one-build) runs with either data set. The Classic preparation tool imports an English Diablo II 1.14b installation with Lord of Destruction (LoD) into `data.zip`.
+**Current status.** The standard release still requires Diablo II: Resurrected data. The [v0.604 test build](#classic-and-resurrected-in-one-build) runs with either data set. For Classic, use the preparation tool to build `data.zip` from your own original Diablo II and Lord of Destruction installation. English 1.14b is the recommended setup.
 
 - **One download per platform.** Verify automatic detection of Classic or Resurrected data on every platform, whether packed in `data.zip` or supplied as loose files. Explain what to fix if files are missing or the two editions are mixed in one folder.
 - **Match features to the files available.** Use each player’s own graphics, audio and translations. Offer the seven original expansion classes with Classic + LoD data. Keep Warlock, Terror Zones and other edition-specific features available only where supported.

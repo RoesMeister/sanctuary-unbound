@@ -155,7 +155,7 @@ Sanctuary Unbound runs in its own engine. You launch it separately and supply th
 
 ### Can I use the original Diablo II discs?
 
-The current release requires **Diablo II: Resurrected** files from Battle.net or Steam. Support for original Diablo II files is [in development](ROADMAP.md#next-release).
+**v0.603 requires Diablo II: Resurrected** files from Battle.net or Steam. The [v0.604 test build](ROADMAP.md#classic-and-resurrected-in-one-build) also supports files from your own installation of the original Diablo II **with Lord of Destruction**. We recommend the English 1.14b installation we tested. Other versions and languages are unverified.
 
 ### Can two people play on one PC without controllers?
 
