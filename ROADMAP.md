@@ -140,6 +140,18 @@ A prototype lets the host run the simulation while the guest sends movement inpu
 3. **Synchronize gameplay.** Let the host resolve combat, summons, loot and quests. Test saving, joining mid-game and reconnecting, including local split-screen guests.
 4. **Verify on real devices.** Test both host choices across PC and handhelds. Check bandwidth, memory use and performance on 1 GB devices before enabling mixed play in the regular menu.
 
+## Companion Mode (single-player first)
+
+A future idea for after the LAN improvements. In a single-player game, you could hire one of your other saved characters to fight alongside you.
+
+- **Recruit in town.** Every NPC who hires out mercenaries would offer a separate **Hire Companion** dialogue option. Browse your saved characters by name, class and level, just like the mercenary list.
+- **Choose how they fight.** Set a companion to Aggressive, Defensive, Support, Ranged or Passive. Choose their active skills and let the AI handle movement and combat.
+- **Manage their build.** Companions earn XP and level up. You decide how to spend their attribute and skill points and what gear they wear. Their own quest progress stays exactly where they left it.
+- **Share the load.** Each companion keeps their own inventory. Transfer loot between characters or bring a companion along as a pack mule. Item transfers need to be safe across saves, with no lost or duplicated gear.
+- **Scale the challenge.** Increase difficulty with party size, as in multiplayer.
+
+The first version would be single-player only. Party limits and Hardcore death rules are still open for discussion.
+
 ## Ideas to explore
 
 - **More platforms.** Investigate a macOS build and test packaging, controller support and performance.
