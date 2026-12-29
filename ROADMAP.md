@@ -38,6 +38,12 @@ The Classic preparation tool creates `data.zip` from your own installation of **
 
 ![Classic character creation. The Amazon, Assassin, Necromancer, Barbarian, Paladin, Sorceress and Druid step forward in turn.](docs/screenshots/classic-selection.gif)
 
+### Android skill and attribute controls
+
+In the local prototype, the virtual gamepad disappears while you spend points. Tap a skill to read its description, then tap **+ Learn** to spend one point. Tap an attribute to see its details or use the red **+** beside it to add a point. Connecting a controller restores the controller layout.
+
+We tested taps and controller detection in a PC simulation. Testing on an Android device with a physical controller is still pending. The [v0.603 touch layout](docs/install/INSTALL.md#android-touch-controls-experimental) remains the one in the public APK.
+
 ### Light, weather and sound
 
 - **Light sources.** Campfires and torches pulse at different rates. Light pools overlap more smoothly, with fewer hard edges and less visible banding. Projectiles use their own light colours and flicker settings, so a fireball casts a warm glow while ice spells cast blue light.
