@@ -78,6 +78,10 @@ These v0.603 screenshots show the same four characters in camp. When everyone st
 
 ![Four new local co-op characters in the shared Rogue Encampment view](four-player-shared.png)
 
+When the party separates into two pairs, each pair shares one half of the screen.
+
+![Two views with two local players on each side](four-player-two-views.png)
+
 One player opens their inventory. The right half splits, while the two players on the left keep sharing a view.
 
 ![Three views with one inventory open at the top right and two players sharing the left half](four-player-three-views.png)

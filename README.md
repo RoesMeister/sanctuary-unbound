@@ -10,9 +10,9 @@ Play **Diablo 2** together on one screen or over your local network. Sanctuary U
 
 Stay together to share the screen. Walk apart or open your inventory and the view splits so the others can keep playing. Compact screens support two local players. On supported widescreen setups, you can try **four-player split-screen** (experimental).
 
-[![Four players in camp share one screen, then open inventories to split into three and four views](docs/screenshots/diablo-2-split-screen.gif)](docs/screenshots/README.md#four-player-local-co-op)
+[![Four players share one view, split into two pairs, then three and four views before regrouping](docs/screenshots/diablo-2-split-screen.gif)](docs/screenshots/README.md#four-player-local-co-op)
 
-*Three screenshots from v0.603. [View each layout at full size](docs/screenshots/README.md#four-player-local-co-op).*
+*Four players in v0.603 · 1 → 2 → 3 → 4 → 3 → 2 → 1 views. [View each layout at full size](docs/screenshots/README.md#four-player-local-co-op).*
 
 **LAN cross-play for up to eight players.** We tested Windows, a PortMaster handheld, SteamOS and Android together. [See the devices and set up a LAN game](#lan-cross-play).
 
@@ -114,7 +114,7 @@ Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunboun
 - **Capture gameplay.** Use the pause menu to take screenshots or record short gameplay clips on supported setups.
 - **Create a character at the campfire.** Browse classes in an in-engine selection scene with animated sprites and an on-screen keyboard.
 
-[See how four-player co-op splits into three views when one player opens their inventory](docs/screenshots/README.md#four-player-local-co-op).
+[See all four split-screen layouts in the same co-op session](docs/screenshots/README.md#four-player-local-co-op).
 
 | Four players together | Four views with two inventories open |
 | --- | --- |
