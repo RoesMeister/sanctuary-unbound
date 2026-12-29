@@ -1,6 +1,20 @@
-# Sanctuary Unbound
+# Sanctuary Unbound — Diablo II split-screen co-op
+
+Play **Diablo 2** together on one screen or over your local network. Sanctuary Unbound is an unofficial, controller-friendly port based on [d2port](https://github.com/rodrireddev/d2r-re-imagination). It requires files from your own copy of **Diablo II: Resurrected**.
 
 **Current release · v0.603** — [Downloads and setup](#which-version-should-i-download) · [What we’re working on (subject to change)](ROADMAP.md#next-release)
+
+[Download v0.603](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [LAN setup](#lan-cross-play) · [FAQ](#faq)
+
+## Diablo II couch co-op on PC and handhelds
+
+Stay together to share the screen. Walk apart or open your inventory and the view splits so the others can keep playing. Compact screens support two local players. On supported widescreen setups, you can try **four-player split-screen** (experimental).
+
+[![Four players in camp share one screen, then open inventories to split into three and four views](docs/screenshots/diablo-2-split-screen.gif)](docs/screenshots/README.md#four-player-local-co-op)
+
+*Three screenshots from v0.603. [View each layout at full size](docs/screenshots/README.md#four-player-local-co-op).*
+
+**LAN cross-play for up to eight players.** We tested Windows, a PortMaster handheld, SteamOS and Android together. [See the devices and set up a LAN game](#lan-cross-play).
 
 ## Which version should I download?
 
@@ -20,11 +34,7 @@ Choose **one** package for your device. If you're updating, **back up your entir
 
 ![Sanctuary Unbound](assets/branding-v0600/GitHub.png)
 
-**Sanctuary Unbound** is an unofficial Diablo II port designed for controllers. Play solo, share a screen with friends or connect PCs and handhelds over your local network. The port is based on [d2port](https://github.com/rodrireddev/d2r-re-imagination) and requires game data from your own copy of **Diablo II: Resurrected**.
-
 [Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Release notes for v0.603](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.603) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
-
-**LAN cross-play** works across Windows, PortMaster, Linux Desktop and Android. [See the four-device test and how to set up a session](#lan-cross-play).
 
 ## Highlights in v0.603
 
@@ -114,7 +124,7 @@ Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunboun
 
 ### LAN cross-play
 
-<a href="docs/screenshots/lan-crossplay.jpg"><img align="right" width="230" src="docs/screenshots/lan-crossplay.jpg" alt="The Rogue Encampment on a Windows PC, a PortMaster handheld and a Legion Go running SteamOS"></a>
+<a href="docs/screenshots/lan-crossplay.jpg"><img align="right" width="310" src="docs/screenshots/lan-crossplay.jpg" alt="The Rogue Encampment on a Windows PC, a PortMaster handheld and a Legion Go running SteamOS"></a>
 
 We tested four devices in one game. The photo shows Windows, a PortMaster handheld and a Lenovo Legion Go running SteamOS. An Android phone joined the same session and took the photo.
 
@@ -136,6 +146,24 @@ On **Choose Character**, highlight a single-player save and choose **Stats → E
 | [![Softcore profile](docs/screenshots/softcore-profile.png)](docs/screenshots/softcore-profile.png) | [![Living Hardcore hero](docs/screenshots/hardcore-profile.png)](docs/screenshots/hardcore-profile.png) | [![Hardcore memorial](docs/screenshots/fallen-hardcore.png)](docs/screenshots/fallen-hardcore.png) |
 
 These examples use simulated records for the same test hero. [See what the cards include](docs/screenshots/README.md#shareable-character-cards) or [learn how to keep the death image when moving a save](docs/install/INSTALL.md#character-statistics-and-hardcore).
+
+## FAQ
+
+### Is this a Diablo 2 split-screen mod?
+
+Sanctuary Unbound runs in its own engine. You launch it separately and supply the game files yourself. No Blizzard game data is included.
+
+### Can I use the original Diablo II discs?
+
+The current release requires **Diablo II: Resurrected** files from Battle.net or Steam. Support for original Diablo II files is [in development](ROADMAP.md#next-release).
+
+### Can two people play on one PC without controllers?
+
+Yes. [Shared keyboard controls](docs/install/INSTALL.md#keyboard-controls-experimental) are experimental. One player moves with WASD and the other with the arrow keys.
+
+### Can I join a LAN game after it starts?
+
+In v0.603, everyone must join in the lobby. If a device disconnects, start a new lobby to bring it back. [Joining a running game](ROADMAP.md#joining-a-running-game) is planned.
 
 ## Updates and community
 
