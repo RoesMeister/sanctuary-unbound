@@ -103,6 +103,14 @@ We want to keep these features optional so you can choose what helps you and kee
 - **Web-based loot filter editor.** Build a filter in a browser and export it for use on a PC or handheld.
 - **Companion positioning (improved in v0.603).** Test mixed groups in narrow passages and check that movement stays synchronized across LAN players.
 
+### Optional GPU upscaling for Windows and Linux
+
+We’re considering a prototype for v0.605, using [Project Diablo 2’s D2GL fork](https://github.com/Project-Diablo-2/d2gl) as a reference. The goal is to make the existing sprites look sharper on large displays without requiring new artwork.
+
+- Start with one shader in our own renderer, then compare up to three options against Pixel Perfect, Sharp and Smooth. Keep all existing modes available.
+- Compare the same scenes at 1080p and 4K in single-player and every split-screen layout for two to four players. Check motion, text and HUD readability, frame rate and memory use.
+- Keep graphics settings local so players can mix rendering modes over LAN. Leave the existing PortMaster renderer unchanged for 1 GB handhelds.
+
 ### Research — higher-resolution sprites
 
 First check whether players can extract higher-resolution 2D sprites directly from their own game files. If suitable sprites are unavailable, we’ll drop this idea. The Warlock is the only character we’re considering for original sprite work.
