@@ -25,7 +25,7 @@ An automated test on one PC disconnected a guest, changed the host’s local par
 
 ### Optional fixed split-screen
 
-Dynamic split-screen stays on by default. In the local test build, the host can turn on **Always Split** under **Interface** during co-op to keep a separate view for each local player, even when everyone is standing together. This setting only affects the host’s screen.
+Dynamic split-screen stays on by default. In the test build, the first active local player on each device can turn on **Always Split** under **Settings → Map and Interface** when two or more people share that device. The setting is saved separately on each device. For example, two players on a guest PC can keep separate views while two players on the host PC still share a view whenever they’re close together.
 
 ### Character titles
 
