@@ -142,6 +142,16 @@ Guests join at the party’s current point in the story. They keep loot, gold, X
 
 If the starting player leaves, the next local player on the host device takes over session controls. The party keeps its current world and quest progress. Taking over never replaces the world or writes it into the successor’s campaign.
 
+### Headless dedicated server for LAN play
+
+Explore running a private game on a NAS or Raspberry Pi without a display or a host player. Friends could connect over the local network or through their own VPN.
+
+- Let an authorized player start or resume a saved world through a small local web interface.
+- Keep the shared world on the server between sessions. Players bring their own characters and keep their personal campaign progress separate.
+- Test reconnects, safe saving after a disconnect, and CPU and memory use on low-power hardware.
+
+This is a research idea with no target release. The current headless mode runs automated tests only.
+
 ## One build for Classic and Resurrected
 
 **Current status.** The standard release still requires Diablo II: Resurrected data. The [v0.604 test build](#classic-and-resurrected-in-one-build) runs with either data set. For Classic, use the preparation tool to build `data.zip` from your own original Diablo II and Lord of Destruction installation. English 1.14b is the recommended setup.
