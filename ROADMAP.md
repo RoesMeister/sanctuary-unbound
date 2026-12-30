@@ -23,6 +23,20 @@ If a friend arrives late or their handheld drops off Wi-Fi, the goal is to keep 
 
 An automated test on one PC disconnected a guest, changed the host’s local party and successfully reconnected the guest. We also tested local co-op growing from two players to four. Repeating these tests across physical devices and longer sessions is still on the checklist.
 
+### Optional fixed split-screen
+
+Dynamic split-screen stays on by default. In the local test build, the host can turn on **Always Split** under **Interface** during co-op to keep a separate view for each local player, even when everyone is standing together. This setting only affects the host’s screen.
+
+### Character titles
+
+The local test build shows a title before your character’s name based on the highest difficulty where you completed Baal’s quest. Existing saves with that quest recorded also qualify.
+
+| Difficulty completed | Standard | Hardcore |
+| --- | --- | --- |
+| Normal | Slayer | Destroyer |
+| Nightmare | Champion | Conqueror |
+| Hell | Matriarch or Patriarch | Guardian |
+
 ### Classic and Resurrected in one build
 
 Choose the download for your platform. The game will detect the files you supply and show **Classic** or **Resurrected** beside the version number on the main menu. Keep the two exports in separate installations.
