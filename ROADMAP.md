@@ -158,9 +158,17 @@ Explore running a private game on a NAS or Raspberry Pi without a display or a h
 
 - Let an authorized player start or resume a saved world through a small local web interface.
 - Keep the shared world on the server between sessions. Players bring their own characters and keep their personal campaign progress separate.
-- Test reconnects, safe saving after a disconnect, and CPU and memory use on low-power hardware.
+- Test reconnects, safe saving after a disconnect, and CPU and memory use on low-power hardware, starting with a Raspberry Pi.
 
 This is a research idea with no target release. The current headless mode runs automated tests only.
+
+### Public online games
+
+If private hosting works well, explore running a few always-on public servers where players can join a game without arranging a host or setting up a VPN. Before opening a public test, evaluate server security, moderation, character saves and hosting costs. No public servers are scheduled yet.
+
+### LAN over USB-C without Wi-Fi
+
+Test whether two handhelds can play together over a single USB-C data cable using their OTG ports. One handheld would act as the USB host and the other as a USB network adapter. Check which devices and firmware support those roles, then test lobby discovery, gameplay and reconnecting after unplugging the cable. Publish the working combinations and setup steps if the tests succeed.
 
 ## One build for Classic and Resurrected
 
