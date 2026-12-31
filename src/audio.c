@@ -73,6 +73,9 @@ static unsigned s_age;
 static uint32_t s_rng = 0x2545F491u;
 
 static int   s_num_listeners;
+static int remote_world, buffer_frames;
+static Uint32 last_callback, max_callback_gap;
+void audio_remote_world(int remote) { remote_world = remote; }
 static float s_lx[4], s_ly[4];
 static int   s_sfx_volume = 7, s_music_volume = 6;
 static int   s_voice_volume = -1; /* Existing settings inherit the effects volume. */
@@ -92,6 +95,8 @@ int audio_get_voice_volume(void)
 typedef struct {
     Flac *f;
     int   loop, ended;
+    int pending, have_previous;
+    int16_t previous[2];
     float gain, target;
 } Stream;
 static Stream s_music_st, s_voice_st;
@@ -99,7 +104,8 @@ static int    s_music_cur = -1, s_music_want = -1, s_music_area = -1;
 static float s_music_env;
 
 /* Ambiente de la zona */
-static int s_env;
+static float s_rain_volume;
+static int s_env, s_night, s_rain_handle, s_raining;
 static int s_scene_handle, s_event_sound = -1, s_event_delay, s_event_timer;
 
 static float   s_limit_gain = 1.0f;
@@ -190,22 +196,53 @@ static void mix_stream(Stream *st, float *acc, int frames)
     if (st->gain <= 0.0f && st->target <= 0.0f)
         return; /* en volumen 0 no se decodifica (sigue donde quedó) */
     int ch = flac_channels(st->f), got = 0;
-    while (got < frames) {
-        int n = flac_read(st->f, s_music_buf + got * ch, frames - got);
+    if (ch < 1 || ch > 2) {
+        st->ended = 1;
+        return;
+    }
+    /* Classic streams are 22050 Hz. Carry half a sample across odd
+       output buffers and leave native 44100 Hz streams unchanged. */
+    int half = flac_rate(st->f) == AUDIO_RATE / 2;
+    int need = half ? (frames - st->pending + 1) / 2 : frames;
+    int retried = 0;
+    while (got < need) {
+        int n = flac_read(st->f, s_music_buf + got * ch, need - got);
         if (n > 0) {
+            retried = 0;
             got += n;
             continue;
         }
-        if (!st->loop || flac_rewind(st->f) != 0) {
+        if (!st->loop || retried++ || flac_rewind(st->f) != 0) {
             st->ended = 1;
             break;
         }
     }
     float g = st->gain, dg = (st->target - st->gain) / (float)frames;
+    int out = 0;
+    if (half && st->pending) {
+        acc[0] += st->previous[0] * g;
+        acc[1] += st->previous[1] * g;
+        st->pending = 0;
+        out++;
+        g += dg;
+    }
     for (int i = 0; i < got; i++, g += dg) {
         float l = s_music_buf[i * ch], r = ch > 1 ? s_music_buf[i * ch + 1] : l;
-        acc[2 * i] += l * g;
-        acc[2 * i + 1] += r * g;
+        if (half) {
+            acc[2*out] += (st->have_previous ? (st->previous[0] + l) * .5f : l) * g;
+            acc[2*out+1] += (st->have_previous ? (st->previous[1] + r) * .5f : r) * g;
+            st->previous[0] = (int16_t)l;
+            st->previous[1] = (int16_t)r;
+            st->have_previous = 1;
+            g += dg;
+            if (++out == frames) {
+                st->pending = 1;
+                break;
+            }
+        }
+        acc[2*out] += l * g;
+        acc[2*out+1] += r * g;
+        out++;
     }
     st->gain = st->target;
 }
@@ -263,6 +300,10 @@ static void mix(int16_t *out, int frames)
 static void callback(void *ud, Uint8 *stream, int len)
 {
     (void)ud;
+    Uint32 now = SDL_GetTicks();
+    if (last_callback && now - last_callback > max_callback_gap)
+        max_callback_gap = now - last_callback;
+    last_callback = now;
     mix((int16_t *)stream, len / 4);
     if (s_record_audio_active) {
         int frames = len / 4, room = RECORD_AUDIO_RING - s_record_audio_count;
@@ -388,7 +429,7 @@ static int load_table(TxtTable *t, const char *name)
     int r = d ? txt_load(d, n, t) : -1;
     free(d);
     if (r != 0)
-        fprintf(stderr, "falta %s\n", path);
+        fprintf(stderr, "Missing %s\n", path);
     return r;
 }
 
@@ -490,7 +531,7 @@ static Sample *get_sample(int i)
     size_t size;
     uint8_t *data = d->none || d->music ? NULL : read_sound_file(d, &size);
     if (!data && !d->none && !d->music && s_log)
-        printf("  falta el sonido %s (%s)\n", d->name, d->file);
+        printf("  Missing sound %s (%s)\n", d->name, d->file);
     if (data) {
         s = calloc(1, sizeof *s);
         if (s)
@@ -582,14 +623,14 @@ int audio_init(int mode)
        de eso (los monstruos con frases sortean cuándo decirlas; en red todas las máquinas tienen
        que calcular lo mismo) */
     if (!s_hash && load_sounds() != 0) {
-        fprintf(stderr, "sin sonido: no pude cargar sounds.txt\n");
+        fprintf(stderr, "Audio disabled: cannot load sounds.txt\n");
         return -1;
     }
     if (mode == AUDIO_OFF)
         return 0;
     if (mode == AUDIO_DEVICE) {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
-            fprintf(stderr, "sin sonido: %s\n", SDL_GetError());
+            fprintf(stderr, "Audio disabled: %s\n", SDL_GetError());
             return -1;
         }
         SDL_AudioSpec want, have;
@@ -597,13 +638,20 @@ int audio_init(int mode)
         want.freq = AUDIO_RATE;
         want.format = AUDIO_S16SYS;
         want.channels = 2;
+#ifdef D2_PORTMASTER
+        /* Leave extra scheduling headroom on handhelds during map loads. */
+        want.samples = 4096;
+#else
         want.samples = 2048;
+#endif
         want.callback = callback;
         s_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
         if (!s_dev) {
-            fprintf(stderr, "sin sonido: %s\n", SDL_GetError());
+            fprintf(stderr, "Audio disabled: %s\n", SDL_GetError());
             return -1;
         }
+        buffer_frames = have.samples;
+        last_callback = max_callback_gap = 0;
         SDL_PauseAudioDevice(s_dev, 0);
     }
     s_mode = mode;
@@ -650,6 +698,7 @@ static void spatial(const Voice *v, float *l, float *r)
 {
     const SoundDef *d = &s_defs[v->def];
     float g = v->vol * v->env * (float)s_sfx_volume / 10.0f;
+    if (v->handle && v->handle == s_rain_handle) g *= s_rain_volume;
     if (v->x == AUDIO_NOPOS || d->no_pos || s_num_listeners == 0) {
         *l = *r = g;
         return;
@@ -683,8 +732,20 @@ static Voice *find_handle(int handle)
     return NULL;
 }
 
+const char *audio_device_report(void)
+{
+    static char line[160];
+    lock();
+    Uint32 gap = max_callback_gap, last = last_callback;
+    unlock();
+    snprintf(line,sizeof line,"audio buffer=%d frames max_callback_gap_ms=%u last_callback_ms_ago=%u listeners=%d",
+             buffer_frames,gap,last ? SDL_GetTicks()-last : 0,s_num_listeners);
+    return line;
+}
+
 int audio_play_vol(int sound, float x, float y, int volume)
 {
+    if (remote_world && x != AUDIO_NOPOS) return 0;
     if (s_mode == AUDIO_OFF || sound < 0 || sound >= s_num_defs)
         return 0;
     const SoundDef *first = &s_defs[sound];
@@ -807,7 +868,8 @@ void audio_stop_all(void)
             s_voices[i].kill = 1;
         }
     unlock();
-    s_scene_handle = 0;
+    s_scene_handle = s_rain_handle = s_raining = s_night = 0;
+    s_env = s_event_sound = -1;
 }
 
 void audio_move(int handle, float x, float y)
@@ -871,22 +933,80 @@ static const char *env_get(int env, const char *col)
     return txt_get(&s_envs, env_row(env), txt_col(&s_envs, col));
 }
 
+/* Classic SoundEnviron stores Sounds.Index, not the row number.
+   Keep numeric settings (notably Event Delay) out of this lookup. */
+static const char *env_sound(int env, const char *col)
+{
+    const char *v = env_get(env, col);
+    if (!isdigit((unsigned char)*v))
+        return v;
+    if (!strcmp(v, "0"))
+        return "";
+    int row = txt_find_row(&s_table, txt_col(&s_table, "Index"), v);
+    return row > 0 ? txt_get(&s_table, row, txt_col(&s_table, "Sound")) : "";
+}
+
 void audio_environment(int env)
 {
-    if (s_mode == AUDIO_OFF || env == s_env)
-        return;
+    audio_climate(env, 0, 0, 0);
+}
+
+void audio_climate(int env, int night, float rain_strength, int thunder)
+{
+    if (s_mode == AUDIO_OFF) return;
+    int rain = rain_strength > .05f;
+    if (rain) s_rain_volume = s_raining ? s_rain_volume+.12f*(rain_strength-s_rain_volume) : rain_strength;
+    if (rain != s_raining) {
+        audio_stop(s_rain_handle);
+        if (rain) s_rain_handle = audio_play_name("scene_rain", AUDIO_NOPOS, AUDIO_NOPOS);
+        s_raining = rain;
+    }
+    if (rain && thunder > 0 && thunder <= 3) {
+        const char *const events[] = { "event_thunder_1", "event_thunder_2", "event_thunder_3" };
+        audio_play_name(events[thunder - 1], AUDIO_NOPOS, AUDIO_NOPOS);
+    }
+    if (env == s_env && s_night == night) return;
+    int changed = env != s_env;
     s_env = env;
-    audio_stop(s_scene_handle);
-    s_scene_handle = 0;
+    s_night = night;
+    int prior=s_scene_handle;
+    if (changed) {
+        audio_stop(prior);
+        s_scene_handle=0;
+    }
     s_event_sound = -1;
     if (env <= 0 || env_row(env) < 0) {
         audio_music(NULL);
         return;
     }
-    const char *song = env_get(env, "Song");
-    audio_music(song[0] ? song : NULL);
-    s_scene_handle = audio_play_name(env_get(env, "Day Ambience"), AUDIO_NOPOS, AUDIO_NOPOS);
-    s_event_sound = audio_find(env_get(env, "Day Event"));
+    const char *song = env_sound(env, "Song");
+    if (changed) audio_music(song[0] ? song : NULL);
+    const char *scene = env_sound(env, night ? "Night Ambience" : "Day Ambience");
+    const char *event = env_sound(env, night ? "Night Event" : "Day Event");
+    if (night && audio_find(scene) < 0) scene = env_sound(env, "Day Ambience");
+    if (night && audio_find(event) < 0) event = env_sound(env, "Day Event");
+    Voice *old=changed?NULL:find_handle(prior);
+    int group=audio_find(scene);
+    if (!old || old->group!=group) {
+        int next=audio_play(group,AUDIO_NOPOS,AUDIO_NOPOS);
+        if (next) {
+            s_scene_handle=next;
+            /* Keep an existing ambience if its replacement is unavailable.
+               Voices can reuse slots, so resolve handles after starting it. */
+            if (!changed && prior) {
+                lock();
+                Voice *a=find_handle(prior), *b=find_handle(next);
+                if (a && b && a!=b) {
+                    a->env_step=-1.f/(2*TICK_RATE);
+                    b->env=0.f;
+                    b->gl=b->gr=b->tl=b->tr=0.f;
+                    b->env_step=1.f/(2*TICK_RATE);
+                }
+                unlock();
+            }
+        }
+    }
+    s_event_sound = audio_find(event);
     audio_preload(s_event_sound); /* (si no está, audio_tick pone otro) */
     s_event_delay = atoi(env_get(env, "Event Delay"));
     if (s_event_delay < 25)
@@ -922,9 +1042,10 @@ static void music_tick(void)
             if (s_music_cur >= 0) {
                 Flac *f = flac_open(s_defs[s_music_cur].file);
                 if (!f)
-                    fprintf(stderr, "falta la música %s\n", s_defs[s_music_cur].file);
+                    fprintf(stderr, "Missing music file %s\n", s_defs[s_music_cur].file);
                 lock();
                 s_music_st.f = f;
+                s_music_st.pending = s_music_st.have_previous = 0;
                 s_music_st.loop = s_defs[s_music_cur].loop;
                 s_music_st.ended = 0;
                 s_music_st.gain = 0.0f;
@@ -961,6 +1082,7 @@ int audio_voice(const char *path)
     lock();
     Flac *old = s_voice_st.f;
     s_voice_st.f = f;
+    s_voice_st.pending = s_voice_st.have_previous = 0;
     s_voice_st.loop = 0;
     s_voice_st.ended = 0;
     s_voice_st.gain = s_voice_st.target = (float)audio_get_voice_volume() / 10.0f;
@@ -1021,7 +1143,11 @@ static void trim_samples(void)
 
 size_t audio_memory(void)
 {
-    return s_loaded_bytes;
+    if (!s_sample_mx) return s_loaded_bytes;
+    SDL_LockMutex(s_sample_mx);
+    size_t bytes = s_loaded_bytes;
+    SDL_UnlockMutex(s_sample_mx);
+    return bytes;
 }
 
 void audio_tick(void)

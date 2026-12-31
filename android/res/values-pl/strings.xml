@@ -2,4 +2,10 @@
     <string name="instructions">Wybierz własny plik data.zip bez kompresji. Zostanie skopiowany do pamięci aplikacji.</string>
     <string name="failed">Błąd importu. Sprawdź wolne miejsce i foldery data/global oraz data/local w archiwum ZIP bez kompresji.</string>
     <string name="update_apk">Pobrać aktualizację z GitHub? Otwórz APK w folderze Pobrane, aby ją zainstalować. Anuluj, aby grać dalej.</string>
+    <string name="wk_play">Graj</string>
+    <string name="wk_import">Importuj grafiki Warlocka</string>
+    <string name="wk_help">Opcjonalnie wybierz ZIP z grafikami Warlocka (data/global/chars/wk/).</string>
+    <string name="wk_progress">Sprawdzanie grafik…</string>
+    <string name="wk_done">Zainstalowano grafiki Warlocka (liczba plików: %1$d).</string>
+    <string name="wk_failed">Import nie powiódł się. Sprawdź ZIP i wolne miejsce.</string>
 </resources>

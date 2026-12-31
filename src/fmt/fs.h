@@ -27,6 +27,8 @@ int fs_exists(const char *path);
 
 /* Carpeta donde está "data/" (por defecto la carpeta actual) */
 void fs_set_root(const char *root);
+int fs_classic_lod(void);
+int fs_data_valid(void);
 
 /* Busca en `dir` el primer archivo que termina en `suffix` y devuelve su
    ruta relativa (como la usa fs_read). 0 si encontró uno. */

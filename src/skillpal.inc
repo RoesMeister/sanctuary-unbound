@@ -899,7 +899,7 @@ static void charge_tick(Player *p)
         return;
     }
     p->moving = 1;
-    p->anim_acc += (int)(player_anim(p, p->mode)->speed * RUN_BONUS * RUN_ANIM_PACE * 2.0f);
+    p->anim_acc += (int)(player_anim(p, p->mode)->speed * RUN_BONUS * 1.5f /* Charge has its own fixed cadence */);
 }
 
 /* Escudo sagrado puesto ya (la prueba de Castigar: se usa con él) */

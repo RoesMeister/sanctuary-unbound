@@ -1355,3 +1355,46 @@
 1337	Fuori città, gli oggetti in più vanno nell'inventario.
 1338	Verde: inventario o cubo   A: Riempi cubo
 1339	Menu
+1340	ATMOSFERA
+1341	Classico
+1342	Avanzato
+1343	Luci, ombre e meteo locali. Prestazioni usa gli effetti precedenti.
+1344	Classic
+1345	Resurrected
+1346	STILE MAPPA
+1347	NEMICI SULLA MAPPA
+1348	Semplificata
+1349	Dettagliata
+1350	Tutti
+1351	Élite
+1352	Usa simboli dettagliati o contorni semplici su entrambe le mappe.
+1353	Mostra i nemici vicini, solo élite e boss o nessun nemico.
+1354	Impara
+1355	DIVIDI SEMPRE
+1356	Ogni giocatore locale mantiene la propria visuale anche vicino agli altri.
+1357	Sposta
+1358	Usa
+1359	Lascia
+1360	Identifica
+1361	Compra
+1362	Ripara
+1363	Tutto
+1364	Scegli un oggetto non identificato
+1365	Dialogo
+1366	Equipaggia
+1367	Rimuovi
+1368	Tocca uno slot per assegnare un'abilità
+1369	Ripara tutto
+1370	Uccisore
+1371	Campione
+1372	Patriarca
+1373	Matriarca
+1374	Distruttore
+1375	Conquistatore
+1376	Guardiano
+1377	MP4 salvato in Movies/Sanctuary Unbound.
+1378	Raggiunto il limite di 50 MB. MP4 salvato in Movies/Sanctuary Unbound.
+1379	Impossibile salvare MP4. Controlla i codec e lo spazio libero.
+1380	IP host
+1381	Sinistra/destra: scegli   Su/giù: modifica
+1382	Nessuna risposta

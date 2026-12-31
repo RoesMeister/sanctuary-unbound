@@ -1,3 +1,4 @@
+#include "act_slot.h"
 #include "missiles.h"
 
 #include "audio.h"
@@ -42,6 +43,7 @@ struct MissileDef {
     int    elem, emin, emax, dmin, dmax;
     int    elev_min[5], elev_max[5]; /* MinELev1..5 y MaxELev1..5: lo que sube por nivel de la habilidad */
     int    trans;     /* 1 = se suma al fondo (fuego, hielo, explosiones) */
+    int    rgb, flicker;
     int    light;     /* Light: cuánto alumbra en la oscuridad (0 = nada) */
     char   prog_overlay[32]; /* ProgOverlay: el efecto sobre el que toca (el destello del rayo) */
     int    travel_sound, hit_sound, impact_sound; /* sounds.txt (-1 = nada) */
@@ -66,9 +68,12 @@ struct MissileDef {
 
 static MissileDef *s_defs;
 static int         s_num_defs;
-static Missile     s_missiles[MAX_MISSILES];
-static int         s_top; /* uno más que el último lugar usado */
-static float       s_prev[MAX_MISSILES][2];
+static Missile     act_s_missiles[ACT_SLOTS][MAX_MISSILES];
+#define s_missiles (act_s_missiles[game_act_slot])
+static int         act_s_top[ACT_SLOTS]; /* uno más que el último lugar usado */
+#define s_top (act_s_top[game_act_slot])
+static float       act_s_prev[ACT_SLOTS][MAX_MISSILES][2];
+#define s_prev (act_s_prev[game_act_slot])
 
 static void lower_copy(char *dst, size_t cap, const char *src)
 {
@@ -85,7 +90,7 @@ int missiles_init(void)
     TxtTable t = { 0 };
     if (!d || txt_load(d, n, &t) != 0) {
         free(d);
-        fprintf(stderr, "falta missiles.txt: no va a haber proyectiles\n");
+        fprintf(stderr, "Missing missiles.txt: projectiles disabled\n");
         return -1;
     }
     free(d);
@@ -140,6 +145,9 @@ int missiles_init(void)
         }
         m->trans = txt_get_int(&t, r, "Trans", 0);
         m->light = txt_get_int(&t, r, "Light", 0);
+        m->flicker = txt_get_int(&t,r,"Flicker",0);
+        m->rgb = (txt_get_int(&t,r,"Red",255)&255)*65536 +
+                 (txt_get_int(&t,r,"Green",255)&255)*256 + (txt_get_int(&t,r,"Blue",255)&255);
         lower_copy(m->prog_overlay, sizeof m->prog_overlay, txt_get(&t, r, txt_col(&t, "ProgOverlay")));
         m->elen = txt_get_int(&t, r, "ELen", 0);
         m->hit_shift = txt_get_int(&t, r, "HitShift", 0);
@@ -766,10 +774,24 @@ static int draw_def(const Missile *mi, const MissileDef *def, int sx, int sy, co
     const SpriteFrame *f = sprite_frame(sp, dir, frame);
     if (!f->pixels)
         return 0;
+    if (!tint && def->trans==2 && s_atmosphere!=FX_FAST) {
+        /* Unholy bolts use a monochrome ramp from the current act palette. */
+        static uint32_t previous[256];
+        static uint8_t gray[256];
+        if (memcmp(previous,g_fb.pal,sizeof previous)) {
+            memcpy(previous,g_fb.pal,sizeof previous);
+            for (int j=0;j<256;j++) {
+                unsigned c=previous[j];
+                unsigned v=(((c>>16)&255)*3+((c>>8)&255)*6+(c&255))/10;
+                gray[j]=(uint8_t)fb_nearest_color(v*0x010101u);
+            }
+        }
+        tint=gray;
+    }
     if (tint)
         fb_blit_remap_spans(f->pixels, f->spans, f->width, f->height, sx + f->off_x, sy + f->off_y, tint);
     else if (def->trans)
-        fb_blit_blend_spans(f->pixels, f->spans, f->width, f->height, sx + f->off_x, sy + f->off_y, BLEND_ADD);
+        fb_blit_blend_spans(f->pixels, f->spans, f->width, f->height, sx + f->off_x, sy + f->off_y, g_blend[BLEND_SPELL]?BLEND_SPELL:BLEND_ADD);
     else
         fb_blit_spans(f->pixels, f->spans, f->width, f->height, sx + f->off_x, sy + f->off_y);
     return 1;
@@ -800,4 +822,10 @@ void missiles_draw(int i, int sx, int sy)
             return;
     }
     draw_def(mi, mi->def, sx, sy, NULL);
+}
+
+int missiles_rgb(const Missile *mi, int *flicker)
+{
+    *flicker = mi->def->flicker;
+    return mi->def->rgb;
 }

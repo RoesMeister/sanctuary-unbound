@@ -289,7 +289,8 @@ static int ai_teleport(Unit *u, const Map *m, float x, float y)
 static struct {
     float x, y;
     int   ticks, cd, lo, hi, src;
-} s_ehydra[EHYDRA_MAX];
+} act_s_ehydra[ACT_SLOTS][EHYDRA_MAX];
+#define s_ehydra (act_s_ehydra[game_act_slot])
 
 static void ehydra_add(float x, float y, int life, int lo, int hi, int src)
 {

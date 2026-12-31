@@ -18,6 +18,7 @@ int compat_ac_online(void);
 void snapshot_0600(void);
 #endif
 void compat_start(void);
+void compat_memory_kib(long *rss, long *peak, long *available);
 #ifdef _WIN32
 void compat_update(const char *version, int settings);
 #endif

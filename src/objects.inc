@@ -67,8 +67,10 @@ typedef struct {
     uint32_t timer; /* santuario: cuándo vuelve a andar; pozo: cuándo recupera una carga (0 = nada) */
 } ObjMem;
 #define OBJ_MEM 6000
-static ObjMem s_omem[OBJ_MEM];
-static int    s_nomem;
+static ObjMem act_s_omem[ACT_SLOTS][OBJ_MEM];
+#define s_omem (act_s_omem[game_act_slot])
+static int    act_s_nomem[ACT_SLOTS];
+#define s_nomem (act_s_nomem[game_act_slot])
 
 /* Lo que pasa un rato después: la trampa, el fuego que dejó, el alijo de la selva */
 enum { OE_NONE, OE_TRAP, OE_FIRE, OE_STASH, OE_SOUL, OE_WIRT, OE_FLOOR_TRAP };
@@ -77,7 +79,8 @@ typedef struct {
     float x, y;
 } ObjEvent;
 #define OBJ_EVENTS 32
-static ObjEvent s_oev[OBJ_EVENTS];
+static ObjEvent act_s_oev[ACT_SLOTS][OBJ_EVENTS];
+#define s_oev (act_s_oev[game_act_slot])
 
 static int obj_txt(const char *path, TxtTable *t)
 {
@@ -438,7 +441,8 @@ static void obj_well_mode(int u, const ObjRow *o, int left)
 
 /* El índice de s_omem (direccionamiento abierto: el número + 1; 0 = libre) */
 #define OBJ_MEM_HASH 8192
-static uint16_t s_omem_hash[OBJ_MEM_HASH];
+static uint16_t act_s_omem_hash[ACT_SLOTS][OBJ_MEM_HASH];
+#define s_omem_hash (act_s_omem_hash[game_act_slot])
 
 static ObjMem *obj_mem(int row, float x, float y, int create)
 {
@@ -531,13 +535,19 @@ typedef struct {
 /* COLLISION_CheckMaskWithSizeXY: el rectángulo de w x h centrado en (cx, cy)
    libre de `mask`. Lo que no es de la zona que se reparte cuenta como
    ocupado: así sale igual esté armada o no la de al lado. */
-static int s_obj_zone = -1;
+static int act_s_obj_zone[ACT_SLOTS] = { -1, -1, -1, -1, -1 };
+#define s_obj_zone (act_s_obj_zone[game_act_slot])
 
 /* Lo que ya se ubicó al repartir la zona, se haya podido crear o no (a uno
    que no carga sus gráficos, como el TombAct2, le falla según cuándo termina
    el hilo de carga): así el reparto sale igual cada vez */
-static uint8_t *s_occ;
-static int      s_occ_x0, s_occ_y0, s_occ_w, s_occ_h;
+static uint8_t *act_s_occ[ACT_SLOTS];
+#define s_occ (act_s_occ[game_act_slot])
+static int      act_s_occ_x0[ACT_SLOTS], act_s_occ_y0[ACT_SLOTS], act_s_occ_w[ACT_SLOTS], act_s_occ_h[ACT_SLOTS];
+#define s_occ_x0 (act_s_occ_x0[game_act_slot])
+#define s_occ_y0 (act_s_occ_y0[game_act_slot])
+#define s_occ_w (act_s_occ_w[game_act_slot])
+#define s_occ_h (act_s_occ_h[game_act_slot])
 
 static int obj_occupied(int x, int y)
 {
@@ -559,11 +569,14 @@ static int obj_free(int cx, int cy, int w, int h, uint16_t mask)
     return 1;
 }
 
-static int s_obj_lost; /* los que no se pudieron crear (sin gráficos o sin lugar para más unidades): D2_OBJ_TEST */
+static int act_s_obj_lost[ACT_SLOTS]; /* los que no se pudieron crear (sin gráficos o sin lugar para más unidades): D2_OBJ_TEST */
+#define s_obj_lost (act_s_obj_lost[game_act_slot])
 
 /* La sala que se reparte y su semilla (para el InitFn del que no se ve) */
-static const int *s_pop_room;
-static uint32_t  *s_pop_seed;
+static const int *act_pop_room[ACT_SLOTS];
+#define s_pop_room (act_pop_room[game_act_slot])
+static uint32_t  *act_s_pop_seed[ACT_SLOTS];
+#define s_pop_seed (act_s_pop_seed[game_act_slot])
 static void       obj_trapped_souls(int ox, int oy);
 
 /* -1 = no va ahí; si no, la unidad (o -2: quedó ubicado pero no se pudo crear) */
@@ -874,8 +887,10 @@ static struct {
     int       nreg;
     float     wp[8][2];
     int       nwp;
-} s_pop = { .z = -1 };
-static int s_pop_rooms[400][4];
+} act_s_pop[ACT_SLOTS] = { { .z = -1 }, { .z = -1 }, { .z = -1 }, { .z = -1 }, { .z = -1 } };
+#define s_pop (act_s_pop[game_act_slot])
+static int act_s_pop_rooms[ACT_SLOTS][400][4];
+#define s_pop_rooms (act_s_pop_rooms[game_act_slot])
 
 static void obj_populate_end(void)
 {
@@ -1693,8 +1708,10 @@ static void obj_shrine(Player *p, int u, const ObjRow *o)
 }
 
 /* Para D2_OBJ_SHOTS (main.c): cuándo el J1 usó el último y de qué tipo */
-static uint32_t s_obj_fx_tick;
-static int      s_obj_fx_kind = -1;
+static uint32_t act_s_obj_fx_tick[ACT_SLOTS];
+#define s_obj_fx_tick (act_s_obj_fx_tick[game_act_slot])
+static int      act_s_obj_fx_kind[ACT_SLOTS] = { -1, -1, -1, -1, -1 };
+#define s_obj_fx_kind (act_s_obj_fx_kind[game_act_slot])
 
 int game_debug_obj(int *kind)
 {
@@ -2160,8 +2177,10 @@ static int obj_first(const Player *p)
    vale la pena abrir (no los santuarios, los pozos ni lo que explota; los
    cerrados, si tiene llave), a menos de `range`; -1 = ninguno. Los que
    dejó (no llegaba) no cuentan. */
-static float s_obj_skip[16][2];
-static int   s_obj_nskip;
+static float act_s_obj_skip[ACT_SLOTS][16][2];
+#define s_obj_skip (act_s_obj_skip[game_act_slot])
+static int   act_s_obj_nskip[ACT_SLOTS];
+#define s_obj_nskip (act_s_obj_nskip[game_act_slot])
 
 static void obj_bot_skip(int u)
 {

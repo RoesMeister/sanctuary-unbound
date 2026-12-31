@@ -251,7 +251,7 @@ static int get_dt1(Map *m, const char *path)
         int bad = dt1_prepare(path, &m->dt1[idx], &m->dt1_keys[idx], &m->dt1_kmin[idx], &m->dt1_kmax[idx], &m->dt1_bytes[idx]);
         s_stamp_ms[2] += coll_now_ms() - t0;
         if (bad != 0) {
-            fprintf(stderr, "falta el tileset %s\n", path);
+            fprintf(stderr, "Missing tileset %s\n", path);
             return -1;
         }
         s_dt1_loaded++;
@@ -565,7 +565,7 @@ int map_stamp_lib_now(Map *m, const char *ds1_path, int ox, int oy, const char *
     Ds1 ds1;
     if (!d || ds1_load(d, n, &ds1) != 0) {
         free(d);
-        fprintf(stderr, "no pude leer el mapa %s\n", ds1_path);
+        fprintf(stderr, "Failed to read map %s\n", ds1_path);
         return -1;
     }
     free(d);
@@ -681,7 +681,7 @@ static void stamp_cells(Map *m, const Ds1 *ds1p, const int *dt1s, int ndt1, int 
                     if (debug < 0)
                         debug = getenv("D2_MISSING_TILES") != NULL;
                     if (debug && !cell->hidden)
-                        printf("falta el piso estilo %d secuencia %d (capa %d) en el tile (%d, %d), %d DT1\n", cell->style,
+                        printf("Missing floor style %d sequence %d (layer %d) at tile (%d, %d), %d DT1\n", cell->style,
                                cell->sequence, l, mx, my, ndt1);
                     continue;
                 }
@@ -1126,7 +1126,7 @@ int map_load(Map *m, const char *ds1_path)
     Ds1 ds1;
     if (!d || ds1_load(d, n, &ds1) != 0) {
         free(d);
-        fprintf(stderr, "no pude leer el mapa %s\n", ds1_path);
+        fprintf(stderr, "Failed to read map %s\n", ds1_path);
         return -1;
     }
     free(d);

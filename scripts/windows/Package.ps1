@@ -23,6 +23,7 @@ $files = [ordered]@{
     'Update.ps1' = Join-Path $PSScriptRoot 'Update.ps1'
     'UpdateMessages.json' = Join-Path $PSScriptRoot 'UpdateMessages.json'
     'INSTALL-LINUX.md' = Join-Path $repo 'docs/install/INSTALL-LINUX.md'
+    'CLASSIC.md' = Join-Path $repo 'docs/install/CLASSIC.md'
     'INSTALL.md' = Join-Path $repo 'docs/install/INSTALL.md'
     'LICENSE' = Join-Path $repo 'LICENSE'
     'THIRD-PARTY-NOTICES.md' = Join-Path $repo 'THIRD-PARTY-NOTICES.md'

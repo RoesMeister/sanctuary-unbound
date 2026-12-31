@@ -340,7 +340,7 @@ static int a4_interact(Player *p, const char *cls, int u, float ux, float uy)
             queue_movie("act04end");
         for (int i = 0; i < s_num_players; i++)
             s_pl[i].a4_flags |= A4F_END;
-        act_switch(5);
+        travel_request(p, 5, -1);
         return 1;
     }
     return 0;

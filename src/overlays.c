@@ -1,3 +1,4 @@
+#include "act_slot.h"
 #include "overlays.h"
 
 #include "fmt/formats.h"
@@ -22,6 +23,7 @@ typedef struct {
     int    trans;     /* se suma al fondo (como la luz) */
     int    predraw;   /* va detrás del personaje (el círculo de las auras): se dibuja sobre el piso, antes que todo */
     int    one_of;    /* 1ofN: se elige uno entre este y los N-1 que siguen */
+    int    initial, rgb;
     int    radius;    /* Radius: cuánto alumbra en la oscuridad */
     int    state;     /* 0 sin cargar, 1 listo, -1 falta, 2 cargándose (job_flag) */
     Sprite sprite;
@@ -36,7 +38,8 @@ typedef struct {
 
 static OverlayDef s_defs[MAX_DEFS];
 static int        s_num_defs;
-static Overlay    s_ov[MAX_OVERLAYS];
+static Overlay    act_s_ov[ACT_SLOTS][MAX_OVERLAYS];
+#define s_ov (act_s_ov[game_act_slot])
 
 int overlays_init(void)
 {
@@ -48,7 +51,7 @@ int overlays_init(void)
     for (int i = 0; i < MAX_OVERLAYS; i++)
         s_ov[i].def = -1;
     if (!ok) {
-        fprintf(stderr, "falta data/global/excel/overlay.txt: sin efectos de las habilidades\n");
+        fprintf(stderr, "Missing data/global/excel/overlay.txt: skill effects disabled\n");
         return -1;
     }
     /* Todos (los gráficos se cargan recién al usarlos), en el orden de la
@@ -70,6 +73,9 @@ int overlays_init(void)
         o->predraw = txt_get_int(&t, r, "PreDraw", 0);
         o->one_of = txt_get_int(&t, r, "1ofN", 1);
         o->radius = txt_get_int(&t, r, "Radius", 0);
+        o->initial = txt_get_int(&t,r,"InitRadius",o->radius);
+        o->rgb = (txt_get_int(&t,r,"Red",255)&255)*65536 +
+                 (txt_get_int(&t,r,"Green",255)&255)*256 + (txt_get_int(&t,r,"Blue",255)&255);
         if (strcmp(o->file, "null") == 0)
             o->state = -1;
     }
@@ -177,19 +183,29 @@ void overlays_tick(void)
     }
 }
 
-int overlays_lights(float *x, float *y, int *radius, int max, OverlayPos pos)
+int overlays_lights(float *x, float *y, int *radius, int *rgb, int max, OverlayPos pos)
 {
     int n = 0;
     for (int i = 0; i < MAX_OVERLAYS && n < max; i++) {
         const Overlay *o = &s_ov[i];
-        if (o->def < 0 || s_defs[o->def].radius <= 0)
+        if (o->def < 0 || (s_defs[o->def].radius <= 0 && s_defs[o->def].initial <= 0))
             continue;
         float ox = o->x, oy = o->y;
         if (o->at != OV_AT_POINT && !pos(o->at, o->id, &ox, &oy))
             continue;
         x[n] = ox;
         y[n] = oy;
-        radius[n] = s_defs[o->def].radius;
+        const OverlayDef *d = &s_defs[o->def];
+        radius[n] = d->radius;
+        if (rgb) {
+            rgb[n] = d->rgb;
+            const Sprite *sp=def_sprite(&s_defs[o->def]);
+            int frames=sp?sp->frames_per_dir:0;
+            if (frames>1 && d->anim_rate>0) {
+                int frame=(int)((uint64_t)o->age*d->anim_rate/16%frames);
+                radius[n]=d->initial+(d->radius-d->initial)*frame/(frames-1);
+            }
+        }
         n++;
     }
     return n;
@@ -219,10 +235,19 @@ static int draw_overlay(OverlayDef *def, int x, int y, unsigned age)
     if (!f || !f->pixels)
         return 0;
     int px = x + f->off_x, py = y + f->off_y;
-    if (def->trans)
-        fb_blit_blend_spans(f->pixels, f->spans, f->width, f->height, px, py, BLEND_ADD);
-    else
-        fb_blit(f->pixels, f->width, f->height, px, py);
+    int blend=BLEND_ADD;
+    if (s_atmosphere!=FX_FAST) {
+        switch (def->trans) {
+        case 1: blend=BLEND_50; break;
+        case 2: case 5: blend=-1; break;
+        case 4: blend=BLEND_MUL; break;
+        case 8: blend=(age&2)?BLEND_62:BLEND_ADD; break;
+        }
+    }
+    if (blend==BLEND_ADD && g_blend[BLEND_SPELL]) blend=BLEND_SPELL;
+    if (def->trans && blend>=0)
+        fb_blit_blend_spans(f->pixels,f->spans,f->width,f->height,px,py,blend);
+    else fb_blit(f->pixels,f->width,f->height,px,py);
     return 1;
 }
 

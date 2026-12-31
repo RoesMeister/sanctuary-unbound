@@ -380,7 +380,9 @@ void game_stats_draw(int page)
     uint8_t gold = COL(R_GOLD, 15), white = COL(R_GRAY, 15);
     ui_dark_box(22, 18, SCREEN_W - 44, 558);
     draw_frame(22, 18, SCREEN_W - 44, 558, COL(R_GOLD, 9));
-    snprintf(line, sizeof line, "%s   /   %s   /   %s %d   /   %s", p->name[0] ? p->name : "-", game_class_name(p->cls),
+    char titled[128];
+    player_display_name(p,titled,sizeof titled);
+    snprintf(line, sizeof line, "%s   /   %s   /   %s %d   /   %s", titled, game_class_name(p->cls),
              str_get("strchrlvl"), p->level_num, tr(k_diff_names[s_preview_diff]));
     text_in(40, 28, w, 34, line, 2, gold);
     const char *titles[] = {tr("Personaje"), tr("Lifetime statistics"), tr("Death history")};

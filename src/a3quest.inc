@@ -422,7 +422,7 @@ static int a3_interact(Player *p, const char *cls, int u, float ux, float uy)
             queue_movie("act04start");
         for (int i = 0; i < s_num_players; i++)
             s_pl[i].a3_flags |= A3F_HELLGATE;
-        act_switch(4);
+        travel_request(p, 4, -1);
         return 1;
     }
     return 0;

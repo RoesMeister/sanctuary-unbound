@@ -1,3 +1,4 @@
+#include "act_slot.h"
 #include "world.h"
 
 #include <SDL.h>
@@ -36,7 +37,6 @@
 #define TOWN_W     56
 #define TOWN_H     40
 #define TOWN_CELL0 2
-#define TOWN_BRIDGE_Y (OUT_Y + TOWN_CELL0 * CELL + 17) /* fila del puente de la salida del pueblo (towne1.ds1) */
 #define GRAVE_CW   5
 #define GRAVE_CH   6
 #define PACK_W     560 /* ancho de las filas de calabozos */
@@ -127,39 +127,90 @@ typedef struct {
     int8_t      open[4][2]; /* el desierto: la primera celda de cada paso (de dos) hacia una vecina, por lado N, E, S, O (-1 = ninguno) */
 } Zone;
 
-static Level     s_levels[MAX_LEVELS];
-static int       s_num_levels;
-static Zone      s_zones[MAX_ZONES];
-static int       s_num_zones;
-static Warp      s_warps[MAX_WARPS];
-static int       s_num_warps;
-static WorldLink s_links[MAX_LINKS];
-static int       s_num_links;
+static Level     act_s_levels[ACT_SLOTS][MAX_LEVELS];
+#define s_levels (act_s_levels[game_act_slot])
+static int       act_s_num_levels[ACT_SLOTS];
+#define s_num_levels (act_s_num_levels[game_act_slot])
+static Zone      act_s_zones[ACT_SLOTS][MAX_ZONES];
+#define s_zones (act_s_zones[game_act_slot])
+static int       act_s_num_zones[ACT_SLOTS];
+#define s_num_zones (act_s_num_zones[game_act_slot])
+static Warp      act_s_warps[ACT_SLOTS][MAX_WARPS];
+#define s_warps (act_s_warps[game_act_slot])
+static int       act_s_num_warps[ACT_SLOTS];
+#define s_num_warps (act_s_num_warps[game_act_slot])
+static WorldLink act_s_links[ACT_SLOTS][MAX_LINKS];
+#define s_links (act_s_links[game_act_slot])
+static int       act_s_num_links[ACT_SLOTS];
+#define s_num_links (act_s_num_links[game_act_slot])
 /* Qué zona lleva a cuál por un salto (aunque no estén armadas): para
    buscar el camino de una zona a otra (las pruebas automáticas) */
-static int       s_jumps[MAX_WARPS][2];
-static int       s_num_jumps;
+static int       act_s_jumps[ACT_SLOTS][MAX_WARPS][2];
+#define s_jumps (act_s_jumps[game_act_slot])
+static int       act_s_num_jumps[ACT_SLOTS];
+#define s_num_jumps (act_s_num_jumps[game_act_slot])
 static TxtTable  s_levels_txt; /* levels.txt: los nombres de los monstruos apuntan acá */
 static TxtTable  s_lvlwarp_txt; /* lvlwarp.txt: qué saltos son trampillas */
-static uint32_t  s_seed;
-static int       s_act = 1; /* el acto armado (un mundo por acto) */
+static uint32_t  act_s_seed[ACT_SLOTS];
+#define s_seed (act_s_seed[game_act_slot])
+static int       act_s_act[ACT_SLOTS] = { 1, 1, 1, 1, 1 }; /* el acto armado (un mundo por acto) */
+#define s_act (act_s_act[game_act_slot])
 static int       s_world_diff; /* la dificultad (world_set_difficulty): los monstruos de los niveles */
 static int       s_world_arena; /* el Eco del Odio (world_set_arena): Uber Tristram y la Colossal Summit en cualquier dificultad */
 
 /* Lo que decide world_layout y usan las zonas al armarse */
-static int s_moor_row, s_plains_row, s_dark_row, s_marsh_row, s_tamoe_col, s_grave_c0;
-static int s_court_x, s_court_y;
-static int s_pack_x, s_pack_y, s_pack_h;
+enum { CAMP_N, CAMP_E, CAMP_S, CAMP_W };
+static int act_s_camp_side[ACT_SLOTS];
+#define s_camp_side (act_s_camp_side[game_act_slot])
+static int act_s_moor_row[ACT_SLOTS], act_s_plains_row[ACT_SLOTS], act_s_dark_row[ACT_SLOTS], act_s_marsh_row[ACT_SLOTS], act_s_tamoe_col[ACT_SLOTS], act_s_grave_c0[ACT_SLOTS];
+#define s_moor_row (act_s_moor_row[game_act_slot])
+#define s_plains_row (act_s_plains_row[game_act_slot])
+#define s_dark_row (act_s_dark_row[game_act_slot])
+#define s_marsh_row (act_s_marsh_row[game_act_slot])
+#define s_tamoe_col (act_s_tamoe_col[game_act_slot])
+#define s_grave_c0 (act_s_grave_c0[game_act_slot])
+static int act_s_court_x[ACT_SLOTS], act_s_court_y[ACT_SLOTS];
+#define s_court_x (act_s_court_x[game_act_slot])
+#define s_court_y (act_s_court_y[game_act_slot])
+static int act_s_pack_x[ACT_SLOTS], act_s_pack_y[ACT_SLOTS], act_s_pack_h[ACT_SLOTS];
+#define s_pack_x (act_s_pack_x[game_act_slot])
+#define s_pack_y (act_s_pack_y[game_act_slot])
+#define s_pack_h (act_s_pack_h[game_act_slot])
 
 /* Zonas de cada tipo (para unirlas con saltos) */
-static int z_grave_crypt[2];
-static int z_town, z_moor, z_plains, z_graves, z_den, z_stony, z_passage, z_dark, z_marsh, z_tamoe, z_monastery,
-    z_barracks, z_jail[4], z_cloister, z_cat[5], z_tristram, z_tower, z_cellar[6], z_cows = -1;
-static int z_desert[DZ_COUNT], z_canyon;
-static int s_staff_tomb, s_boss_tomb; /* las tumbas de Tal Rasha (Id 66..72): la verdadera y la de Kaa */
-static int s_lut_north; /* Lut Gholein con la salida al norte (el Rocky Waste arriba); si no, al oeste */
+static int act_z_grave_crypt[ACT_SLOTS][2];
+#define z_grave_crypt (act_z_grave_crypt[game_act_slot])
+static int act_z_town[ACT_SLOTS], act_z_moor[ACT_SLOTS], act_z_plains[ACT_SLOTS], act_z_graves[ACT_SLOTS], act_z_den[ACT_SLOTS], act_z_stony[ACT_SLOTS], act_z_passage[ACT_SLOTS], act_z_dark[ACT_SLOTS], act_z_marsh[ACT_SLOTS], act_z_tamoe[ACT_SLOTS], act_z_monastery[ACT_SLOTS], act_z_barracks[ACT_SLOTS], act_z_jail[ACT_SLOTS][4], act_z_cloister[ACT_SLOTS], act_z_cat[ACT_SLOTS][5], act_z_tristram[ACT_SLOTS], act_z_tower[ACT_SLOTS], act_z_cellar[ACT_SLOTS][6], act_z_cows[ACT_SLOTS] = { -1, -1, -1, -1, -1 };
+#define z_town (act_z_town[game_act_slot])
+#define z_moor (act_z_moor[game_act_slot])
+#define z_plains (act_z_plains[game_act_slot])
+#define z_graves (act_z_graves[game_act_slot])
+#define z_den (act_z_den[game_act_slot])
+#define z_stony (act_z_stony[game_act_slot])
+#define z_passage (act_z_passage[game_act_slot])
+#define z_dark (act_z_dark[game_act_slot])
+#define z_marsh (act_z_marsh[game_act_slot])
+#define z_tamoe (act_z_tamoe[game_act_slot])
+#define z_monastery (act_z_monastery[game_act_slot])
+#define z_barracks (act_z_barracks[game_act_slot])
+#define z_jail (act_z_jail[game_act_slot])
+#define z_cloister (act_z_cloister[game_act_slot])
+#define z_cat (act_z_cat[game_act_slot])
+#define z_tristram (act_z_tristram[game_act_slot])
+#define z_tower (act_z_tower[game_act_slot])
+#define z_cellar (act_z_cellar[game_act_slot])
+#define z_cows (act_z_cows[game_act_slot])
+static int act_z_desert[ACT_SLOTS][DZ_COUNT], act_z_canyon[ACT_SLOTS];
+#define z_desert (act_z_desert[game_act_slot])
+#define z_canyon (act_z_canyon[game_act_slot])
+static int act_s_staff_tomb[ACT_SLOTS], act_s_boss_tomb[ACT_SLOTS]; /* las tumbas de Tal Rasha (Id 66..72): la verdadera y la de Kaa */
+#define s_staff_tomb (act_s_staff_tomb[game_act_slot])
+#define s_boss_tomb (act_s_boss_tomb[game_act_slot])
+static int act_s_lut_north[ACT_SLOTS]; /* Lut Gholein con la salida al norte (el Rocky Waste arriba); si no, al oeste */
+#define s_lut_north (act_s_lut_north[game_act_slot])
 
-static uint32_t s_rng;
+static uint32_t act_s_rng[ACT_SLOTS];
+#define s_rng (act_s_rng[game_act_slot])
 
 static uint32_t rnd(void)
 {
@@ -170,7 +221,26 @@ static uint32_t rnd(void)
 /* Las salas de la última zona armada: en los calabozos, cada pieza de la
    grilla (como las salas del original, donde se reparten los objetos) */
 #define MAX_ROOMS 400
-static int s_rooms[MAX_ROOMS][4], s_num_rooms, s_rooms_zone = -1;
+/* Persist compact room boundaries for automap discovery after loading another zone. */
+static struct { int16_t box[64][4]; int count; } act_s_discovery[ACT_SLOTS][MAX_ZONES];
+#define s_discovery (act_s_discovery[game_act_slot])
+
+int world_room_at(int z,int x,int y,int *rect)
+{
+    if ((unsigned)z>=(unsigned)s_num_zones || !s_zones[z].loaded) return 0;
+    for (int j=0;j<s_discovery[z].count;j++) {
+        const int16_t *b=s_discovery[z].box[j];
+        if (x<b[0] || y<b[1] || x>=b[0]+b[2] || y>=b[1]+b[3]) continue;
+        for (int k=0;k<4;k++) rect[k]=b[k];
+        return 1;
+    }
+    return 0;
+}
+
+static int act_s_rooms[ACT_SLOTS][MAX_ROOMS][4], act_s_num_rooms[ACT_SLOTS], act_s_rooms_zone[ACT_SLOTS] = { -1, -1, -1, -1, -1 };
+#define s_rooms (act_s_rooms[game_act_slot])
+#define s_num_rooms (act_s_num_rooms[game_act_slot])
+#define s_rooms_zone (act_s_rooms_zone[game_act_slot])
 
 static void room_add(int x, int y, int w, int h)
 {
@@ -556,6 +626,7 @@ static void links_settle(const Map *m, int z)
 typedef struct {
     int     x0, y0, cw, ch;              /* esquina en tiles y tamaño en celdas */
     int     open_n, open_s, open_e, open_w; /* celda del borde con pasillo (-1 = ninguna) */
+    int     camp_edge; /* side + 1, zero for ordinary borders */
     int     skip_w0, skip_w1;            /* filas del borde oeste sin bosque (el pueblo) */
     uint8_t used[MAX_CELLS][MAX_CELLS];
     int     last_x, last_y, last_w, last_h; /* lo último que puso wild_place (en tiles) */
@@ -571,23 +642,52 @@ static void wild_init(Wild *w, const Zone *z)
     w->cw = (z->x1 - z->x0) / CELL;
     w->ch = (z->y1 - z->y0) / CELL;
     w->open_n = w->open_s = w->open_e = w->open_w = -1;
+    w->camp_edge = 0;
     w->skip_w0 = w->skip_w1 = -1;
 }
 
 /* Pasto en toda la zona y el bosque del borde. Las celdas pegadas a un
    pasillo quedan libres para que nada lo tape. */
+/* The camp is narrower than the Moor. Draw a blocked forest apron on
+   either side of the join, outside both playable rectangles. Allocate
+   only the two strips, never the chunks belonging to the camp itself. */
+static int moor_backdrop(Map *m, int allocate)
+{
+    const Zone *a = &s_zones[z_moor], *b = &s_zones[z_town];
+    int horizontal = s_camp_side == CAMP_N || s_camp_side == CAMP_S;
+    for (int end = 0; end < 2; ++end) {
+        int x = horizontal ? (end ? b->x1 : a->x0) : (s_camp_side == CAMP_E ? a->x0-CELL : a->x1);
+        int y = horizontal ? (s_camp_side == CAMP_N ? a->y1 : a->y0-CELL) : (end ? b->y1 : a->y0);
+        int w = horizontal ? (end ? a->x1-b->x1 : b->x0-a->x0) : CELL;
+        int h = horizontal ? CELL : (end ? a->y1-b->y1 : b->y0-a->y0);
+        if (allocate) {
+            if (map_begin_zone(m, z_moor, x, y, x+w, y+h) != 0) return -1;
+        } else {
+            map_fill_floor_coll(m, GRASS_DT1, 5, 0, COLL_WALL, x, y, w, h);
+        }
+    }
+    return 0;
+}
+
 static void wild_borders(Map *m, Wild *w)
 {
     map_fill_floor(m, GRASS_DT1, GRASS_STYLE, GRASS_SEQ, w->x0, w->y0, w->cw * CELL, w->ch * CELL);
     for (int cy = 0; cy < w->ch; cy++)
         for (int cx = 0; cx < w->cw; cx++) {
             int west = cx == 0, east = cx == w->cw - 1, north = cy == 0, south = cy == w->ch - 1;
-            if (west && cy >= w->skip_w0 && cy <= w->skip_w1) {
+            if ((west && cy >= w->skip_w0 && cy <= w->skip_w1) ||
+                (w->camp_edge==1+CAMP_W && east && cy>=TOWN_CELL0 && cy<TOWN_CELL0+TOWN_H/CELL) ||
+                (((w->camp_edge==1+CAMP_N && south) || (w->camp_edge==1+CAMP_S && north)) &&
+                 cx>=1 && cx<1+TOWN_W/CELL)) {
                 w->used[cy][cx] = 1;
                 continue;
             }
             const char *piece = NULL;
             int open = 0;
+            /* The river ends have their own forest edge tiles. */
+            if ((w->camp_edge==1+CAMP_N && north) || (w->camp_edge==1+CAMP_S && south)) {
+                if (cx==6 || cx==7) { w->used[cy][cx]=1; continue; }
+            }
             if (north && west)      piece = "bord6";
             else if (north && east) piece = "bord7";
             else if (south && west) piece = "bord5";
@@ -702,6 +802,9 @@ static const char *pick(const char *const *names, int n)
    campamentos de Fallen y rellenos chicos en parte de las celdas que quedan */
 static void wild_fill(Map *m, Wild *w, int camps, const WildFill *f)
 {
+    /* Leave one empty 8x8 cell around Moor walls and rocks, including
+       corners, so adjacent pieces cannot form a choke point at a gate. */
+    const int gap = w->camp_edge ? 1 : 0;
     char path[128];
     for (int k = 0; k < camps; k++) {
         snprintf(path, sizeof path, TILES "outdoors/%s.ds1", pick(k_camps, COUNT(k_camps)));
@@ -709,7 +812,7 @@ static void wild_fill(Map *m, Wild *w, int camps, const WildFill *f)
     }
     for (int tries = 0; tries < f->big_tries; tries++) {
         int cx = 1 + (int)(rnd() % (uint32_t)(w->cw - 3)), cy = 1 + (int)(rnd() % (uint32_t)(w->ch - 3));
-        if (!wild_free(w, cx, cy, 2, 2))
+        if (!wild_free(w, cx-gap, cy-gap, 2+2*gap, 2+2*gap))
             continue;
         snprintf(path, sizeof path, TILES "outdoors/%s.ds1", pick(f->big, f->nbig));
         map_stamp(m, path, w->x0 + cx * CELL, w->y0 + cy * CELL);
@@ -718,6 +821,8 @@ static void wild_fill(Map *m, Wild *w, int camps, const WildFill *f)
     for (int cy = 1; cy < w->ch - 1; cy++)
         for (int cx = 1; cx < w->cw - 1; cx++) {
             if (w->used[cy][cx] || rnd() % (uint32_t)f->small_one_in != 0)
+                continue;
+            if (gap && !wild_free(w, cx-gap, cy-gap, 1+2*gap, 1+2*gap))
                 continue;
             snprintf(path, sizeof path, TILES "outdoors/%s.ds1", pick(f->small, f->nsmall));
             map_stamp(m, path, w->x0 + cx * CELL, w->y0 + cy * CELL);
@@ -1339,6 +1444,10 @@ static void add_level(const char *name, int zone, int x0, int y0, int x1, int y1
     l->id = txt_get_int(t, row, "Id", 0);
     l->map_type = txt_get_int(t, row, "LevelType", 0);
     l->pal = txt_get_int(t, row, "Pal", s_act - 1);
+    l->ambient_rgb=((txt_get_int(t,row,"Red",0)&255)<<16) |
+                   ((txt_get_int(t,row,"Green",0)&255)<<8) | (txt_get_int(t,row,"Blue",0)&255);
+    l->precipitation = txt_get_int(t, row, "Rain", 0);
+    l->ambient_intensity = txt_get_int(t, row, "Intensity", 0);
     l->sound_env = txt_get_int(t, row, "SoundEnv", 2);
     for (int k = 0; k < 8; k++) {
         char col[8], wid[12];
@@ -1852,7 +1961,7 @@ static int layout_act2(Map *m)
     else
         r[1].x = -DESERT_W, r[1].y = 0;
     if (!desert_chain(r, 2, 1 + DZ_COUNT)) {
-        fprintf(stderr, "no pude armar el desierto\n");
+        fprintf(stderr, "Failed to build desert\n");
         return -1;
     }
     /* Todo en coordenadas positivas, con un margen; el Canyon a la derecha */
@@ -1975,6 +2084,7 @@ int world_act_monsters(int act, const char **out, int max)
 
 int world_layout(Map *m, uint32_t seed, int act)
 {
+    memset(s_discovery,0,sizeof s_discovery);
     s_seed = seed ? seed : 1;
     s_rng = s_seed;
     s_act = act >= 1 && act <= 5 ? act : 1;
@@ -1985,11 +2095,11 @@ int world_layout(Map *m, uint32_t seed, int act)
         size_t n;
         uint8_t *d = fs_read("data/global/excel/levels.txt", &n);
         if (!d || txt_load(d, n, &s_levels_txt) != 0)
-            fprintf(stderr, "falta data/global/excel/levels.txt\n");
+            fprintf(stderr, "Missing data/global/excel/levels.txt\n");
         free(d);
         d = fs_read("data/global/excel/lvlwarp.txt", &n);
         if (!d || txt_load(d, n, &s_lvlwarp_txt) != 0)
-            fprintf(stderr, "falta data/global/excel/lvlwarp.txt\n");
+            fprintf(stderr, "Missing data/global/excel/lvlwarp.txt\n");
         free(d);
     }
     if (s_act == 2)
@@ -2011,9 +2121,17 @@ int world_layout(Map *m, uint32_t seed, int act)
     s_tamoe_col = 2 + (int)(rnd() % 5u); /* la abertura hacia el monasterio, debajo de la vereda */
 
     /* El pueblo y las zonas exteriores */
-    z_town = add_zone(ZK_TOWN, 0, 0, OUT_Y + TOWN_CELL0 * CELL, TOWN_W, OUT_Y + TOWN_CELL0 * CELL + TOWN_H);
-    add_level("Rogue Encampment", z_town, 0, OUT_Y + TOWN_CELL0 * CELL, TOWN_W, OUT_Y + TOWN_CELL0 * CELL + TOWN_H, 0, 0);
-    z_moor = add_wild(ZK_MOOR, "Blood Moor", 0, 22);
+    /* Move the Moor north of Cold Plains for the west exit, keeping the
+       eastern town edge clear of Stony Field. Preserve the zone numbering. */
+    s_camp_side=(int)(s_seed & 3u);
+    int mx=TOWN_W, my=OUT_Y;
+    if (s_camp_side==CAMP_W) { mx+=WILD; my-=WILD; }
+    int tx=s_camp_side==CAMP_E ? 0 : s_camp_side==CAMP_W ? mx+WILD : mx+CELL;
+    int ty=s_camp_side==CAMP_N ? my+WILD : s_camp_side==CAMP_S ? my-TOWN_H : my+TOWN_CELL0*CELL;
+    z_town=add_zone(ZK_TOWN,0,tx,ty,tx+TOWN_W,ty+TOWN_H);
+    add_level("Rogue Encampment",z_town,tx,ty,tx+TOWN_W,ty+TOWN_H,0,0);
+    z_moor=add_zone(ZK_MOOR,0,mx,my,mx+WILD,my+WILD);
+    add_level("Blood Moor",z_moor,mx,my,mx+WILD,my+WILD,22,0);
     z_plains = add_wild(ZK_PLAINS, "Cold Plains", 1, 24);
     z_stony = add_wild(ZK_STONY, "Stony Field", 2, 24);
     z_dark = add_wild(ZK_DARKWOOD, "Dark Wood", 3, 24);
@@ -2069,10 +2187,10 @@ int world_layout(Map *m, uint32_t seed, int act)
     static const char *const cellar_names[5] = { "Tower Cellar Level 1", "Tower Cellar Level 2",
                                                  "Tower Cellar Level 3", "Tower Cellar Level 4", "Tower Cellar Level 5" };
     for (int k = 1; k <= 4; k++)
-        z_cellar[k] = add_maze(ZK_CELLAR, k, cellar_names[k - 1], &k_crypt, 4, 4, 6);
+        z_cellar[k] = add_maze(ZK_CELLAR, k, cellar_names[k - 1], &k_crypt, 6, 6, 6);
     z_cellar[5] = add_preset(ZK_COUNTESS, cellar_names[4], 31, 31, 4, 1);
-    z_grave_crypt[0] = add_maze(ZK_GRAVE_CRYPT, 0, "Crypt", &k_crypt, 5, 5, 10);
-    z_grave_crypt[1] = add_maze(ZK_GRAVE_CRYPT, 1, "Mausoleum", &k_crypt, 6, 6, 12);
+    z_grave_crypt[0] = add_maze(ZK_GRAVE_CRYPT, 0, "Crypt", &k_crypt, 8, 8, 10);
+    z_grave_crypt[1] = add_maze(ZK_GRAVE_CRYPT, 1, "Mausoleum", &k_crypt, 8, 8, 12);
     /* La Granja Muu Muu (Id 39): un páramo cerrado de 80x80 al que solo se
        llega por el portal rojo del cubo (cows.inc). Los grupos, como los del
        Blood Moor por su MonDen (800 contra 520) */
@@ -2084,9 +2202,12 @@ int world_layout(Map *m, uint32_t seed, int act)
         return -1;
 
     /* Pasos caminando */
-    add_link(z_town, z_moor, (float)(s_zones[z_moor].x0 * TILE_SUB),
-             (float)((OUT_Y + TOWN_CELL0 * CELL + TOWN_H / 2) * TILE_SUB));
-    link_side(z_moor, z_plains, s_moor_row);
+    int gate_x=s_camp_side==CAMP_E ? tx+TOWN_W : s_camp_side==CAMP_W ? tx : tx+30;
+    int gate_y=s_camp_side==CAMP_N ? ty : s_camp_side==CAMP_S ? ty+TOWN_H : ty+17;
+    add_link(z_town,z_moor,gate_x*TILE_SUB,gate_y*TILE_SUB);
+    if (s_camp_side==CAMP_W)
+        add_link(z_moor,z_plains,(mx+s_moor_row*CELL+CELL/2)*TILE_SUB,OUT_Y*TILE_SUB);
+    else link_side(z_moor,z_plains,s_moor_row);
     link_side(z_plains, z_stony, s_plains_row);
     link_side(z_dark, z_marsh, s_dark_row);
     link_side(z_marsh, z_tamoe, s_marsh_row);
@@ -2123,6 +2244,34 @@ int world_layout(Map *m, uint32_t seed, int act)
 
 /* ---- Armado de cada zona ---- */
 
+/* The north/south camp tiles carry a river at columns 44..51.
+   Continue both banks through the Moor and reserve a bridge approach
+   on each side before placing the cave, camps or scenery. */
+static void moor_river(Map *m, Wild *w)
+{
+    const int col = (s_zones[z_town].x0 - w->x0 + 40) / CELL;
+    const int bridge = w->open_e < 2 ? 2 : w->open_e > w->ch-3 ? w->ch-3 : w->open_e;
+    for (int row = 0; row < w->ch; ++row) {
+        w->used[row][col] = w->used[row][col+1] = 1;
+        if (row == 0 && s_camp_side == CAMP_S) continue; /* townstrans */
+        int x = w->x0 + col*CELL, y = w->y0 + row*CELL;
+        if (row == 0 || row == w->ch-1) {
+            int north = row == 0;
+            int town = !north && s_camp_side == CAMP_N;
+            map_stamp(m, town ? TILES "outdoors/uriver.ds1" :
+                      north ? TILES "outdoors/urivern.ds1" : TILES "outdoors/urivers.ds1", x, y);
+            map_stamp(m, town ? TILES "outdoors/lrivers.ds1" :
+                      north ? TILES "outdoors/lrivern.ds1" : TILES "outdoors/lrivers.ds1", x+CELL, y);
+        } else {
+            map_stamp(m, row == bridge ? TILES "outdoors/bridge1.ds1" : TILES "outdoors/river.ds1", x, y);
+        }
+    }
+    w->used[bridge][col-1] = w->used[bridge][col+2] = 1;
+    for (int row = bridge; row != w->open_e; row += row < w->open_e ? 1 : -1)
+        w->used[row][col+2] = 1;
+}
+
+static const WildFill k_fill_moor = { k_stones, COUNT(k_stones), k_fences, COUNT(k_fences), 2, 10 };
 static const WildFill k_fill_plain = { k_stones, COUNT(k_stones), k_fences, COUNT(k_fences), 6, 3 };
 static const WildFill k_fill_stony = { k_stones, COUNT(k_stones), k_fences, COUNT(k_fences), 4, 2 };
 static const WildFill k_fill_wood = { k_stones, COUNT(k_stones), k_trees, COUNT(k_trees), 14, 3 };
@@ -2156,20 +2305,38 @@ static void build_wild(Map *m, int z)
     wild_init(&w, zone);
     switch (zone->kind) {
     case ZK_MOOR:
-        w.skip_w0 = TOWN_CELL0;
-        w.skip_w1 = TOWN_CELL0 + TOWN_H / CELL - 1;
-        w.open_e = s_moor_row;
-        wild_borders(m, &w);
-        map_stamp(m, TRANS_DS1, zone->x0, OUT_Y + TOWN_CELL0 * CELL);
-        /* El camino sale del puente del pueblo (fila 153 del mapa del pueblo) */
-        w.gate_x[w.ngate] = zone->x0 + CELL;
-        w.gate_y[w.ngate++] = TOWN_BRIDGE_Y;
+        w.camp_edge=1+s_camp_side;
+        moor_backdrop(m, 0);
+        if (s_camp_side==CAMP_E) {
+            w.skip_w0=TOWN_CELL0;
+            w.skip_w1=TOWN_CELL0+TOWN_H/CELL-1;
+        }
+        if (s_camp_side==CAMP_W) w.open_s=s_moor_row;
+        else w.open_e=s_moor_row;
+        wild_borders(m,&w);
+        if (s_camp_side==CAMP_E)
+            map_stamp(m,TRANS_DS1,zone->x0,s_zones[z_town].y0);
+        if (s_camp_side==CAMP_S)
+            map_stamp(m,TILES "town/townstrans.ds1",s_zones[z_town].x0,zone->y0);
+        if (s_camp_side==CAMP_N || s_camp_side==CAMP_S) {
+            moor_river(m,&w);
+            int approach = s_camp_side==CAMP_N ? w.ch-2 : 1;
+            w.used[approach][4]=w.used[approach][5]=1;
+        } else if (s_camp_side==CAMP_W) {
+            for (int row=TOWN_CELL0; row<TOWN_CELL0+TOWN_H/CELL; ++row)
+                w.used[row][w.cw-2]=1;
+        }
+        w.gate_x[w.ngate]=s_camp_side==CAMP_E ? zone->x0+CELL :
+                           s_camp_side==CAMP_W ? zone->x1-CELL-1 : s_zones[z_town].x0+30;
+        w.gate_y[w.ngate++]=s_camp_side==CAMP_N ? zone->y1-CELL-1 :
+                            s_camp_side==CAMP_S ? zone->y0+CELL : s_zones[z_town].y0+17;
         /* La entrada de la Den of Evil: el montículo con la boca, lejos del pueblo */
         wild_poi(&w, wild_place(m, &w, cave_door(), 1, 1, 4, z, z_den), 1);
-        wild_fill(m, &w, 4, &k_fill_plain);
+        wild_fill(m, &w, 1, &k_fill_moor);
         break;
     case ZK_PLAINS: /* el waypoint, el campamento de Bishibosh y el camino al cementerio */
-        w.open_w = s_moor_row;
+        if (s_camp_side==CAMP_W) w.open_n=s_moor_row;
+        else w.open_w=s_moor_row;
         w.open_e = s_plains_row;
         w.open_s = s_grave_c0 + GRAVE_CW / 2;
         wild_borders(m, &w);
@@ -2321,17 +2488,22 @@ static void build_maze(Map *m, int z)
     case ZK_GRAVE_CRYPT: {
         MazeRoom entry = { "crypt%cwarpprev", "", 1, z_graves, 0 };
         MazeRoom chest = { "crypt%cconsol", "", 1, -1, 0 };
-        int grid = zone->floor ? 6 : 5;
+        /* Reserve the largest footprint at layout time. Difficulty can
+           change after initial layout. Shared constants also work without D2R tables. */
+        int grid = 6 + s_world_diff;
         int sx = rnd_below(grid), sy = rnd_below(grid);
-        maze_build(m, z, &k_crypt, x, y, grid, grid, zone->floor ? 15 : 10, sx, sy, 0, &entry, &chest, 1);
+        maze_build(m, z, &k_crypt, x, y, grid, grid, 12*(1+s_world_diff), sx, sy, 0, &entry, &chest, 1);
         break;
     }
     case ZK_CELLAR: {
         int f = zone->floor;
         MazeRoom s = { "crypt%cwarpprev", "", 1, f == 1 ? z_tower : z_cellar[f - 1], 0 };
         MazeRoom e = { "crypt%cwarpnext", "", 1, z_cellar[f + 1], 0 };
-        int sx = rnd_below(4), sy = rnd_below(4);
-        maze_build(m, z, &k_crypt, x, y, 4, 4, 6, sx, sy, 0, &s, &e, 1);
+        static const int hell_rooms[]={24,20,16,12};
+        int rooms=s_world_diff==2 ? hell_rooms[f-1] : s_world_diff ? 12 : 6;
+        int grid=4+s_world_diff;
+        int sx=rnd_below(grid), sy=rnd_below(grid);
+        maze_build(m, z, &k_crypt, x, y, grid, grid, rooms, sx, sy, 0, &s, &e, 1);
         break;
     }
     }
@@ -2619,7 +2791,10 @@ static void stamp_preset(Map *m, int z, const char *path, int x, int y, int w, i
 
 /* El armado en partes: la zona a medias, cuántas piezas ya se estamparon y
    si ya están todas (1: falta la colisión, 2: falta el grosor de las paredes) */
-static int s_bz_zone = -1, s_bz_done, s_bz_stamped;
+static int act_s_bz_zone[ACT_SLOTS] = { -1, -1, -1, -1, -1 }, act_s_bz_done[ACT_SLOTS], act_s_bz_stamped[ACT_SLOTS];
+#define s_bz_zone (act_s_bz_zone[game_act_slot])
+#define s_bz_done (act_s_bz_done[game_act_slot])
+#define s_bz_stamped (act_s_bz_stamped[game_act_slot])
 
 /* Una pasada del generador de la zona: con la misma semilla decide lo
    mismo cada vez, y estampa las piezas que map_piece_now deja */
@@ -2632,7 +2807,11 @@ static void zone_generate(Map *m, int z)
     int x = zone->x0, y = zone->y0;
     switch (zone->kind) {
     case ZK_TOWN:
-        map_stamp(m, TOWN_DS1, 0, OUT_Y + TOWN_CELL0 * CELL);
+        {
+            static const char *const town[]={TILES "town/townn1.ds1",TOWN_DS1,
+                TILES "town/towns1.ds1",TILES "town/townw1.ds1"};
+            map_stamp(m,town[s_camp_side],x,y);
+        }
         break;
     case ZK_MOOR: case ZK_PLAINS: case ZK_STONY: case ZK_DARKWOOD: case ZK_MARSH: case ZK_TAMOE: case ZK_GRAVES:
     case ZK_COWS:
@@ -2763,6 +2942,7 @@ int world_zone_build_step(Map *m, int z, double budget_ms)
     if (s_bz_zone != z) {
         if (map_begin_zone(m, z, zone->x0, zone->y0, zone->x1, zone->y1) != 0)
             return -1;
+        if (zone->kind == ZK_MOOR && moor_backdrop(m, 1) != 0) return -1;
         s_bz_zone = z;
         s_bz_done = s_bz_stamped = 0;
     }
@@ -2779,6 +2959,9 @@ int world_zone_build_step(Map *m, int z, double budget_ms)
         m->piece_until = 0;
         if (stopped)
             return 0;
+        s_discovery[z].count=s_num_rooms<=64 ? s_num_rooms : 0;
+        for (int j=0;j<s_discovery[z].count;j++)
+            for (int k=0;k<4;k++) s_discovery[z].box[j][k]=(int16_t)s_rooms[j][k];
         s_bz_stamped = 1;
         if (budget_ms > 0)
             return 0; /* la colisión, en las próximas dos */

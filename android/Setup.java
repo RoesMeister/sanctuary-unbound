@@ -12,11 +12,58 @@ import java.util.zip.*;
 public final class Setup extends Activity {
     private TextView status;
     private Button choose;
+    private Button sprites;
+    private boolean importing;
+    private static final String IMPORT_WK = "io.github.roesmeister.IMPORT_WARLOCK";
     private File data;
 
     private static final String REPO="RoesMeister/sanctuary-unbound";
     private static final String PREFIX="Sanctuary-Unbound-Android-ARM64-experimental-";
     private boolean resolved;
+
+    private void checkSprites() {
+        File folder = getExternalFilesDir("Imports");
+        File candidate = folder == null ? null : new File(folder, "Warlock.zip");
+        if (candidate == null || !candidate.isFile()) { checkUpdate(); return; }
+        String key = candidate.length() + "-" + candidate.lastModified();
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        if (key.equals(prefs.getString("wk_checked", ""))) { checkUpdate(); return; }
+        new Thread(() -> {
+            boolean found = WarlockImport.detected(getFilesDir(), candidate);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                prefs.edit().putString("wk_checked", key).apply();
+                if (!found) { checkUpdate(); return; }
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.wk_import)
+                    .setMessage("Warlock.zip")
+                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> checkUpdate())
+                    .setOnCancelListener(dialog -> checkUpdate())
+                    .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                        importing = true;
+                        TextView progress = new TextView(this);
+                        progress.setGravity(Gravity.CENTER);
+                        progress.setText(R.string.wk_progress);
+                        setContentView(progress);
+                        new Thread(() -> {
+                            boolean ok = false;
+                            try (InputStream input = new FileInputStream(candidate)) {
+                                ok = WarlockImport.install(getFilesDir(), input) > 0;
+                            } catch (IOException | RuntimeException e) {
+                                android.util.Log.w("Warlock", "Sprite import failed", e);
+                            }
+                            final boolean success = ok;
+                            runOnUiThread(() -> {
+                                importing = false;
+                                if (isFinishing() || isDestroyed()) return;
+                                if (!success) Toast.makeText(this, R.string.wk_failed, Toast.LENGTH_LONG).show();
+                                checkUpdate();
+                            });
+                        }, "WarlockImport").start();
+                    }).show();
+            });
+        }, "WarlockCheck").start();
+    }
 
     private void checkUpdate() {
         // Never hold startup for a slow or offline connection.
@@ -96,7 +143,13 @@ public final class Setup extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         data = new File(getFilesDir(), "data.zip");
-        if (data.isFile()) { checkUpdate(); return; }
+        try { WarlockImport.recover(getFilesDir()); }
+        catch (IOException e) { android.util.Log.w("Warlock", "Could not restore previous sprites", e); }
+        // Only the explicit launcher shortcut opens optional sprite management.
+        if (data.isFile() && !IMPORT_WK.equals(getIntent().getAction())) {
+            checkSprites();
+            return;
+        }
         LinearLayout panel = new LinearLayout(this);
         panel.setBackgroundColor(0xff210e18);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -107,24 +160,73 @@ public final class Setup extends Activity {
         title.setTextSize(27);
         panel.addView(title);
         status = new TextView(this);
-        status.setText(R.string.instructions);
+        int installed = data.isFile() ? WarlockImport.installedCount(getFilesDir()) : 0;
+        if (installed > 0) status.setText(getString(R.string.wk_done, installed));
+        else status.setText(data.isFile() ? R.string.wk_help : R.string.instructions);
         status.setGravity(Gravity.CENTER);
         status.setPadding(40,22,40,22);
         panel.addView(status);
         choose = new Button(this);
-        choose.setText("data.zip");
-        choose.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),1));
+        if (data.isFile()) choose.setText(R.string.wk_play);
+        else choose.setText("data.zip");
+        choose.setOnClickListener(v -> {
+            if (!data.isFile()) { pick(1); return; }
+            choose.setEnabled(false);
+            sprites.setEnabled(false);
+            checkUpdate();
+        });
         panel.addView(choose);
-        setContentView(panel);
+        sprites = new Button(this);
+        sprites.setText(R.string.wk_import);
+        sprites.setOnClickListener(v -> pick(2));
+        sprites.setVisibility(data.isFile() ? View.VISIBLE : View.GONE);
+        panel.addView(sprites);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(panel);
+        setContentView(scroll);
+    }
+
+    private void pick(int request) {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),request);
+    }
+    @Override public void onBackPressed() {
+        if (!importing) super.onBackPressed();
     }
     @Override protected void onActivityResult(int request,int result,Intent intent) {
         super.onActivityResult(request,result,intent);
-        if(request!=1 || result!=RESULT_OK || intent==null || intent.getData()==null)return;
+        if((request!=1 && request!=2) || result!=RESULT_OK || intent==null || intent.getData()==null)return;
         Uri uri=intent.getData();
+        importing = true;
         choose.setEnabled(false);
+        sprites.setEnabled(false);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (request==2) {
+            status.setText(R.string.wk_progress);
+            new Thread(() -> {
+                int count = 0;
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    count = WarlockImport.install(getFilesDir(), input);
+                } catch (IOException | RuntimeException e) {
+                    android.util.Log.w("Warlock","Sprite import failed",e);
+                }
+                final int installed = count;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    endImport();
+                    status.setText(installed > 0 ? getString(R.string.wk_done,installed) : getString(R.string.wk_failed));
+                });
+            },"WarlockImport").start();
+            return;
+        }
         new Thread(() -> copy(uri),"Import").start();
+    }
+    private void endImport() {
+        importing = false;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        choose.setEnabled(true);
+        sprites.setEnabled(true);
     }
     private void copy(Uri uri) {
         File tmp = new File(getFilesDir(),"data.part");
@@ -159,13 +261,17 @@ public final class Setup extends Activity {
                 }
             }
             if(!global || !local || !tmp.renameTo(data))throw new IOException();
-            runOnUiThread(() -> { if(!isFinishing() && !isDestroyed())play(); });
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                importing = false;
+                checkSprites();
+            });
         } catch(IOException | RuntimeException e){
             tmp.delete();
             runOnUiThread(() -> {
-                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                endImport();
                 status.setText(R.string.failed);
-                choose.setEnabled(true);
             });
         }
     }

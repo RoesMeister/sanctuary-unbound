@@ -24,6 +24,7 @@ typedef struct {
     const char *umons[10]; /* los que pueden salir de jefe al azar (umon1..umon10 en Normal; en las otras, los de monsters) */
     int         num_umon;
     int         umin, umax; /* cuántos jefes tiene el nivel (MonUMin..MonUMax de la dificultad) */
+    int         precipitation, ambient_intensity, ambient_rgb;
     int         sound_env; /* música y ambiente (levels.txt SoundEnv -> soundenviron.txt) */
     int         groups;    /* grupos de monstruos al azar */
     int         waypoint;  /* número del waypoint del nivel (levels.txt Waypoint), -1 = no tiene */
@@ -90,6 +91,7 @@ int          world_zone_is_town(int zone);
 /* Las salas de una zona recién armada, en tiles (x, y, ancho, alto): en los
    calabozos, cada pieza de la grilla; afuera, celdas de 8x8. Ahí se reparten
    los objetos (cofres, barriles) como OBJECTS_PopulationHandler. */
+int          world_room_at(int zone,int x,int y,int rect[4]);
 int          world_zone_rooms(int zone, int (*rect)[4], int max);
 const char  *world_zone_name(int zone);
 int          world_zone_at(const Map *m, float x, float y); /* dueña del lugar (armada o no), -1 = vacío */

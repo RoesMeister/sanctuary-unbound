@@ -1355,3 +1355,46 @@
 1337	Außerhalb der Stadt kommt der Rest ins Inventar.
 1338	Grün: Inventar oder Würfel   A: Würfel füllen
 1339	Menü
+1340	ATMOSPHÄRE
+1341	Klassisch
+1342	Erweitert
+1343	Lokales Licht, Schatten und Wetter. Leistung verwendet die bisherigen Effekte.
+1344	Classic
+1345	Resurrected
+1346	KARTENSTIL
+1347	GEGNERSYMBOLE
+1348	Vereinfacht
+1349	Detailliert
+1350	Alle Gegner
+1351	Elite
+1352	Zeigt auf beiden Karten Details oder einfache Umrisse.
+1353	Zeigt Gegner in der Nähe, nur Elitegegner und Bosse oder keine Gegner.
+1354	Erlernen
+1355	IMMER TEILEN
+1356	Jeder lokale Spieler behält seine eigene Ansicht, auch in der Nähe der anderen.
+1357	Bewegen
+1358	Benutzen
+1359	Ablegen
+1360	Identifizieren
+1361	Kaufen
+1362	Reparieren
+1363	Alle
+1364	Unidentifizierten Gegenstand wählen
+1365	Dialog
+1366	Anlegen
+1367	Ablegen
+1368	Tippe auf einen Platz, um eine Fertigkeit zuzuweisen
+1369	Alles reparieren
+1370	Bezwinger
+1371	Champion
+1372	Patriarch
+1373	Matriarchin
+1374	Zerstörer
+1375	Eroberer
+1376	Wächter
+1377	MP4 in Movies/Sanctuary Unbound gespeichert.
+1378	50 MB erreicht. MP4 in Movies/Sanctuary Unbound gespeichert.
+1379	MP4 konnte nicht gespeichert werden. Codecs und Speicherplatz prüfen.
+1380	Host-IP
+1381	Links/rechts: wählen   Hoch/runter: ändern
+1382	Keine Antwort

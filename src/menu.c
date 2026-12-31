@@ -75,6 +75,23 @@ static int      s_confirm_hardcore;
 static char     s_creation_name[CHARACTER_NAME_MAX + 1];
 /* Amazon, Assassin, Necromancer, Barbarian, Paladin, Sorceress, Warlock, Druid. */
 static const int k_creation_order[] = { 1, 5, 4, 0, 3, 2, 7, 6 };
+static int s_classic_lod, s_classic_scene;
+static const char *const lod_base[] = {
+        "frontend/amazon/am", "frontend/assassin/as", "frontend/necromancer/ne",
+        "frontend/barbarian/ba", "frontend/paladin/pa", "frontend/sorceress/so", "frontend/druid/dz"
+    };
+static int lod_forward_fx(int i)
+{
+    /* The Amazon already carries her spear in all 54 body frames.
+       The separate 44-frame trail is not synchronized to that sequence. */
+    return i==2 || i==3 || i==4 || i==5;
+}
+
+static const int k_lod_order[] = {1,5,4,0,3,2,6};
+static int creation_class(int place)
+{
+    return s_classic_lod ? k_lod_order[place] : k_creation_order[place];
+}
 enum { NAME_COLS = 6, NAME_ROWS = 5, NAME_ERASE = 28, NAME_DONE = 29 };
 static const char k_name_letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
 static int      s_delete_sel;   /* 0 = sí, 1 = no */
@@ -99,6 +116,10 @@ static int      s_seat_limit, s_seats_joined, s_seat_cursor[MAX_LOCAL];
 static char     s_net_found[8][64]; /* las partidas que contestaron */
 static int      s_net_found_n, s_net_found_players[8], s_net_find_sel;
 static int      s_net_found_mode[8];
+#ifndef __EMSCRIPTEN__
+static int s_ip_edit, s_ip_part, s_ip_value[4], s_ip_retry;
+static char s_ip_target[16];
+#endif
 static char     s_net_ip[64];   /* a la que se une */
 static int      s_net_diff;     /* la que elige el anfitrión */
 static int      s_play_sel;     /* historia, Eco del Odio o volver */
@@ -387,6 +408,12 @@ static int slot_blocked(int entry, int player)
     return 1;
 }
 
+static const char *slot_label(const SlotInfo *info,char *buf,size_t cap)
+{
+    game_display_name(buf,cap,info->name,info->cls,info->hardcore,info->honor);
+    return buf;
+}
+
 static void fallen_record(const SlotInfo *info, char *line, size_t cap)
 {
     int diff = info->death_diff >= 0 && info->death_diff < 3 ? info->death_diff : 0;
@@ -431,12 +458,27 @@ static int creation_open(int creator, int reserved)
     }
     s_creator = creator;
     s_creation_hardcore = required_hardcore(creator >= 0 ? creator : s_picking) == 1;
+    s_classic_lod = fs_classic_lod();
     s_class_sel = s_name_key = 0;
     s_creation_name[0] = '\0';
     s_class_selected_at = s_ticks;
-    s_creation_light = pal_load_d2("act1") == 0;
+    s_classic_scene = s_classic_lod && fs_exists("data/global/ui/frontend/charactercreationscreenexp.dc6");
+    if (s_classic_scene) {
+        ui_preload("frontend/charactercreationscreenexp");
+        ui_preload("frontend/fire");
+        ui_preload("frontend/groundl");
+        ui_preload("frontend/groundr");
+        for (int i=0;i<7;i++) {
+            char idle[48];
+            snprintf(idle,sizeof idle,"%snu1",lod_base[i]);
+            ui_preload(idle);
+        }
+    }
+    if (s_classic_scene && pal_load_d2("fechar") != 0)
+        s_classic_scene = 0;
+    s_creation_light = s_classic_scene || pal_load_d2("act1") == 0;
     s_state = MS_CLASS;
-    class_sound(k_creation_order[0]);
+    class_sound(creation_class(0));
     return 1;
 }
 
@@ -570,12 +612,22 @@ static int taken_by_other(int slot)
     return 0;
 }
 
+static void leave_creation_scene(void)
+{
+    if (s_classic_scene) {
+        ui_release_creation();
+        pal_load_d2("act1");
+        s_classic_scene = 0;
+    }
+    pal_load_menu();
+}
+
 static MenuResult finish_creation(void)
 {
-    int cls = k_creation_order[s_class_sel];
+    int cls = creation_class(s_class_sel);
     game_set_creation_name(s_creation_slot + 1, s_creation_name);
     game_set_creation_hardcore(s_creation_slot + 1, s_creation_hardcore);
-    pal_load_menu();
+    leave_creation_scene();
     if (s_creator >= 0) {
         s_pk[s_creator].cls = cls;
         s_pk[s_creator].sel = s_creation_slot;
@@ -943,7 +995,7 @@ MenuResult menu_tick(const InputState *in)
                 if (s_creator >= 0)
                     s_pk[s_creator].stage = PK_SLOT;
                 s_state = s_seat_limit ? MS_SEATS : MS_SLOTS;
-                pal_load_menu();
+                leave_creation_scene();
             }
             return MENU_NONE;
         }
@@ -955,9 +1007,10 @@ MenuResult menu_tick(const InputState *in)
                 click();
             }
             if (dx) {
-                s_class_sel = (s_class_sel + NUM_CLASSES + dx) % NUM_CLASSES;
+                int count = s_classic_lod ? 7 : NUM_CLASSES;
+                s_class_sel = (s_class_sel + count + dx) % count;
                 s_class_selected_at = s_ticks;
-                class_sound(k_creation_order[s_class_sel]);
+                class_sound(creation_class(s_class_sel));
             }
             if (accept) {
                 click();
@@ -1069,6 +1122,10 @@ MenuResult menu_tick(const InputState *in)
             } else {
                 s_mode = MODE_NET_JOIN;
                 s_net_found_n = s_net_find_sel = 0;
+#ifndef __EMSCRIPTEN__
+                s_ip_edit = s_ip_retry = 0;
+                s_ip_target[0] = 0;
+#endif
                 net_discover_start();
                 s_state = MS_FIND;
             }
@@ -1079,6 +1136,47 @@ MenuResult menu_tick(const InputState *in)
         if (s_ticks % 50 == 0)
             net_discover_start();
         s_net_found_n = net_discover_poll(s_net_found, s_net_found_players, s_net_found_mode, FIND_SHOWN);
+#ifndef __EMSCRIPTEN__
+        if (s_net_found_n) {
+            if (s_ip_edit || s_ip_retry) s_net_find_sel = 0;
+            s_ip_edit = s_ip_retry = 0;
+        } else if (s_ip_edit) {
+            if (back) {
+                s_ip_edit = 0;
+                return MENU_NONE;
+            }
+            s_ip_part = (s_ip_part + 4 + !!in->menu_right - !!in->menu_left) % 4;
+            int *value = &s_ip_value[s_ip_part];
+            *value = (*value + 256 + !!in->menu_up - !!in->menu_down) % 256;
+            if (in->confirm || in->start) {
+                snprintf(s_ip_target,sizeof s_ip_target,"%d.%d.%d.%d",
+                         s_ip_value[0],s_ip_value[1],s_ip_value[2],s_ip_value[3]);
+                net_discover_ip(s_ip_target);
+                s_ip_edit = 0;
+                s_ip_retry = 75;
+            }
+            return MENU_NONE;
+        } else {
+            if (s_ip_retry && --s_ip_retry && s_ip_retry % 25 == 0) net_discover_ip(s_ip_target);
+            if (in->menu_up || in->menu_down) s_net_find_sel = !s_net_find_sel;
+            if (back || ((in->confirm || in->start) && s_net_find_sel)) {
+                net_discover_stop();
+                s_state = MS_NET;
+                s_ip_retry = s_net_find_sel = 0;
+            } else if (in->confirm || in->start) {
+                if (!*s_ip_target) {
+                    if (sscanf(net_my_ip(),"%d.%d.%d.%d",&s_ip_value[0],&s_ip_value[1],
+                               &s_ip_value[2],&s_ip_value[3]) != 4) {
+                        s_ip_value[0]=192; s_ip_value[1]=168; s_ip_value[2]=1; s_ip_value[3]=1;
+                    }
+                }
+                s_ip_edit = 1;
+                s_ip_retry = 0;
+                s_ip_part = 3;
+            }
+            return MENU_NONE;
+        }
+#endif
         int n = s_net_found_n + 1; /* (el último: volver) */
         if (s_net_find_sel >= n)
             s_net_find_sel = n - 1;
@@ -1094,7 +1192,7 @@ MenuResult menu_tick(const InputState *in)
         }
         if (in->confirm || in->start) {
             click();
-            if (s_net_found_mode[s_net_find_sel] & NET_DISCOVERY_RUNNING)
+            if ((s_net_found_mode[s_net_find_sel] & (NET_DISCOVERY_RUNNING|NET_DISCOVERY_JOINABLE)) == NET_DISCOVERY_RUNNING)
                 return MENU_NONE;
             snprintf(s_net_ip, sizeof s_net_ip, "%s", s_net_found[s_net_find_sel]);
             s_eco_game = (s_net_found_mode[s_net_find_sel] & NET_DISCOVERY_ECO) != 0;
@@ -1303,7 +1401,10 @@ static void draw_main(void)
     snprintf(buf, sizeof buf, tr("Joysticks conectados: %d"), input_num_pads());
     font_draw_centered(SCREEN_W / 2, SCREEN_H - 50, buf, 2, COL(R_GRAY, 13));
 #ifdef D2_VERSION
-    font_draw(SCREEN_W - 18 - font_width(D2_VERSION, 1), SCREEN_H - 24, D2_VERSION, 1, COL(R_GRAY, 11));
+    /* Edition names identify the loaded data, independently of graphics settings. */
+    snprintf(buf, sizeof buf, "%s - %s", D2_VERSION,
+             fs_classic_lod() ? tr("Classic edition label") : tr("Resurrected"));
+    font_draw(SCREEN_W - 18 - font_width(buf, 1), SCREEN_H - 24, buf, 1, COL(R_GRAY, 11));
 #endif
     if (s_note_ticks > 0) /* (en el navegador: la red local) */
         font_draw_centered(SCREEN_W / 2, SCREEN_H - 72, s_note, font_fit(s_note, 2, 600), COL(R_RED, 13));
@@ -1334,7 +1435,7 @@ static void draw_character_list(int x, int width, int slot, int player)
             continue;
         }
         const SlotInfo *info = &s_info[entry];
-        const char *name = info->name[0] ? info->name : game_class_name(info->cls);
+        char name[128]; game_display_name(name,sizeof name,info->name,info->cls,info->hardcore,info->honor);
         int taken = player >= 0 ? pk_taken(1 - player, entry) : taken_by_other(entry + 1);
         uint8_t muted = COL(R_STONE, 10);
         game_draw_slot_hero(entry + 1, x + 47, y + 76, (int)s_ticks / 2);
@@ -1558,6 +1659,85 @@ static void draw_creation_fire(int x, int y)
     draw_creation_prop(round, &round_rock, x + 96, y + 22, 0);
     draw_creation_prop(loose, &loose_rock, x - 116, y + 30, 0);
 }
+/* Original LoD front-end frames have their own pivot, independent of
+   the small in-world avatars. Keep the 800x600 scene at native scale. */
+static void draw_lod_party(int center, int age)
+{
+    static const int x[] = { 96, 207, 296, 400, 514, 631, 714 };
+    static const int y[] = { 324, 336, 329, 309, 328, 339, 348 };
+    int left = center - 400;
+    int tick = s_ticks / 2;
+    const char *bg = "frontend/charactercreationscreenexp";
+    if (!left)
+        ui_grid(bg, 0, 12, 4, 0, 0);
+    else {
+        for (int j=0; j<12; ++j) {
+            int w,h;
+            if (!ui_frame_size(bg,j,&w,&h)) continue;
+            int x0=(j%4)*256;
+            int start=x0*SCREEN_W/800, end=(x0+w)*SCREEN_W/800;
+            ui_frame_scaled(bg,j,start,j/4*256,end-start,h,-1);
+        }
+    }
+    ui_frame_anchor("frontend/groundl",tick%30,center,320,BLEND_ADD);
+    ui_frame_anchor("frontend/groundr",tick%30,center,320,BLEND_ADD);
+    for (int k = 0; k <= 7; k++) {
+        int i = k == 7 ? s_class_sel : k;
+        if (k != 7 && i == s_class_sel) continue;
+        char path[48];
+        snprintf(path,sizeof path,"%snu1",lod_base[i]);
+        int count = ui_frame_count(path);
+        int frame = count ? tick % count : 0;
+        if (k == 7) {
+            char active[48];
+            snprintf(active,sizeof active,"%sfw",lod_base[i]);
+            char fx[48];
+            snprintf(fx,sizeof fx,"%sfws",lod_base[i]);
+            int waiting=ui_pending(active);
+            if (lod_forward_fx(i)) waiting |= ui_pending(fx);
+            /* The animation clock must not skip the weapon while reading the SD card. */
+            if (waiting) s_class_selected_at=s_ticks;
+            int steps = waiting ? 0 : ui_frame_count(active);
+            if (steps) {
+                char rest[48], glow[48];
+                snprintf(rest,sizeof rest,"%snu3",lod_base[i]);
+                snprintf(glow,sizeof glow,"%snu3s",lod_base[i]);
+                ui_preload(rest);
+                if (i==2 || i==5) ui_preload(glow);
+                /* Hold the last forward pose until the selected pose is ready. */
+                strcpy(path,active);
+                frame = age < steps ? age : steps-1;
+                if (age >= steps && !ui_pending(rest) &&
+                    ((i!=2 && i!=5) || !ui_pending(glow))) {
+                    int n = ui_frame_count(rest);
+                    if (n) {
+                        strcpy(path,rest);
+                        frame = (age-steps) % n;
+                    }
+                }
+            }
+        }
+        int px=center+(x[i]-400)*(SCREEN_W<1064?SCREEN_W:1064)/800;
+        ui_frame_anchor(path,frame,px,y[i],-1);
+        if (k==7 && lod_forward_fx(i) && strstr(path,"fw")) {
+            strcat(path,"s");
+            /* Frame indices are shared. Some effects end before the body animation. */
+            ui_frame_anchor(path,frame,px,y[i],BLEND_ADD);
+        }
+        if (k==7 && (i==2 || i==5) && strstr(path,"nu3")) {
+            strcat(path,"s");
+            ui_frame_anchor(path,frame,px,y[i],BLEND_ADD);
+        }
+        if (k==7) {
+            int ax=px, ay=132;
+            fb_fill_rect(ax-3,ay,7,10,COL(R_GOLD,15));
+            for(int d=0;d<10;d++)
+                fb_fill_rect(ax-9+d,ay+10+d,19-2*d,1,COL(R_GOLD,15));
+        }
+    }
+    ui_frame_anchor("frontend/fire",tick%30,center-16,340,BLEND_ADD);
+}
+
 static void draw_class_choice(void)
 {
     static const int heights[] = { 414, 338, 287, 260, 260, 287, 338, 414 };
@@ -1565,9 +1745,13 @@ static void draw_class_choice(void)
     enum { WALK_TICKS = 16, GESTURE_TICKS = 32, FIRE_Y = 470 };
     const int center = SCREEN_W / 2;
     int age = (int)(s_ticks - s_class_selected_at);
-    int selected = k_creation_order[s_class_sel];
-    draw_creation_ground(center, FIRE_Y);
-    draw_creation_walls();
+    int selected = creation_class(s_class_sel);
+    if (s_classic_scene)
+        draw_lod_party(center,age);
+    else {
+        draw_creation_ground(center, FIRE_Y);
+        draw_creation_walls();
+    }
     ui_dark_box(22, 20, SCREEN_W - 44, 96);
     font_draw(38, 34, "NEW CHARACTER", 2, COL(R_GRAY, 14));
     font_draw(38, 63, game_class_name(selected), 4, COL(R_GOLD, 15));
@@ -1575,39 +1759,44 @@ static void draw_class_choice(void)
     snprintf(slot, sizeof slot, tr(s_creator >= 0 ? "PLAYER %d" : "SLOT %d"),
              s_creator >= 0 ? s_creator + 1 : s_creation_slot + 1);
     font_draw(SCREEN_W - 40 - font_width(slot, 2), 34, slot, 2, COL(R_GRAY, 14));
-    for (int depth = 3; depth >= 0; depth--)
-        for (int side = 0; side < 2; side++) {
-            int i = side ? NUM_CLASSES - 1 - depth : depth;
-            int x = 84 + i * (SCREEN_W - 168) / (NUM_CLASSES - 1), y = heights[i];
-            int active = i == s_class_sel, pose = CREATION_IDLE, tick = (int)s_ticks, light = 0;
-            if (active) {
-                int step = age < WALK_TICKS ? age : WALK_TICKS;
-                light = step * FB_FIRELIGHT_MAX / WALK_TICKS;
-                x += (center - x) * step / (WALK_TICKS * 9);
-                y += (FIRE_Y - y) * step / (WALK_TICKS * 6);
-                if (age < WALK_TICKS) {
-                    pose = CREATION_WALK;
-                    tick = age;
-                } else if (age < WALK_TICKS + GESTURE_TICKS) {
-                    pose = CREATION_GESTURE;
-                    tick = age - WALK_TICKS;
+    if (!s_classic_scene) {
+        for (int depth = 3; depth >= 0; depth--)
+            for (int side = 0; side < 2; side++) {
+                int count = s_classic_lod ? 7 : NUM_CLASSES;
+                if (s_classic_lod && depth == 3 && side) continue;
+                int i = side ? count - 1 - depth : depth;
+                int dir = s_classic_lod && side ? i+1 : i;
+                int x = 84 + i*(SCREEN_W-168)/(count-1), y = heights[dir];
+                int active = i == s_class_sel, pose = CREATION_IDLE, tick = (int)s_ticks, light = 0;
+                if (active) {
+                    int step = age < WALK_TICKS ? age : WALK_TICKS;
+                    light = step * FB_FIRELIGHT_MAX / WALK_TICKS;
+                    x += (center - x) * step / (WALK_TICKS * 9);
+                    y += (FIRE_Y - y) * step / (WALK_TICKS * 6);
+                    if (age < WALK_TICKS) {
+                        pose = CREATION_WALK;
+                        tick = age;
+                    } else if (age < WALK_TICKS + GESTURE_TICKS) {
+                        pose = CREATION_GESTURE;
+                        tick = age - WALK_TICKS;
+                    }
+                    const int arrow_y = y - 104;
+                    fb_fill_rect(x - 3, arrow_y, 7, 10, COL(R_GOLD, 15));
+                    for (int dy = 0; dy < 10; dy++)
+                        fb_fill_rect(x - (9 - dy), arrow_y + 10 + dy, 19 - 2 * dy, 1, COL(R_GOLD, 15));
                 }
-                const int arrow_y = y - 104;
-                fb_fill_rect(x - 3, arrow_y, 7, 10, COL(R_GOLD, 15));
-                for (int dy = 0; dy < 10; dy++)
-                    fb_fill_rect(x - (9 - dy), arrow_y + 10 + dy, 19 - 2 * dy, 1, COL(R_GOLD, 15));
+                game_draw_creation_hero(creation_class(i), x, y, directions[dir], pose, tick, light);
+                if (active && selected == 2 && pose == CREATION_GESTURE && tick >= 8 && tick < 23) {
+                    int width = 17 + tick / 3;
+                    uint8_t frost = COL(R_BLUE, tick < 17 ? 15 : 10);
+                    fb_line(x - width, y - 10, x, y + 3, frost);
+                    fb_line(x, y + 3, x + width, y - 10, frost);
+                    fb_line(x - width, y - 10, x - width + 5, y - 32, frost);
+                    fb_line(x + width, y - 10, x + width - 5, y - 32, frost);
+                }
             }
-            game_draw_creation_hero(k_creation_order[i], x, y, directions[i], pose, tick, light);
-            if (active && selected == 2 && pose == CREATION_GESTURE && tick >= 8 && tick < 23) {
-                int width = 17 + tick / 3;
-                uint8_t frost = COL(R_BLUE, tick < 17 ? 15 : 10);
-                fb_line(x - width, y - 10, x, y + 3, frost);
-                fb_line(x, y + 3, x + width, y - 10, frost);
-                fb_line(x - width, y - 10, x - width + 5, y - 32, frost);
-                fb_line(x + width, y - 10, x + width - 5, y - 32, frost);
-            }
-        }
-    draw_creation_fire(center, FIRE_Y);
+        draw_creation_fire(center, FIRE_Y);
+    }
     ui_dark_box(22, SCREEN_H - 66, SCREEN_W - 44, 44);
     if (!s_eco_game) {
         const char *mode = tr(s_creation_hardcore ? "Hardcore" : "Softcore");
@@ -1706,7 +1895,7 @@ static void draw_delete(void)
     const SlotInfo *info = &s_info[s_slot_sel];
     ui_dark_box(200, 200, 400, 150);
     char text[96];
-    const char *name = info->name[0] ? info->name : game_class_name(info->cls);
+    char name[128]; game_display_name(name,sizeof name,info->name,info->cls,info->hardcore,info->honor);
     snprintf(text, sizeof text, tr("¿Borrar %s de nivel %d?"), name, info->level);
     font_draw_centered(SCREEN_W / 2, 220, text, font_fit(text, 3, 380), COL(R_GOLD, 15));
     font_draw_centered(SCREEN_W / 2, 250, "Se pierde todo: nivel, equipo y oro", 1, COL(R_GRAY, 14));
@@ -1836,6 +2025,26 @@ static void draw_net(void)
 /* Las partidas que contestaron en la red local: un botón cada una (con su dirección) y volver */
 static void draw_find(void)
 {
+#ifndef __EMSCRIPTEN__
+    if (!s_net_found_n) {
+        const char *title = tr("Host IP");
+        if (s_ip_edit) {
+            char address[64], parts[4][12];
+            for (int i=0;i<4;i++)
+                snprintf(parts[i],sizeof parts[i],i==s_ip_part ? "[%d]" : "%d",s_ip_value[i]);
+            snprintf(address,sizeof address,"%s.%s.%s.%s",parts[0],parts[1],parts[2],parts[3]);
+            const char *edit[] = { address };
+            draw_choice(title,COL(R_GOLD,15),edit,1,0,tr("Left/right: select   Up/down: change"));
+        } else {
+            const char *options[] = { title, "VOLVER" };
+            char status[160];
+            snprintf(status,sizeof status,"%s%s%s",*s_ip_target && !s_ip_retry ? tr("No reply") :
+                     tr("Buscando partidas en la red..."),*s_ip_target ? "  " : "",s_ip_target);
+            draw_choice(tr("UNIRSE A UNA PARTIDA"),COL(R_GOLD,15),options,2,s_net_find_sel,status);
+        }
+        return;
+    }
+#endif
     const char *opts[FIND_SHOWN + 1];
     char labels[FIND_SHOWN][112];
     for (int i = 0; i < s_net_found_n; i++) {
@@ -1848,7 +2057,7 @@ static void draw_find(void)
     char info[128];
     if (s_net_found_n == 0)
         snprintf(info, sizeof info, "%s", tr("Buscando partidas en la red..."));
-    else if (s_net_find_sel < s_net_found_n && (s_net_found_mode[s_net_find_sel] & NET_DISCOVERY_RUNNING))
+    else if (s_net_find_sel < s_net_found_n && ((s_net_found_mode[s_net_find_sel] & (NET_DISCOVERY_RUNNING|NET_DISCOVERY_JOINABLE)) == NET_DISCOVERY_RUNNING))
         snprintf(info, sizeof info, "%s", tr("Joining a game in progress is unavailable."));
     else if (s_net_find_sel < s_net_found_n)
         snprintf(info, sizeof info, tr(s_net_found_mode[s_net_find_sel] & NET_DISCOVERY_ECO ? "Eco del Odio (jugadores: %d)" :
@@ -2159,7 +2368,7 @@ static void draw_save_grid(void)
             draw_seat_ground(info->cls, x + 5, ground_y, width - 10);
             game_draw_slot_hero(entry + 1, center + (info->cls == 3 ? 6 : 0),
                                 feet_y + (info->cls == 3 ? 3 : 0), (int)(SDL_GetTicks() / 50));
-            const char *name = info->name[0] ? info->name : game_class_name(info->cls);
+            char name[128]; game_display_name(name,sizeof name,info->name,info->cls,info->hardcore,info->honor);
             font_draw_centered(center, y + 125, name, font_fit(name, 3, width - 20), COL(R_GOLD, 15));
             char line[96];
             snprintf(line, sizeof line, tr("Nivel %d  %s"), info->level, game_class_name(info->cls));
@@ -2258,9 +2467,10 @@ static void draw_seats(void)
             int cls = chosen ? s_classes[i] : info->cls;
             int gesture_tick = chosen ? (int)(s_ticks - s_seat_chosen_at[i]) : -1;
             draw_seat_hero(entry, cls, center, top + 91, width, gesture_tick);
+            char titled[128];
             seat_text(center, top + 293, width - 24,
-                      chosen && s_seat_names[i][0] ? s_seat_names[i] :
-                      info->name[0] ? info->name : game_class_name(cls), 3, accent);
+                      info->used ? slot_label(info,titled,sizeof titled) :
+                      chosen && s_seat_names[i][0] ? s_seat_names[i] : game_class_name(cls), 3, accent);
             snprintf(label, sizeof label, tr("Nivel %d  %s"),
                      info->used ? info->level : 1, game_class_name(cls));
             seat_text(center, top + 327, width - 24, label, 2, COL(R_GRAY, 15));
@@ -2304,7 +2514,12 @@ static void draw_lobby(void)
     int cls[MAX_PLAYERS], lvl[MAX_PLAYERS], own[MAX_PLAYERS], dmax[MAX_PLAYERS];
     int n = net_lobby(cls, lvl, own, dmax, MAX_PLAYERS);
     for (int i = 0; i < n; i++) {
-        snprintf(t, sizeof t, tr("J%d  %s  nivel %d  (máquina %d)"), i + 1, game_class_name(cls[i]), lvl[i], own[i] + 1);
+        LobbyIdentity id=net_lobby_identity(i);
+        char name[128], label[176];
+        game_display_name(name,sizeof name,id.name,cls[i],id.hardcore,id.honor);
+        if (id.name[0]) snprintf(label,sizeof label,"%s (%s)",name,game_class_name(cls[i]));
+        else snprintf(label,sizeof label,"%s",name);
+        snprintf(t, sizeof t, tr("J%d  %s  nivel %d  (máquina %d)"), i + 1, label, lvl[i], own[i] + 1);
         lobby_text(212 + i * 22, text_w, t, 2, COL(k_col[i], 14));
     }
     fb_hline(x + 18, x + width - 19, 395, COL(R_GOLD, 7));

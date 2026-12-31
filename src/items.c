@@ -1,3 +1,4 @@
+#include "act_slot.h"
 #include "items.h"
 
 #include "audio.h"
@@ -207,9 +208,12 @@ void items_set_no_stamina_drops(int disabled)
 
 static int         s_drop_players = 1; /* items_set_drop_players: los jugadores que cuentan para el NoDrop */
 static int         s_potion_bonus;     /* items_set_potion_bonus: % más pociones (el Eco del Odio) */
-static GroundItem  s_ground[MAX_GROUND];
-static uint32_t    s_ground_now; /* los ticks de items_ground_tick */
-static int         s_ground_top; /* uno más que el último lugar usado: los recorridos llegan hasta acá */
+static GroundItem  act_s_ground[ACT_SLOTS][MAX_GROUND];
+#define s_ground (act_s_ground[game_act_slot])
+static uint32_t    act_s_ground_now[ACT_SLOTS]; /* los ticks de items_ground_tick */
+#define s_ground_now (act_s_ground_now[game_act_slot])
+static int         act_s_ground_top[ACT_SLOTS]; /* uno más que el último lugar usado: los recorridos llegan hasta acá */
+#define s_ground_top (act_s_ground_top[game_act_slot])
 static ItemGfx     s_gfx[MAX_GFX];
 static int         s_num_gfx;
 static uint32_t    s_rng = 0xC0FFEE;
@@ -234,7 +238,7 @@ static int load_table(TxtTable *t, const char *name)
     int r = d ? txt_load(d, n, t) : -1;
     free(d);
     if (r != 0)
-        fprintf(stderr, "falta %s\n", path);
+        fprintf(stderr, "Missing %s\n", path);
     return r;
 }
 

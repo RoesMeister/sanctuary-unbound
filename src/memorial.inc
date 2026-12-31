@@ -169,7 +169,9 @@ static void draw_memorial(void *context, int top, int height)
     if (top) return;
     int profile=!(p->hardcore && p->fallen);
     text_in(24,18,564,39,tr(profile?"Character Profile":"Hardcore Memorial"),4,gold);
-    snprintf(line,sizeof line,"%s   /   %s   /   %s %d",p->name[0]?p->name:"—",
+    char titled[128];
+    player_display_name(p,titled,sizeof titled);
+    snprintf(line,sizeof line,"%s   /   %s   /   %s %d",titled,
              game_class_name(p->cls),str_get("strchrlvl"),p->level_num);
     text_in(612,18,564,39,line,4,gold);
     fb_hline(24,1175,59,bronze);

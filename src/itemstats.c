@@ -59,7 +59,7 @@ static int load_table(TxtTable *t, const char *name)
     int r = d ? txt_load(d, n, t) : -1;
     free(d);
     if (r != 0)
-        fprintf(stderr, "falta %s\n", path);
+        fprintf(stderr, "Missing %s\n", path);
     return r;
 }
 

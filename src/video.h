@@ -2,6 +2,7 @@
 #define VIDEO_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 /* Resolución de Lord of Destruction. Todo se dibuja en un framebuffer de
    8 bits con paleta, igual que el juego original: es barato para la Pi 3B. */
@@ -22,6 +23,8 @@
 #define SCREEN_MAX_W 1280
 #define SCREEN_MAX_H 1440
 #endif
+enum { FX_FAST, FX_CLASSIC, FX_ENHANCED, FX_COUNT };
+extern int s_atmosphere;
 extern int g_screen_width;
 extern int g_screen_height;
 #define SCREEN_W g_screen_width
@@ -45,6 +48,7 @@ extern uint8_t g_ps_symbol_color[4]; /* Cross, Circle, Square, Triangle */
 /* Tablas de luz: g_light[nivel][color], nivel 0 = negro, 31 = sin cambio */
 #define LIGHT_LEVELS 32
 extern uint8_t g_light[LIGHT_LEVELS][256];
+int fb_nearest_color(uint32_t argb);
 
 /* Colores de texto de pal.pl2: g_text_shift[color][píxel de la fuente].
    0 blanco, 1 rojo, 2 verde, 3 azul, 4 dorado, 5 gris, 6 negro, 7 beige,
@@ -55,7 +59,7 @@ extern uint8_t  g_text_shift[TEXT_COLORS][256];
 /* Mezclas de pal.pl2: g_blend[modo][sprite * 256 + fondo]. Los efectos de luz
    (explosiones, flechas de fuego) se suman al fondo; los paneles a medias
    dejan ver el juego. */
-enum { BLEND_25, BLEND_50, BLEND_75, BLEND_ADD, BLEND_MUL, BLEND_12, BLEND_37, BLEND_62, BLEND_87, BLEND_COUNT };
+enum { BLEND_25, BLEND_50, BLEND_75, BLEND_ADD, BLEND_MUL, BLEND_12, BLEND_37, BLEND_62, BLEND_87, BLEND_SPELL, BLEND_COUNT };
 extern uint8_t *g_blend[BLEND_COUNT];
 void fb_soft_line(int x0,int y0,int x1,int y1,uint8_t c,int mode);
 extern uint32_t g_text_rgb[TEXT_COLORS];
@@ -152,6 +156,8 @@ enum { FB_FIRELIGHT_MAX = 8 };
 const uint8_t *fb_firelight_palette(int intensity);
 /* Al empezar cada cuadro: sin oscuridad pendiente (se aplica al convertirlo) */
 void fb_frame_begin(void);
+size_t video_light_bytes(void);
+size_t video_floor_temp_bytes(void);
 void fb_copy_view(uint8_t *dst, int pitch, int x, int w, int h);
 void fb_draw_hud_view(int x, int width, int source_w, void (*draw)(void *), void *context);
 
@@ -194,6 +200,11 @@ void fb_blit_scaled_region(const uint8_t *px, int stride, int w, int h, int x, i
 void fb_blit_rotated(const uint8_t *px, int w, int h, int cx, int cy, int size, float angle);
 void fb_blit_blend(const uint8_t *px, int w, int h, int x, int y, int mode); /* BLEND_* */
 void fb_blit_shade_spans(const uint8_t *px, const uint8_t *spans, int w, int h, int x, int y, int level);
+/* Foreground opacity in 1/32 increments, interpolated between palette tables. */
+#define FB_FADE_BASE 128
+typedef struct { int x,y; } WallViewer;
+void fb_blit_cutaway(const uint8_t *px,const uint8_t *spans,int w,int h,int x,int y,int mode,
+                     const WallViewer *viewers,int count);
 void fb_blit_blend_spans(const uint8_t *px, const uint8_t *spans, int w, int h, int x, int y, int mode); /* por tramos */
 void fb_blend_rect(int x, int y, int w, int h, uint8_t color, int mode);       /* tinte translúcido */
 void fb_brighten_rect(int x, int y, int w, int h, int level);                 /* aclara (1 o 2) */

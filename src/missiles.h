@@ -135,6 +135,7 @@ int missiles_can_pierce(const Missile *mi);
 int missiles_damage_conversion(const Missile *mi, int skill_level);
 /* Light de missiles.txt: cuánto alumbra en la oscuridad (0 = nada) */
 int missiles_light(const Missile *mi);
+int missiles_rgb(const Missile *mi, int *flicker);
 /* ProgOverlay: el efecto que deja sobre el que toca (el destello del rayo); NULL si nada */
 const char *missiles_prog_overlay(const Missile *mi);
 /* CollideKill: 0 si al pegarle a alguien sigue de largo (el aliento de las momias) */

@@ -1,5 +1,12 @@
 <resources>
+    <string name="wk_short" translatable="false">Warlock</string>
     <string name="instructions">Choose your own uncompressed data.zip. The game will copy it to private app storage.</string>
     <string name="failed">Import failed. Check free space and the data/global and data/local folders in your uncompressed ZIP.</string>
     <string name="update_apk">Download the update from GitHub? Open the APK in Downloads to install. Cancel to keep playing.</string>
+    <string name="wk_play">Play</string>
+    <string name="wk_import">Import Warlock sprites</string>
+    <string name="wk_help">Optional: choose a ZIP with Warlock character sprites (data/global/chars/wk/).</string>
+    <string name="wk_progress">Checking Warlock sprites…</string>
+    <string name="wk_done">Warlock sprites installed (%1$d files).</string>
+    <string name="wk_failed">Import failed. Check the sprite ZIP and free space.</string>
 </resources>

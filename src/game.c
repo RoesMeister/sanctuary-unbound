@@ -1,4 +1,6 @@
+#include "act_slot.h"
 #include "game.h"
+#include "honor.h"
 #include "menu.h"
 
 #include "audio.h"
@@ -47,7 +49,7 @@
 #define SPEED_PER_VELOCITY (25.0f / 16.0f)
 #define WALK_BONUS         1.0f
 #define RUN_BONUS          1.0f
-#define RUN_ANIM_PACE      0.75f /* las piernas al correr, un 25% más lentas (si no, parece un error) */
+
 #define PLAYER_RADIUS      0.3f
 #define PI_F               3.14159265f
 
@@ -121,7 +123,7 @@ typedef struct {
     int         light;            /* pisa liviano (los pasos) */
     int         block_factor;     /* BlockFactor de charstats.txt: lo que suma al bloqueo con escudo */
     int         snd_hit, snd_death;   /* sounds.txt: quejido al recibir un golpe y al morir */
-    int         snd_step[2][2];       /* pasos: [cueva][corriendo] */
+    int         snd_step[8][2];       /* dirt, stone, sand, snow, wood, paving, wet, grass */
 } CharClass;
 
 /* Mercenarios (hireling.txt, el número es su Id): las pícaras de Kashya de
@@ -269,7 +271,8 @@ typedef struct {
     int     map_open;       /* 0: apagado, 1: grande, 2: esquina */
     uint32_t ground_labels_resume;
     int     net_departed;
-    int     net_previous_act;
+    /* Campaign ownership is fixed on entry, independent of later seat/host changes. */
+    int     campaign_guest, solo_act_max, solo_diff_max, solo_last_diff;
     int     ground_choice;  /* índice + 1; cero conserva la selección automática */
     uint32_t ground_choice_serial;
     float   poison_rate, poison_acc;
@@ -369,7 +372,7 @@ typedef struct {
     /* Las dificultades: la más alta abierta (mató a Baal en la anterior) y,
        de las que no se juegan ahora, lo suyo de la partida guardada como se
        leyó (las misiones de arriba son las de s_diff: save_diff) */
-    int     diff_max;
+    int     diff_max, honor;
     char    diff_raw[3][DIFF_RAW];
     int     eco_best, eco_runs; /* el Eco del Odio: la mejor oleada y cuántas corridas (la línea "eco") */
     int     imbue_mode; /* la lista de Charsi: 0 imbuir, 1 engarzar (Larzuk), 2 personalizar (Anya) */
@@ -538,6 +541,7 @@ typedef struct {
     int     message_ticks;
     const char *subtitle;
     int     subtitle_ticks;
+    int     run_visual_acc; /* visual timing only */
     int     step_frame;             /* último cuadro de la caminata en que sonó un paso */
     uint32_t last_block;            /* tick del último bloqueo (la animación no se repite antes de 15 cuadros) */
 } Player;
@@ -597,7 +601,9 @@ typedef struct {
     int16_t index;  /* jugador o unidad */
 } Drawable;
 
-static Map       s_map;
+int game_act_slot;
+static Map       act_s_map[ACT_SLOTS];
+#define s_map (act_s_map[game_act_slot])
 static AnimData  s_animdata;
 static CharClass s_classes[NUM_CLASSES] = {
     /* Equipo inicial del original (charstats.txt): hacha de mano y broquel,
@@ -639,7 +645,8 @@ enum { HC_STAMINA = 1, HC_IDENTIFY = 2, HC_REPAIR = 4, HC_SCROLLS = 8, HC_ALL = 
 static unsigned s_hc_assists; /* Shared session rules, never inherited from Softcore. */
 static int  s_net_local; /* 1 = s_local lo puso la red */
 static int  s_net_world; /* en red: el mundo se arma de nuevo con la semilla del anfitrión (game_start_slots) */
-static int  s_zb_wait_zone = -1; /* la zona que espera a sus DT1 para empezar a armarse (zones_tick) */
+static int  act_s_zb_wait_zone[ACT_SLOTS] = { -1, -1, -1, -1, -1 }; /* la zona que espera a sus DT1 para empezar a armarse (zones_tick) */
+#define s_zb_wait_zone (act_s_zb_wait_zone[game_act_slot])
 static int       s_num_players;
 static uint32_t  s_ticks;
 static int       s_debug;
@@ -651,17 +658,24 @@ static int s_net_host_player;
 static uint64_t s_host_join_order[MAX_PLAYERS], s_host_join_next;
 static int s_item_durability = 1;
 static int       s_god_saves[MAX_PLAYERS]; /* con s_god 2: veces que la vida no bajó de 1 */
-static float     s_start_x, s_start_y; /* donde arrancan los jugadores */
-static float     s_town_x, s_town_y;   /* donde reaparecen al morir: la fogata */
+static float     act_s_start_x[ACT_SLOTS], act_s_start_y[ACT_SLOTS]; /* donde arrancan los jugadores */
+#define s_start_x (act_s_start_x[game_act_slot])
+#define s_start_y (act_s_start_y[game_act_slot])
+static float     act_s_town_x[ACT_SLOTS], act_s_town_y[ACT_SLOTS];   /* donde reaparecen al morir: la fogata */
+#define s_town_x (act_s_town_x[game_act_slot])
+#define s_town_y (act_s_town_y[game_act_slot])
 static uint32_t  s_rng = 1;
 static uint32_t  s_world_seed;   /* la semilla del mundo (cada acto se arma con ella) */
-static int       s_act = 1;      /* el acto armado: los dos jugadores están en el mismo */
+static int       act_s_act[ACT_SLOTS] = { 1, 1, 1, 1, 1 };      /* Act loaded in each simulation slot. */
+#define s_act (act_s_act[game_act_slot])
 
 /* Misión de la Den of Evil: se cumple al matar a todos los monstruos de la cueva */
 static int       s_den_cleared;
 static int       s_den_light; /* ticks desde que se limpió la Den of Evil (0 = no en esta partida) */
-static int       s_quest_ticks;
-static char      s_quest_banner[96]; /* "¡Guarida del Mal purificada!" */
+static int       act_s_quest_ticks[ACT_SLOTS];
+#define s_quest_ticks (act_s_quest_ticks[game_act_slot])
+static char      act_s_quest_banner[ACT_SLOTS][96]; /* "¡Guarida del Mal purificada!" */
+#define s_quest_banner (act_s_quest_banner[game_act_slot])
 static int       s_raven_dead;       /* Cementerio de las Hermanas: murió Blood Raven */
 static int       s_voice_owner = -1; /* jugador cuyo NPC está hablando */
 
@@ -673,20 +687,23 @@ static int       s_voice_owner = -1; /* jugador cuyo NPC está hablando */
    monstruos reaparecen; el mapa sale igual en toda la partida). */
 #define ZONE_MAX_LOADED    6
 #define ZONE_RESET_SECONDS 600
-#define ZONE_NEAR          90.0f /* a esta distancia (subtiles) de un paso se arma la zona de al lado */
-#define ZONE_SOON          180.0f /* y a esta, se preparan sus DT1 en el hilo de trabajos */
+#define ZONE_NEAR          112.0f
+#define ZONE_SOON          192.0f
 #define ZONE_URGENT        30.0f  /* y a esta, si todavía se está armando, se termina de una */
 #define ZONE_BUDGET        20.0   /* ms por tick para armarla en partes (D2_ZONE_BUDGET; 0 = de una) */
-#define ZONE_PREP_WAIT     (2 * TICK_RATE) /* lo que se esperan sus DT1 antes de empezar */
+#define ZONE_PREP_WAIT     (TICK_RATE / 2)
 #define ZONE_DT1_WAIT      (5 * TICK_RATE) /* y después, lo que una pieza espera los suyos (si no, los lee el juego) */
-#define ZONE_SYNC_PIECES   16     /* sin el hilo de trabajos, piezas por tick en vez de ZONE_BUDGET (D2_ZONE_PIECES) */
-#define ZONE_SYNC_PRESETS  64     /* y unidades de los DS1, salas con objetos al azar e intentos de grupos de monstruos */
-#define ZONE_SYNC_ROOMS    8
-#define ZONE_SYNC_GROUPS   16
+#define ZONE_SYNC_PIECES   8
+#define ZONE_SYNC_PRESETS  32
+#define ZONE_SYNC_ROOMS    4
+#define ZONE_SYNC_GROUPS   8
 #define ZONE_BITS          64
-static uint32_t s_zone_seen[ZONE_BITS]; /* último tick con alguien adentro o cerca */
-static uint64_t s_zone_pinned;          /* en uso en este tick: no se pueden borrar */
-static uint64_t s_zone_prepared;        /* las de al lado que ya pidieron sus DT1 (ZONE_SOON) */
+static uint32_t act_s_zone_seen[ACT_SLOTS][ZONE_BITS]; /* último tick con alguien adentro o cerca */
+#define s_zone_seen (act_s_zone_seen[game_act_slot])
+static uint64_t act_s_zone_pinned[ACT_SLOTS];          /* en uso en este tick: no se pueden borrar */
+#define s_zone_pinned (act_s_zone_pinned[game_act_slot])
+static uint64_t act_s_zone_prepared[ACT_SLOTS];        /* las de al lado que ya pidieron sus DT1 (ZONE_SOON) */
+#define s_zone_prepared (act_s_zone_prepared[game_act_slot])
 static int      s_zone_max = ZONE_MAX_LOADED;
 static uint32_t s_zone_reset_ticks = ZONE_RESET_SECONDS * TICK_RATE;
 static double   s_zone_budget = ZONE_BUDGET;
@@ -730,7 +747,8 @@ static const char *const k_wp_levels[WP_MAX] = {
     "Harrogath", "Rigid Highlands", "Arreat Plateau", "Crystalized Cavern Level 1", "Crystalized Cavern Level 2",
     "Halls of Death's Calling", "Tundra Wastelands", "Glacial Caves Level 1", "The Worldstone Keep Level 2",
 };
-static int s_wp_unit[WP_MAX];
+static int act_s_wp_unit[ACT_SLOTS][WP_MAX];
+#define s_wp_unit (act_s_wp_unit[game_act_slot])
 /* Los objetos waypoint: los de cada acto se llaman distinto (objpreset.txt) */
 static const char *const k_wp_objects[] = { "WaypointOutsideAct1", "WaypointInsideAct1", "WaypointAct2", "WaypointCellar",
                                             "SewerWaypoint", "WaypointDesertValley", "WaypointAct3", "TravincalWaypoint",
@@ -754,7 +772,7 @@ enum { PAUSE_RESUME, PAUSE_SCREENSHOT, PAUSE_SFX, PAUSE_MUSIC, PAUSE_RUN, PAUSE_
        PAUSE_COLOR_FILTER, PAUSE_GRAPHICS_RESET, PAUSE_SETTINGS, PAUSE_SOUND, PAUSE_INTERFACE, PAUSE_VOICE, PAUSE_SUBTITLES,
        PAUSE_RECORD, PAUSE_SKILL_SWITCH, PAUSE_DEATH_GOLD, PAUSE_DEATH_GEAR, PAUSE_DEATH_XP, PAUSE_POTION_REFILL,
        PAUSE_PERSONAL_TEXT, PAUSE_PERSONAL_MAP, PAUSE_FULL_MAP_SIZE, PAUSE_PERSONAL_FULL_MAP,
-       PAUSE_RUN_SWITCH, PAUSE_HOSTILITY, PAUSE_BATTERY, PAUSE_SCALING, PAUSE_COUNT };
+       PAUSE_RUN_SWITCH, PAUSE_HOSTILITY, PAUSE_BATTERY, PAUSE_SCALING, PAUSE_ATMOSPHERE, PAUSE_MAP_STYLE, PAUSE_MAP_ENEMIES, PAUSE_FIXED_SPLIT, PAUSE_COUNT };
 enum { SKILL_SET_KEEP, SKILL_SET_PRIMARY, SKILL_SET_SECONDARY, SKILL_SET_TOGGLE };
 typedef struct {
     int paused, pause_sel, gameplay_open, graphics_open;
@@ -828,8 +846,30 @@ static int personal_pause_guest(void)
     return s_pause->local_slot != 0;
 }
 
+static int s_demo;       /* demostración: un bot juega y no se guarda nada */
+static int s_fixed_split;
+static int local_seat_active(int slot);
+
+/* During viewport drawing s_local is temporarily reduced to that pane. */
+static int can_set_fixed_split(void)
+{
+    if (s_demo || s_pause == &s_main_pause) return 0;
+    unsigned seats = s_split.active;
+    if (s_render_view < 0) {
+        seats = 0;
+        for (int k = 0; k < s_num_local; ++k)
+            if (local_seat_active(k)) seats |= 1u << k;
+    }
+    unsigned seat = 1u << s_pause->local_slot;
+    if (!(seats & seat) || !(seats & (seats - 1))) return 0;
+    /* Each device's first active local player controls its own viewport layout. */
+    return !(seats & (seat - 1));
+}
+
 static int pause_row_visible(int row)
 {
+    if (row == PAUSE_FIXED_SPLIT)
+        return s_pause->settings_page == PAUSE_INTERFACE && can_set_fixed_split();
     if (s_hardcore_session && (row == PAUSE_GOD || row == PAUSE_MANA))
         return 0;
     if (s_pause->gameplay_open && personal_pause_guest())
@@ -839,7 +879,7 @@ static int pause_row_visible(int row)
                ((!s_net_local || s_net_host) && ((row >= PAUSE_WALK_SPEED && row <= PAUSE_SCROLL_STACKS) ||
                (row >= PAUSE_DEATH_GOLD && row <= PAUSE_POTION_REFILL)));
     if (s_pause->graphics_open)
-        return row == PAUSE_SCALING || row == PAUSE_COLOR16 || (row >= PAUSE_SCANLINES && row <= PAUSE_GRAPHICS_RESET);
+        return row == PAUSE_ATMOSPHERE || row == PAUSE_SCALING || row == PAUSE_COLOR16 || (row >= PAUSE_SCANLINES && row <= PAUSE_GRAPHICS_RESET);
     if (s_pause->loot_open == 2)
         return row >= PAUSE_RULE_NUMBER && row <= PAUSE_RULE_STACK;
     if (s_pause->loot_open)
@@ -849,7 +889,7 @@ static int pause_row_visible(int row)
         return row == PAUSE_SFX || row == PAUSE_MUSIC || row == PAUSE_VOICE || row == PAUSE_SUBTITLES;
     if (s_pause->settings_page == PAUSE_INTERFACE)
         return row == PAUSE_PERSONAL_TEXT || row == PAUSE_PERSONAL_MAP || row == PAUSE_PERSONAL_FULL_MAP ||
-               (!personal_pause_guest() && (row == PAUSE_MAP_PALETTE || row == PAUSE_POS || row == PAUSE_PERF || row == PAUSE_BATTERY ||
+               (!personal_pause_guest() && (row == PAUSE_MAP_STYLE || row == PAUSE_MAP_ENEMIES || row == PAUSE_MAP_PALETTE || row == PAUSE_POS || row == PAUSE_PERF || row == PAUSE_BATTERY ||
                 (s_pause != &s_main_pause && (row == PAUSE_TOOLTIP_SIZE || row == PAUSE_MAP_SIZE ||
                                               row == PAUSE_FULL_MAP_SIZE))));
     if (s_pause->settings_open && personal_pause_guest())
@@ -867,7 +907,8 @@ static int pause_menu_rows(int rows[PAUSE_COUNT])
 {
     static const int first[] = { PAUSE_RESUME, PAUSE_SETTINGS, PAUSE_GRAPHICS, PAUSE_SOUND,
                                  PAUSE_CONTROLS, PAUSE_SKILL_SWITCH, PAUSE_GAMEPLAY, PAUSE_LOOT, PAUSE_INTERFACE,
-                                 PAUSE_SCREENSHOT, PAUSE_RECORD, PAUSE_HOSTILITY, PAUSE_QUIT, PAUSE_RUN, PAUSE_RUN_SWITCH, PAUSE_SCALING };
+                                 PAUSE_SCREENSHOT, PAUSE_RECORD, PAUSE_HOSTILITY, PAUSE_QUIT, PAUSE_RUN, PAUSE_RUN_SWITCH, PAUSE_SCALING, PAUSE_ATMOSPHERE,
+                                 PAUSE_FIXED_SPLIT, PAUSE_MAP_STYLE, PAUSE_MAP_ENEMIES, PAUSE_MAP_PALETTE };
     int n = 0;
     for (unsigned i = 0; i < sizeof first / sizeof *first; i++)
         if (pause_row_visible(first[i]))
@@ -899,6 +940,8 @@ static void level_palette(void)
         s_pal_cur = want;
 }
 static int s_walk_pct = 100, s_run_pct = 100, s_no_stamina, s_identification = 1;
+enum { MAP_ALL, MAP_ELITES, MAP_NONE, MAP_FILTER_COUNT };
+static int s_map_simple, s_map_enemies;
 static int s_loot_text = 100, s_tooltip_size = 100, s_hide_combat_loot, s_map_size = 100, s_map_palette;
 static int s_full_map_size = 100;
 static GameplaySettings s_host_gameplay;
@@ -956,6 +999,10 @@ enum { PERF_OFF, PERF_FULL, PERF_COMPACT, PERF_COUNT };
 static int s_show_perf;
 static int s_color16 = -1; /* opción: textura de 16 bits (-1 = lo que diga D2_RGB565) */
 static int s_scaling = SCALE_DEFAULT;
+int s_atmosphere = FX_CLASSIC;
+static int s_camera_shake=1;
+static int s_weather_preview;
+
 static int s_scanlines, s_curvature, s_crt_fill = 1, s_brightness = 100, s_color_filter;
 
 static int graphics_limit(int value, int lo, int hi)
@@ -983,7 +1030,6 @@ int game_wants_rgb565(void)
 {
     return s_color16 < 0 ? -1 : s_color16;
 }
-static int s_demo;       /* demostración: un bot juega y no se guarda nada */
 
 static int personal_pause_enabled(void)
 {
@@ -1041,9 +1087,11 @@ static char      s_lang_pref[8]; /* el idioma elegido en el menú ("" = inglés 
 #define AUTOSAVE_SECONDS (5 * 60)
 
 /* Último monstruo golpeado: su nombre y vida se muestran arriba */
-static int       s_shown_target = -1;
+static int act_shown_target[ACT_SLOTS] = {-1,-1,-1,-1,-1};
+#define s_shown_target (act_shown_target[game_act_slot])
 static int       s_repeat_quiet; /* reintento del botón mantenido: sin mensajes ni voces ("sin maná" cada vez) */
-static int       s_shown_ticks;
+static int act_shown_ticks[ACT_SLOTS];
+#define s_shown_ticks (act_shown_ticks[game_act_slot])
 
 /* ¿La pantalla está partida? y hacia dónde (del jugador 1 al 2) */
 
@@ -1057,6 +1105,7 @@ static void give_start_items(Player *p);
 static void free_look(Player *p);
 static void look_job_drop(int i);
 static void automap_reset(void);
+static void automap_free_world(void);
 static void automap_reveal(const Player *p);
 static void draw_button(const Player *p, int b, int x, int y, int size);
 static void draw_button_bank(const Player *p, int bank, int b, int x, int y, int size);
@@ -1204,7 +1253,12 @@ static void shared_stash_load(void);
 static int mark_hardcore_fallen(const Player *p);
 static void tp_close(int i);
 static void save_character(const Player *p);
-static void act_switch(int act); /* de un acto al otro (los dos jugadores) */
+static void act_switch(int act);
+static void travel_request(Player *p, int act, int wp);
+static void travel_reset(void);
+static int player_world[MAX_PLAYERS];
+static unsigned live_worlds = 1;
+static int travel_to[MAX_PLAYERS], travel_wp[MAX_PLAYERS];
 static void spread_players(void);
 static void build_look(const Player *p, CharLook *look, char *wclass, size_t wcap);
 static void migrate_old_saves(void);
@@ -1310,11 +1364,12 @@ static int load_class(CharClass *c)
     snprintf(key, sizeof key, "%s_death_1", cls);
     c->snd_death = audio_find(key);
     const char *weight = c->light ? "light" : "medium";
-    for (int cave = 0; cave < 2; cave++)
+    for (int cave = 0; cave < 8; cave++)
         for (int run = 0; run < 2; run++) {
-            snprintf(key, sizeof key, "%s_%s_%s_1", weight, run ? "run" : "walk", cave ? "istone" : "dirt");
+            static const char *const ground[] = {"dirt","istone","sand","snow","wood","ostone","wet","grass"};
+            snprintf(key, sizeof key, "%s_%s_%s_1", weight, run ? "run" : "walk", ground[cave]);
             c->snd_step[cave][run] = audio_find(key);
-            audio_preload(c->snd_step[cave][run]);
+            if (cave < 2) audio_preload(c->snd_step[cave][run]);
         }
     audio_preload(c->snd_hit);
     audio_preload(c->snd_death);
@@ -1352,7 +1407,8 @@ static struct {
     const char  *kinds[LEVEL_MAX_MONSTERS];
     int          nkinds, bosses, g, tries;
     int          rooms[64][4], room_count, regular_spawned;
-} s_zm;
+} act_s_zm[ACT_SLOTS];
+#define s_zm (act_s_zm[game_act_slot])
 
 static void zone_monsters_begin(const Level *lv)
 {
@@ -1431,10 +1487,10 @@ static int zone_monsters_try(void)
     snprintf(minion, sizeof minion, "fallen%s", shaman ? id + 12 : "1");
     int count = band ? 3 + (int)(rnd() % 3) : strncmp(id, "crownest", 8) == 0 ? 1 : 1 + (int)(rnd() % 3);
     int herd = strcmp(id, "hellbovine") == 0, spread = 5;
-    if (herd) { /* las vacas, en manada: MinGrp..MaxGrp de monstats (5 a 10), como en el original */
-        int lo = units_monstats_int(id, "MinGrp", 5), hi = units_monstats_int(id, "MaxGrp", 10);
+    if (herd || lv->id == 2) { /* Blood Moor and cows use the actual table limits. */ /* las vacas, en manada: MinGrp..MaxGrp de monstats (5 a 10), como en el original */
+        int lo = units_monstats_int(id, "MinGrp", herd ? 5 : 1), hi = units_monstats_int(id, "MaxGrp", herd ? 10 : lo);
         count = lo + (hi > lo ? (int)(rnd() % (uint32_t)(hi - lo + 1)) : 0);
-        spread = 7;
+        if (herd) spread = 7;
     }
     if (use_rooms) {
         int lo = units_monstats_int(id, "MinGrp", 1), hi = units_monstats_int(id, "MaxGrp", lo);
@@ -2122,27 +2178,81 @@ void game_bench_parts(char *out, size_t cap)
     s_part_frames = 0;
 }
 
-/* D2_MEM: memoria usada en cada paso del arranque y al armar o borrar
-   zonas (para la Pi, que tiene 1 GB) */
+/* Sample on the main thread only. Component estimates are not additive RSS. */
+static int s_mem_enabled;
+static Uint32 s_mem_last;
+static unsigned s_mem_frames, s_wet_frames;
+static double s_grid_ms, s_colour_ms;
+static double s_outdoor_ms, s_rain_ms, s_dark_setup_ms;
+static int zones_loaded_count(void);
+static FbLayer s_floor_layer[4];
+static Sprite s_peak,s_peak_cloud;
+static int s_peak_attempted;
+static void peak_release(void)
+{
+    sprite_free(&s_peak);
+    sprite_free(&s_peak_cloud);
+    s_peak_attempted=0;
+}
+
 static void mem_report(const char *step)
 {
-    if (!getenv("D2_MEM"))
-        return;
-    FILE *f = fopen("/proc/self/status", "r");
-    char line[128];
-    while (f && fgets(line, sizeof line, f))
-        if (strncmp(line, "VmRSS:", 6) == 0) {
-            line[strcspn(line, "\n")] = '\0';
-            printf("memoria después de %s:%s (mapa %.1f MB, %d gráficos de unidades %.1f MB, sonidos %.1f MB)\n",
-                   step, line + 6, map_memory(&s_map) / 1048576.0, units_gfx_loaded(), units_gfx_bytes() / 1048576.0,
-                   audio_memory() / 1048576.0);
-        }
-    if (f)
-        fclose(f);
+    if (!s_mem_enabled) return;
+    long rss, peak, available;
+    compat_memory_kib(&rss, &peak, &available);
+    double map_bytes = 0;
+    for (int slot = 0; slot < ACT_SLOTS; ++slot)
+        if (live_worlds & (1u << slot)) map_bytes += map_memory(&act_s_map[slot]);
+    size_t floors = video_floor_temp_bytes();
+    for (int i = 0; i < 4; ++i)
+        if (s_floor_layer[i].px) floors += SCREEN_MAX_W * SCREEN_MAX_H;
+    s_mem_last = SDL_GetTicks();
+    printf("RAM t=%us %s act=%d players=%d local=%d zones=%d rss=%.1f peak=%.1f system_available=%.1f "
+           "MiB | estimates MiB map=%.1f unit_gfx=%.1f audio=%.1f floors=%.1f light_tables=%.2f\n",
+           s_mem_last / 1000, step, s_act, s_num_players, s_num_local, zones_loaded_count(),
+           rss < 0 ? -1.0 : rss / 1024., peak < 0 ? -1.0 : peak / 1024.,
+           available < 0 ? -1.0 : available / 1024., map_bytes / 1048576.,
+           units_gfx_bytes() / 1048576., audio_memory() / 1048576., floors / 1048576.,
+           video_light_bytes() / 1048576.);
+    if (s_mem_frames) {
+        printf("FX CPU ms/frame frames=%u outdoor_light=%.3f darkness_setup=%.3f rain=%.3f rain_views=%u\n",
+               s_mem_frames, s_outdoor_ms / s_mem_frames, s_dark_setup_ms / s_mem_frames,
+               s_rain_ms / s_mem_frames, s_wet_frames);
+        printf("Lighting ms/frame grid=%.3f palette=%.3f\n",s_grid_ms/s_mem_frames,s_colour_ms/s_mem_frames);
+        s_mem_frames = s_wet_frames = 0;
+        s_grid_ms=s_colour_ms=0;
+        s_outdoor_ms = s_rain_ms = s_dark_setup_ms = 0;
+    }
+    fflush(stdout);
+}
+
+void game_memory_finish(void) {
+#ifdef D2_ATMOS_TEST
+    game_fx_sample(0,0,0,0,0,0);
+#endif
+    mem_report("exit");
 }
 
 int game_init(void)
 {
+#ifdef D2_OG_TEST
+    if (!fs_classic_lod()) {
+        fprintf(stderr, "OG D2 requires a Classic + LoD data.zip. See guide/INSTALL.md.\n");
+        return -1;
+    }
+#endif
+    const char *mem = getenv("D2_MEM");
+#ifdef D2_PORTMASTER
+    s_mem_enabled = !mem || strcmp(mem, "0") != 0;
+#else
+    s_mem_enabled = mem && strcmp(mem, "0") != 0;
+#endif
+    const char *preview = getenv("D2_WEATHER_PREVIEW");
+    if (preview) s_weather_preview = atoi(preview);
+    if (getenv("D2_ATMOSPHERE")) {
+        int mode = atoi(getenv("D2_ATMOSPHERE"));
+        if ((unsigned)mode < FX_COUNT) s_atmosphere = mode;
+    }
     s_debug = getenv("D2_DEBUG") != NULL;
     s_one_hit = getenv("D2_ONEHIT") != NULL;
     s_god = getenv("D2_GOD") != NULL;
@@ -2151,15 +2261,15 @@ int game_init(void)
     s_hash_every = getenv("D2_HASH") ? atoi(getenv("D2_HASH")) : 0;
     pal_init_placeholder();
     if (pal_load_d2("act1") != 0) {
-        fprintf(stderr, "no encontré data/global/palette/act1: falta extraer los archivos del juego\n");
+        fprintf(stderr, "Missing data/global/palette/act1: extract your game files first\n");
         return -1;
     }
     lang_init(s_lang_pref);
     strings_load(lang_strings_code());
     ui_loading(1, 6);
     if (font_init_d2() != 0)
-        fprintf(stderr, "sin fuentes del juego: uso la fuente incorporada\n");
-    mem_report("las fuentes");
+        fprintf(stderr, "Game fonts unavailable, using built-in font\n");
+    mem_report("fonts");
     if (items_init() != 0)
         return -1;
     cube_init();
@@ -2172,7 +2282,7 @@ int game_init(void)
     }
     load_hirelings();
     if (skills_init() != 0)
-        fprintf(stderr, "sin tablas de habilidades: no se van a poder aprender\n");
+        fprintf(stderr, "Skill tables missing, learning skills disabled\n");
     war_monpet_row(NULL); /* monpet.txt (Consumir del Brujo) ya leída: no en medio del juego */
     ui_loading(2, 6);
 
@@ -2185,7 +2295,7 @@ int game_init(void)
     /* El Blood Moor cambia en cada partida; D2_SEED fija la semilla para pruebas */
     uint32_t seed = getenv("D2_SEED") ? (uint32_t)strtoul(getenv("D2_SEED"), NULL, 10) : (uint32_t)time(NULL);
     s_rng = seed * 2654435761u + 1;
-    mem_report("objetos y habilidades");
+    mem_report("objects");
     s_world_seed = seed;
     units_set_level_query(level_id_at);
     if (world_layout(&s_map, seed, 1) != 0 || units_init() != 0)
@@ -2203,7 +2313,7 @@ int game_init(void)
         s_zone_budget = atof(getenv("D2_ZONE_BUDGET"));
     zone_load(0); /* el pueblo queda siempre */
     ui_loading(5, 6);
-    mem_report("el pueblo");
+    mem_report("town");
 
     /* D2_PATHTEST: ¿se llega caminando desde la entrada de la cueva hasta Corpsefire? */
     /* D2_PATHTEST: ¿se llega caminando desde el pueblo al waypoint de las Cold
@@ -2371,7 +2481,7 @@ int game_init(void)
         for (int f = 0; f < kinds; f++)
             printf("  %-28s %d\n", names[f], counts[f]);
     }
-    printf("unidades en el mapa: %d (monstruos: %d)\n", units_count(), units_count_enemies());
+    printf("Units on map: %d (monsters: %d)\n", units_count(), units_count_enemies());
     for (int i = 0; s_debug && i < world_level_count(); i++) {
         const Level *lv = world_level(i);
         printf("  %s: %d monstruos\n", lv->name,
@@ -2408,6 +2518,9 @@ int game_init(void)
         txt_load(d, n, &experience);
     free(d);
     int ok = 0;
+    /* LoD has seven classes. Keep the eighth slot valid for internal previews. */
+    if (fs_classic_lod())
+        s_classes[7].token = "ne";
     for (int i = 0; i < NUM_CLASSES && ok == 0; i++) {
         load_class_stats(&s_classes[i], &charstats, &experience);
         ok = load_class(&s_classes[i]);
@@ -2544,6 +2657,7 @@ static void init_player_defaults(int i, int slot, int cls, int map_open)
     p->dialog_npc = -1;
     p->waypoints = 1; /* el del pueblo, siempre */
     p->act = p->act_max = p->act_top = 1;
+    p->solo_act_max = 1;
     p->label = label[i];
     p->attack_skill = -1;
     p->always_run = s_always_run;
@@ -2616,6 +2730,7 @@ static int s_pad_missing;
 
 void game_start_slots(int num_players, const int *slots, const int *classes)
 {
+    travel_reset();
     s_pad_missing = 0;
     s_hc_assists = 0;
     items_begin_game();
@@ -2662,7 +2777,7 @@ void game_start_slots(int num_players, const int *slots, const int *classes)
     units_set_player_count(s_num_players);
     shared_stash_load();
     if (!s_net_local) { /* (sin red, los de esta máquina son los primeros) */
-        int limit = SCREEN_W > SCREEN_BASE_W && !s_demo ? MAX_LOCAL : 2;
+        int limit = s_demo ? 2 : MAX_LOCAL;
         s_num_local = s_num_players < limit ? s_num_players : limit;
         for (int k = 0; k < MAX_LOCAL; k++)
             s_local[k] = k;
@@ -2690,6 +2805,15 @@ void game_start_slots(int num_players, const int *slots, const int *classes)
     s_act_leaving = 1;
     zones_unload_all(); /* A new game must also discard the previous town and its portals. */
     s_act_leaving = 0;
+    /* Starting town presets consume simulation RNG before the final act
+       is chosen. Discard the menu's machine-specific layout first. */
+    if (s_net_world) {
+        map_free(&s_map);
+        s_act=1;
+        if (world_layout(&s_map,s_world_seed,s_act)!=0)
+            fprintf(stderr,"Failed to prepare LAN starting town\n");
+        automap_reset();
+    }
     quest_reset();
     items_set_identification(active_gameplay().identification);
     generate_shops();
@@ -2766,6 +2890,7 @@ void game_start_slots(int num_players, const int *slots, const int *classes)
         init_player_defaults(i, slot, cls, map_open);
         if (i >= s_num_players) /* (un lugar sin jugador: sin personaje ni dibujos que cargar) */
             continue;
+        p->campaign_guest = !s_demo && !s_eco && i != (s_net_local ? s_net_host_player : 0);
         int loaded = load_character(p);
         if (getenv("D2_WAYPOINTS")) /* depuración: waypoints activados (máscara de bits) */
             p->waypoints |= (uint64_t)strtoull(getenv("D2_WAYPOINTS"), NULL, 0);
@@ -2844,13 +2969,10 @@ void game_start_slots(int num_players, const int *slots, const int *classes)
         s_quest_ticks = 4 * TICK_RATE;
         snprintf(s_quest_banner, sizeof s_quest_banner, "%s", tr(k_diff_names[s_diff]));
     }
-    /* A LAN campaign starts where the host character left off. */
+    /* Both couch and LAN campaigns start in the original host's act. */
     int act = getenv("D2_ACT") ? atoi(getenv("D2_ACT")) : 1;
-    if (s_net_local)
-        for (int i = 1; i < s_num_players; i++)
-            s_pl[i].net_previous_act = s_pl[i].act;
-    for (int i = 0; i < (s_net_local ? 1 : s_num_players); i++)
-        if (s_pl[i].act > act)
+    for (int i = 0; i < s_num_players; i++)
+        if (!s_pl[i].campaign_guest && s_pl[i].act > act)
             act = s_pl[i].act;
     act = act >= 1 && act <= 5 ? act : 1;
     if (!s_eco) /* (la historia: nada de la arena de antes) */
@@ -3714,6 +3836,20 @@ static void refresh_stats(Player *p)
 
 /* Carga el aspecto del equipo actual si cambió: en otro hilo si anda (y no
    hay otro cargándose; al terminar ese se mira si sigue siendo el que va) */
+static int local_look_needed(const Player *p)
+{
+    if (!s_net_local) return 1;
+    if (s_net_owner == NET_MAX_PEERS) return 0;
+    if (s_lay_owner[p - s_pl] == s_net_owner) return 1;
+    for (int k = 0; k < s_num_local; ++k) {
+        const Player *q = &s_pl[s_local[k]];
+        if (q->net_departed || s_lay_owner[s_local[k]] != s_net_owner) continue;
+        float dx = p->x - q->x, dy = p->y - q->y;
+        if (dx * dx + dy * dy < 100.0f * 100.0f) return 1;
+    }
+    return 0;
+}
+
 static void start_look(Player *p)
 {
     CharLook look;
@@ -3729,10 +3865,11 @@ static void start_look(Player *p)
         load_look_anims_as(p->meta, &look, wclass, 1);
         snprintf(p->meta_key, sizeof p->meta_key, "%s", key);
     }
-    if (strcmp(key, p->look_key) == 0)
+    if (strcmp(key, p->look_key) == 0 || !local_look_needed(p))
         return;
     LookJob *j = &s_look_job[p - s_pl];
-    if (!jobs_running() || !p->look_key[0]) { /* sin hilo, o al empezar (todavía no tiene ninguno) */
+    /* During LAN joins the class sprites cover the first asynchronous load. */
+    if (!jobs_running() || (!s_net_local && !p->look_key[0])) {
         for (int m = 0; m < MODE_COUNT; m++) /* (solo los dibujos: lo de la lógica ya se leyó arriba) */
             charanim_free(&p->anim[m]);
         load_look_anims(p->anim, &look, wclass);
@@ -3782,6 +3919,9 @@ static void drop_anims(CharAnim *anim)
 static void look_tick(Player *p)
 {
     LookJob *j = &s_look_job[p - s_pl];
+    if (s_net_local && job_flag_get(&j->state) == LOOK_FREE &&
+        strcmp(p->look_want, p->look_key) && local_look_needed(p))
+        start_look(p);
     if (job_flag_get(&j->state) != LOOK_READY)
         return;
     if (strcmp(j->key, p->look_want) == 0) {
@@ -5987,6 +6127,60 @@ static void assign_button(Player *p, int selection, int skill)
     *button = *button == skill ? (selection == 0 ? BTN_ATTACK : BTN_EMPTY) : skill;
 }
 
+/* skill_tree=1 still opens the panel. Higher values carry one explicit
+   selection through the existing synchronized PlayerInput on every platform. */
+enum { PANEL_BAG=2, PANEL_BUTTONS, PANEL_CLOSE, PANEL_ATTR, PANEL_ADD=PANEL_ATTR+4,
+       PANEL_SELECT=PANEL_ADD+4, PANEL_LEARN=PANEL_SELECT+256 };
+
+/* Shared input commands for the character pages. No local screen dimensions
+   or controller state may affect their simulation on a remote peer. */
+enum { BOOK_NAV=600, BOOK_ACT=610, BOOK_QUEST=620, BOOK_SLOT=630,
+       BOOK_BIND=640, BOOK_MERC=710, BOOK_GEAR=720 };
+static void book_command(Player *p,int cmd);
+static int book_open(const Player *p)
+{
+    return p->inv_open && p->dialog_npc<0 && !p->wp_open && !p->stash_open &&
+           !p->cube_open && !p->assigning && (!p->reading || p->inv_page==PAGE_QUESTS);
+}
+
+static int direct_book(const Player *p)
+{
+#ifdef D2_TOUCH
+    return !s_demo && s_num_local==1 && p==&s_pl[s_local[0]] && !input_num_pads() && book_open(p);
+#else
+    (void)p;
+    return 0;
+#endif
+}
+
+static void panel_command(Player *p, int cmd)
+{
+    if (!p->inv_open || p->assigning || p->reading || p->dialog_npc>=0 || p->wp_open ||
+        (p->inv_page!=PAGE_SKILLS && p->inv_page!=PAGE_STATS)) return;
+    if (cmd==PANEL_CLOSE) {
+        inventory_close(p);
+    } else if (cmd==PANEL_BAG || cmd==PANEL_BUTTONS) {
+        p->inv_page=cmd==PANEL_BAG ? PAGE_INVENTORY : PAGE_BUTTONS;
+        p->btn_pick=0;
+    } else if (cmd>=PANEL_ATTR && cmd<PANEL_SELECT) {
+        p->inv_page=PAGE_STATS;
+        p->stat_sel=(cmd-PANEL_ATTR)%4;
+        if (cmd>=PANEL_ADD && p->stat_points>0)
+            stats_tick(p,&(PlayerInput){.action=1});
+    } else if (cmd>=PANEL_SELECT) {
+        int learn=cmd>=PANEL_LEARN;
+        int id=cmd-(learn ? PANEL_LEARN : PANEL_SELECT);
+        if (id>=skills_count(p->cls)) return;
+        if (learn) {
+            if (p->inv_page==PAGE_SKILLS && id==p->tree_sel) learn_skill(p,id);
+        } else {
+            p->inv_page=PAGE_SKILLS;
+            p->tree_sel=id;
+            p->tree_page=skills_get(p->cls,id)->page;
+        }
+    }
+}
+
 static void tree_tick(Player *p, const PlayerInput *pi)
 {
     int n = skills_count(p->cls);
@@ -6395,7 +6589,7 @@ static void load_hirelings(void)
     TxtTable t = { 0 };
     if (!d || txt_load(d, n, &t) != 0) {
         free(d);
-        fprintf(stderr, "falta hireling.txt: Kashya no va a tener mercenarias\n");
+        fprintf(stderr, "Missing hireling.txt: Kashya cannot offer mercenaries\n");
         return;
     }
     free(d);
@@ -7478,8 +7672,12 @@ static void waypoint_tick(Player *p, const PlayerInput *pi)
     p->wp_open = 0;
     if (k == waypoint_near(p))
         return;
-    if (act != s_act) /* el waypoint es del otro acto: viajan los dos */
+    if (act != s_act && s_num_players == 1 && !s_net_local)
         act_switch(act);
+    if (act != s_act) {
+        travel_request(p, act, k);
+        return;
+    }
     zone_load(world_waypoint_zone(k)); /* si estaba borrada, se arma */
     if (s_wp_unit[k] < 0)
         return;
@@ -7595,7 +7793,7 @@ static void dialog_tick(Player *p, const PlayerInput *pi)
             if (meshif == 3)
                 for (int i = 0; i < s_num_players; i++)
                     s_pl[i].a2_flags |= A2F_SAILED;
-            act_switch(meshif);
+            travel_request(p, meshif, -1);
             break;
         }
         if (s_act == 1) {
@@ -7606,7 +7804,7 @@ static void dialog_tick(Player *p, const PlayerInput *pi)
                 }
             party_raise(offsetof(Player, andy_q), 3);
         }
-        act_switch(s_act == 1 ? 2 : 1);
+        travel_request(p, s_act == 1 ? 2 : 1, -1);
         break;
     }
     default:
@@ -7978,7 +8176,7 @@ static void shop_tick(Player *p, const PlayerInput *pi)
     }
     /* X sobre los Pergaminos de Portal: los que faltan para llenar una pila
        (comprarlos de a uno con el control eran veinte veces A) */
-    if (pi->drop && n > 0 && !p->gambling && shop_fill_count(p, items[p->shop_sel]->type) > 0 &&
+    if (pi->drop==1 && n > 0 && !p->gambling && shop_fill_count(p, items[p->shop_sel]->type) > 0 &&
         (strcmp(items[p->shop_sel]->type->code, "tsc") == 0 || strcmp(items[p->shop_sel]->type->code, "isc") == 0)) {
         Item one = *items[p->shop_sel];
         int want = shop_fill_count(p, one.type), price = items_price(&one, 0), got = 0;
@@ -8043,6 +8241,78 @@ static void shop_tick(Player *p, const PlayerInput *pi)
     }
     if (p->shop_sel >= shop_list(p, items, SHOP_LIST_MAX))
         p->shop_sel = p->shop_sel > 0 ? p->shop_sel - 1 : 0;
+}
+
+/* Direct taps use the same input stream as skill selection, including on LAN.
+   Never change the inventory from an SDL event or a drawing callback. */
+enum { TRADE_TAB=1000, TRADE_STOCK=1010, TRADE_REPAIR=TRADE_STOCK+SHOP_LIST_MAX,
+       TRADE_SLOT=TRADE_REPAIR+SLOT_COUNT+BAG_MAX, TRADE_SELL=TRADE_SLOT+INV_STATS+1,
+       TRADE_ID=TRADE_SELL+BAG_CELLS, TRADE_PORTAL=TRADE_ID+INV_BELT0, TRADE_BUY, TRADE_REPAIR_ALL };
+enum { SMITH_ONE_X=164, SMITH_ALL_X=216, SMITH_Y=386 };
+
+static int trade_view(const Player *p)
+{
+    if (p->reading || p->wp_open || p->assigning || p->stash_open || p->cube_open) return 0;
+    if (p->dialog_npc>=0) return p->shop_open ? (p->repair_open ? 3 : 2) : 0;
+    return p->inv_open && p->inv_page==PAGE_INVENTORY;
+}
+
+static void trade_command(Player *p, int cmd)
+{
+    int view=trade_view(p);
+    if (!view) return;
+    if (view==3) {
+        int list[SLOT_COUNT+BAG_MAX];
+        if (!p->repair_confirm && cmd>=TRADE_REPAIR && cmd<TRADE_SLOT &&
+            cmd-TRADE_REPAIR<repair_list(p,list)) p->repair_sel=cmd-TRADE_REPAIR;
+        return;
+    }
+    if (cmd>=TRADE_SLOT && cmd<TRADE_SELL) {
+        int sel=cmd-TRADE_SLOT;
+        if (view==2) {
+            if (p->gambling || sel>=INV_BELT0) return;
+            shop_set_tab(p,SHOP_SELL);
+        }
+        p->inv_sel=sel;
+        if (p->held.type) inventory_place(p);
+        else if (sel==INV_SORT || sel==INV_STATS) inventory_lift(p);
+        return;
+    }
+    if (p->held.type) return;
+    if (view==2) {
+        Shop *sh=shop_of(units_id(p->dialog_npc));
+        if (!sh && !p->gambling) return;
+        if (cmd==TRADE_REPAIR_ALL && !p->gambling && vendor_repairs(units_id(p->dialog_npc))) {
+            shop_tick(p,&(PlayerInput){.button={[3]=1}});
+            if (p->repair_open) repair_tick(p,&(PlayerInput){.button={[3]=1}});
+            return;
+        }
+        if (cmd>=TRADE_TAB && cmd<TRADE_TAB+SHOP_TABS && !p->gambling)
+            shop_set_tab(p,cmd-TRADE_TAB);
+        else if (cmd>=TRADE_STOCK && cmd<TRADE_REPAIR) {
+            Item *list[SHOP_LIST_MAX];
+            if (cmd-TRADE_STOCK<shop_list(p,list,SHOP_LIST_MAX)) {
+                if (!p->gambling) shop_set_tab(p,p->shop_tab);
+                p->shop_sel=cmd-TRADE_STOCK;
+            }
+        } else if (cmd>=TRADE_SELL && cmd<TRADE_ID && !p->gambling) {
+            shop_set_tab(p,SHOP_SELL);
+            p->inv_sel=INV_CELL0+cmd-TRADE_SELL;
+            sell_tick(p,sh,&(PlayerInput){.drop=1},0,0);
+        } else if (cmd==TRADE_BUY && !p->shop_selling)
+            shop_tick(p,&(PlayerInput){.drop=2}); /* single purchase, even for scrolls */
+    } else if (cmd>=TRADE_ID && cmd<TRADE_PORTAL) {
+        p->inv_sel=cmd-TRADE_ID;
+        Item *target=cursor_item(p);
+        if (target && items_unidentified(target)) {
+            identify_with_scroll(p,target);
+            save_character(p);
+        }
+    } else if (cmd==TRADE_PORTAL) {
+        int scroll=tp_find(p);
+        if (scroll<0) show_message(p,"No Town Portal scrolls");
+        else if (tp_cast(p,scroll)) inventory_close(p);
+    }
 }
 
 static void record_loss(Player *p, unsigned loss)
@@ -10650,6 +10920,13 @@ static void player_tick(Player *p, float sx, float sy, int sprint, const PlayerI
             inventory_close(p);
         /* Directo al árbol de habilidades o a los atributos (Start + Y o X; teclado: T / U, G / H); la
            misma página otra vez la cierra */
+        if (pi->skill_tree >= PANEL_BAG) {
+            if (pi->skill_tree>=TRADE_TAB) trade_command(p,pi->skill_tree);
+            else if (pi->skill_tree>=BOOK_NAV) book_command(p,pi->skill_tree);
+            else panel_command(p,pi->skill_tree);
+            pi=&none;
+            sx=sy=0.0f;
+        }
         int page = pi->skill_tree ? PAGE_SKILLS : pi->stats_page ? PAGE_STATS : -1;
         if (page >= 0 && !p->reading && p->dialog_npc < 0 && !p->wp_open) {
             int shut = p->inv_open && p->inv_page == page;
@@ -11079,17 +11356,52 @@ static void player_tick(Player *p, float sx, float sy, int sprint, const PlayerI
         p->mode = mode;
         p->anim_acc = 0;
         p->step_frame = -1;
+        p->run_visual_acc = 0;
     }
-    /* Las piernas, al ritmo de la velocidad (más rápida que la del original) */
-    float pace = mode == MODE_RN ? RUN_BONUS * RUN_ANIM_PACE : mode == MODE_WL || mode == MODE_TW ? WALK_BONUS : 1.0f;
-    p->anim_acc += (int)(player_anim(p, mode)->speed * pace * (float)(100 - cold_slow(p)) / 100.0f);
-
-    /* Dos pasos por vuelta de la caminata (piedra en las cuevas) */
+    /* Use the actual slide along walls, including speed bonuses and slows.
+       Only locomotion cycles use this clock. Attack timing is unchanged. */
+    float pace=(100-cold_slow(p))*.01f;
     if (p->moving) {
-        int frames = charanim_frames(player_anim(p, mode));
-        int frame = frames > 0 ? (p->anim_acc >> 8) % frames : 0;
-        if (frame != p->step_frame && (frame == 0 || frame == frames / 2))
-            audio_play(c->snd_step[lv && lv->dark][p->running], p->x, p->y);
+        float dx=p->x-p->prev_x, dy=p->y-p->prev_y;
+        float speed=p->running?c->run_speed:c->walk_speed;
+        if (speed>0) pace=fminf(4.f,sqrtf(dx*dx+dy*dy)*TICK_RATE/speed);
+    }
+    /* Advance independently of which sprite pack is installed. */
+    if (mode == MODE_RN && p->cls == 7)
+        p->run_visual_acc = (p->run_visual_acc + (int)(168 * pace)) % (8 * 256);
+    int previous=p->anim_acc;
+    p->anim_acc+=(int)(player_anim(p,mode)->speed*pace);
+    if (p->moving) {
+        int frames=charanim_frames(player_anim(p,mode));
+        int cycle=frames*256;
+        int frame=cycle>0?(p->anim_acc>>8)%frames:0;
+        if (cycle>0 && (p->step_frame<0 || previous/(cycle/2)!=p->anim_acc/(cycle/2))) {
+            int surface = lv && lv->dark;
+            if (lv && s_atmosphere != FX_FAST) {
+                /* Unmarked outdoor floors: use area defaults only as fallback. */
+                if ((lv->id>=2 && lv->id<=7) || lv->id==17 || lv->id==39 ||
+                    (lv->id>=76 && lv->id<=78)) surface=7;
+                if (lv->id >= 41 && lv->id <= 46) surface = 2;
+                if (s_act == 5 && lv->precipitation && lv->id < 136) surface = 3;
+                for (int layer = MAP_FLOORS-1; layer>=0; --layer) {
+                    const Dt1Tile *tile = map_floor(&s_map,layer,(int)p->x/TILE_SUB,(int)p->y/TILE_SUB);
+                    if (!tile) continue;
+                    unsigned material=tile->sound | ((unsigned)tile->animated<<8);
+                    if (material & 128) surface=4;
+                    else if (material & 16) surface=5;
+                    else if (material & 8) surface=1;
+                    else if (material & 0x400) surface=3;
+                    else if (material & 64) surface=2;
+                    else if (material & 32) surface=0;
+                    else if (material & 2) surface=6;
+                    else continue;
+                    break;
+                }
+            }
+            int sound = c->snd_step[surface][p->running];
+            audio_play(sound < 0 ? c->snd_step[lv && lv->dark][p->running] : sound, p->x, p->y);
+        }
+        if (cycle>0) p->anim_acc%=cycle;
         p->step_frame = frame;
     }
 }
@@ -11221,6 +11533,12 @@ static void load_options(void)
         int show_battery;
         if (sscanf(line, "show_battery %d", &show_battery) == 1)
             video_set_battery_visible(show_battery);
+        int profile;
+        if (sscanf(line, "atmosphere %d", &profile) == 1 && (unsigned)profile < FX_COUNT)
+            s_atmosphere = profile;
+        int camera_shake;
+        if (sscanf(line,"camera_shake %d",&camera_shake)==1)
+            s_camera_shake=camera_shake!=0;
         int legacy_crt;
         if (sscanf(line, "crt %d", &legacy_crt) == 1)
             s_scanlines = s_curvature = legacy_crt ? 100 : 0;
@@ -11260,6 +11578,12 @@ static void load_options(void)
             s_map_size = speed_percent(s_map_size);
         if (sscanf(line, "tam_mapa_grande %d", &s_full_map_size) == 1)
             s_full_map_size = speed_percent(s_full_map_size);
+        if (sscanf(line, "fixed_split %d", &s_fixed_split) == 1)
+            s_fixed_split = s_fixed_split != 0;
+        if (sscanf(line, "map_simple %d", &s_map_simple) == 1)
+            s_map_simple = s_map_simple != 0;
+        if (sscanf(line, "map_enemies %d", &s_map_enemies) == 1 && (unsigned)s_map_enemies >= MAP_FILTER_COUNT)
+            s_map_enemies = MAP_ALL;
         if (sscanf(line, "paleta_mapa %d", &s_map_palette) == 1)
             s_map_palette = s_map_palette != 0;
         if (sscanf(line, "durabilidad %d", &s_item_durability) == 1)
@@ -11295,6 +11619,7 @@ static void save_options(void)
     audio_get_volume(&sfx, &music);
     fprintf(f, "efectos %d\nmusica %d\ncorrer %d\nposicion %d\nrendimiento %d\n", sfx, music, s_always_run, s_show_pos,
             s_show_perf);
+    fprintf(f, "fixed_split %d\n", s_fixed_split);
     fprintf(f, "show_battery %d\n", video_battery_visible());
     if (s_voice_option >= 0)
         fprintf(f, "dialogue_volume %d\n", s_voice_option);
@@ -11306,11 +11631,14 @@ static void save_options(void)
     fprintf(f, "skill_switch_toggle %d\n", s_skill_switch_default);
     fprintf(f, "texto_botin %d\nocultar_botin %d\ntam_mapa %d\npaleta_mapa %d\n",
             s_loot_text, s_hide_combat_loot, s_map_size, s_map_palette);
+    fprintf(f, "map_simple %d\nmap_enemies %d\n", s_map_simple, s_map_enemies);
     fprintf(f, "tam_mapa_grande %d\n", s_full_map_size);
     fprintf(f, "auto_loot %d\nhidden_quality %d\n", s_auto_loot, s_hidden_quality);
     if (s_color16 >= 0)
         fprintf(f, "color16 %d\n", s_color16);
     fprintf(f, "scaling %d\n", s_scaling);
+    fprintf(f, "atmosphere %d\n", s_atmosphere);
+    fprintf(f, "camera_shake %d\n", s_camera_shake);
     fprintf(f, "scanlines %d\ncrt_curve %d\ncrt_fill %d\nbrightness %d\ncolor_filter %d\n",
             s_scanlines, s_curvature, s_crt_fill, s_brightness, s_color_filter);
     if (s_lang_pref[0])
@@ -11333,7 +11661,13 @@ void game_set_save_dir(const char *dir)
     snprintf(s_save_dir, sizeof s_save_dir, "%s", dir ? dir : "");
     if (s_save_dir[0]) {
         compat_mkdir(s_save_dir);
-        migrate_old_saves();
+        if (fs_classic_lod()) {
+            int len=snprintf(s_save_dir,sizeof s_save_dir,"%s/classic-lod",dir);
+            if (len<0 || (size_t)len>=sizeof s_save_dir || compat_mkdir(s_save_dir)!=0) {
+                fprintf(stderr,"Cannot open isolated Classic save directory\n");
+                s_save_dir[0]=0;
+            }
+        } else migrate_old_saves();
         load_options();
     }
     input_mapping_load(s_save_dir);
@@ -11447,7 +11781,7 @@ static void save_diff(FILE *f, const Player *p, int d)
         fprintf(f, "%scowking 1\n", pre);
     if (p->respec_done)
         fprintf(f, "%srespec 1\n", pre);
-    fprintf(f, "%sinact %d\n", pre, p->act > p->net_previous_act ? p->act : p->net_previous_act);
+    fprintf(f, "%sinact %d\n", pre, p->act);
     fprintf(f, "%sqseen %u\n", pre, (unsigned)p->quest_seen);
     fprintf(f, "%sfreehire %d\n", pre, p->free_hire);
     fprintf(f, "%sacttop %d\n", pre, p->act_top);
@@ -11464,7 +11798,8 @@ static void save_character_to(FILE *f, const Player *p)
         fprintf(f, "bosskill %u %s\n", p->named[i].kills, p->named[i].key);
     fprintf(f, "records %llu %llu %llu %llu %llu %llu %u %u\n", p->damage_dealt, p->critical_hits, p->uniques_found, p->runes_found, p->player_kills, p->merc_deaths, p->closest_call, p->highest_rune);
     fprintf(f, "resources %llu %llu %llu\n", p->life_lost, p->mana_spent, p->ears_collected);
-    fprintf(f, "career %u %u %u %llu %d\n", p->deaths, p->boss_kills, p->potions_used, p->gold_found, s_diff);
+    fprintf(f, "career %u %u %u %llu %d\n", p->deaths, p->boss_kills, p->potions_used, p->gold_found,
+            p->campaign_guest ? p->solo_last_diff : s_diff);
     for (int j = 0; j < 5 && p->history[j].level; j++)
         fprintf(f, "deathlog %d %d %d %u %.79s|%.79s\n", j, p->history[j].level, p->history[j].diff,
                 p->history[j].loss, p->history[j].area, p->history[j].source);
@@ -11526,7 +11861,7 @@ static void save_character_to(FILE *f, const Player *p)
     }
     /* El cofre: las pestañas compradas, el oro, el acto más alto y la que se
        veía; después cada objeto con su pestaña y lugar */
-    fprintf(f, "stash %d %d %d %d\n", p->stash_bought, p->stash_gold, p->act_max,
+    fprintf(f, "stash %d %d %d %d\n", p->stash_bought, p->stash_gold, p->campaign_guest ? p->solo_act_max : p->act_max,
             p->stash_tab < STASH_SHARED0 ? p->stash_tab : 0);
     for (int t = 0; t < STASH_TABS; t++)
         for (int i = 0; i < p->stash_count[t]; i++) {
@@ -11564,11 +11899,11 @@ static void save_character_to(FILE *f, const Player *p)
             fprintf(f, "%s %d %s\n", set ? "button2" : "button", b, key);
         }
     for (int d = 0; d < 3; d++) /* lo de cada dificultad: la que se juega, de los campos; las otras (y todas en el Eco), como se leyeron */
-        if (d == s_diff && !s_eco)
+        if (d == s_diff && !s_eco && !p->campaign_guest)
             save_diff(f, p, d);
         else
             fputs(p->diff_raw[d], f);
-    fprintf(f, "diffmax %d\n", p->diff_max);
+    fprintf(f, "diffmax %d\n", p->campaign_guest ? p->solo_diff_max : p->diff_max);
     if (p->eco_best > 0 || p->eco_runs > 0)
         fprintf(f, "eco %d %d\n", p->eco_best, p->eco_runs);
     if (p->merc_name) {
@@ -12026,13 +12361,13 @@ static int load_character_from(FILE *f, Player *p, const char *path)
     char line[1024];
     if (!fgets(line, sizeof line, f) || strncmp(line, SAVE_MAGIC, strlen(SAVE_MAGIC)) != 0) {
         fclose(f);
-        fprintf(stderr, "%s no es una partida guardada\n", path);
+        fprintf(stderr, "%s is not a valid save\n", path);
         return 0;
     }
     p->skill_switch_toggle = s_skill_switch_default;
     p->run_switch_toggle = p->run_button_held = p->run_inverted = 0;
     const CharClass *c = &s_classes[p->cls];
-    int got_points = 0, got_stats = 0, saved_life = 0, got_talk = 0, got_stash = 0, got_top = 0, baal_done[3] = { 0, 0, 0 };
+    int got_points = 0, got_stats = 0, saved_life = 0, got_talk = 0, got_stash = 0, got_top = 0, rank = 0, unlock = 0;
     (void)c;
     for (int d = 0; d < 3; d++)
         p->diff_raw[d][0] = '\0';
@@ -12046,15 +12381,18 @@ static int load_character_from(FILE *f, Player *p, const char *path)
         /* Lo de cada dificultad: el de las otras queda como está (save_diff) */
         const char *rest;
         int ld = save_line_diff(line, &rest);
-        if (ld >= 0 && sscanf(rest, "act5 %d %d %d %d %d %d", &q[0], &q[1], &q[2], &q[3], &q[4], &q[5]) == 6)
-            baal_done[ld] = q[5] >= 4; /* (las de antes de las dificultades no dicen cuál está abierta) */
-        if (ld >= 0 && (ld != s_diff || s_eco)) {
+        int completed=honor_rank(line);
+        if (completed>rank) rank=completed;
+        if (completed<3 && completed>unlock) unlock=completed;
+        /* Guests play with live quest fields, but serialize their untouched entry
+           records for every difficulty, including the one currently in play. */
+        if (ld >= 0 && (ld != s_diff || s_eco || p->campaign_guest)) {
             size_t n = strlen(p->diff_raw[ld]), len = strlen(line);
             if (n + len + 2 <= sizeof p->diff_raw[ld])
                 snprintf(p->diff_raw[ld] + n, sizeof p->diff_raw[ld] - n, "%s\n", line);
             else
-                fprintf(stderr, "partida %s: no entra lo de la dificultad %d\n", path, ld);
-            continue;
+                fprintf(stderr, "Save %s: insufficient space for difficulty %d\n", path, ld);
+            if (ld != s_diff || s_eco) continue;
         }
         if (ld > 0)
             memmove(line, rest, strlen(rest) + 1);
@@ -12085,8 +12423,12 @@ static int load_character_from(FILE *f, Player *p, const char *path)
         }
         if (sscanf(line, "resources %llu %llu %llu", &p->life_lost, &p->mana_spent, &p->ears_collected) == 3)
             continue;
-        if (sscanf(line, "career %u %u %u %llu", &p->deaths, &p->boss_kills, &p->potions_used, &p->gold_found) == 4)
+        int career_fields = sscanf(line, "career %u %u %u %llu %d", &p->deaths, &p->boss_kills,
+                                   &p->potions_used, &p->gold_found, &a);
+        if (career_fields >= 4) {
+            p->solo_last_diff = career_fields == 5 && a >= 0 && a <= 2 ? a : 0;
             continue;
+        }
         if (sscanf(line, "deathlog %d %n", &a, &used) == 1 && a >= 0 && a < 5) {
             if (sscanf(line + used, "%d %d %u %79[^|]|%79[^\r\n]", &p->history[a].level,
                        &p->history[a].diff, &p->history[a].loss, p->history[a].area, p->history[a].source) != 5 ||
@@ -12126,7 +12468,7 @@ static int load_character_from(FILE *f, Player *p, const char *path)
         }
         char tok[8];
         if (sscanf(line, "class %7s", tok) == 1) {
-            for (int k = 0; k < NUM_CLASSES; k++)
+            for (int k = 0; k < (fs_classic_lod()?7:NUM_CLASSES); k++)
                 if (strcmp(tok, s_classes[k].token) == 0)
                     p->cls = k;
             c = &s_classes[p->cls];
@@ -12365,9 +12707,8 @@ static int load_character_from(FILE *f, Player *p, const char *path)
             p->hp_extra = saved_life - p->hp_base;
     }
     /* La dificultad que abre cada Baal muerto (CLIENTS_UpdateCharacterProgression) */
-    for (int d = 0; d < 2; d++)
-        if (baal_done[d] && p->diff_max < d + 1)
-            p->diff_max = d + 1;
+    p->honor=rank;
+    if (unlock>p->diff_max) p->diff_max=unlock;
     /* Partidas de antes de que los NPC recordaran lo que dijeron: lo de las
        misiones que ya pasaron cuenta como dicho (si no, lo recitan todo junto) */
     if (!got_talk && s_diff == 0)
@@ -12384,8 +12725,10 @@ static int load_character_from(FILE *f, Player *p, const char *path)
         p->act_top = s_diff == 0 ? p->act_max : p->act;
     if (p->act > p->act_top)
         p->act_top = p->act;
+    p->solo_act_max = p->act_max;
+    p->solo_diff_max = p->diff_max;
     (void)c;
-    printf("partida cargada: %s (nivel %d)\n", path, p->level_num);
+    printf("Save loaded: %s (level %d)\n", path, p->level_num);
     return 1;
 }
 
@@ -12474,8 +12817,12 @@ static int load_character(Player *p)
 
 void game_save(void)
 {
-    for (int i = 0; i < s_num_players; i++)
+    int slot = game_act_slot;
+    for (int i = 0; i < s_num_players; i++) {
+        game_act_slot = player_world[i];
         save_character(&s_pl[i]);
+    }
+    game_act_slot = slot;
 }
 
 /* Lo que muestra la pantalla de selección, sin cargar todo */
@@ -12499,7 +12846,7 @@ int game_slot_info(int slot, SlotInfo *info)
         unsigned ticks = 0;
         while (fgets(line, sizeof line, f)) {
             if (sscanf(line, "class %7s", tok) == 1) {
-                for (int k = 0; k < NUM_CLASSES; k++)
+                for (int k = 0; k < (fs_classic_lod()?7:NUM_CLASSES); k++)
                     if (strcmp(tok, s_classes[k].token) == 0)
                         info->cls = k;
             } else if (sscanf(line, "character_name %15[A-Za-z_-]", info->name) == 1) {
@@ -12521,11 +12868,9 @@ int game_slot_info(int slot, SlotInfo *info)
             } else if (sscanf(line, "eco %d", &a) == 1) {
                 info->eco_best = a;
             } else {
-                /* (las de antes de las dificultades: Baal muerto en Normal abre Pesadilla) */
-                int q[6], d = line[0] == 'd' && line[1] == '1' ? 1 : 0;
-                if (sscanf(line + (d ? 3 : 0), "act5 %d %d %d %d %d %d", &q[0], &q[1], &q[2], &q[3], &q[4], &q[5]) == 6 &&
-                    q[5] >= 4 && info->diff_max < d + 1)
-                    info->diff_max = d + 1;
+                int rank=honor_rank(line);
+                if (rank>info->honor) info->honor=rank;
+                if (rank<3 && rank>info->diff_max) info->diff_max=rank;
             }
         }
         if (read_hardcore_marker(slot, &info->death_act, &info->death_diff, &info->kills, &ticks, &info->level))
@@ -12569,6 +12914,24 @@ void game_delete_slot(int slot)
 const char *game_class_name(int cls)
 {
     return tr(s_classes[cls >= 0 && cls < NUM_CLASSES ? cls : 0].title);
+}
+
+/* Both supported data sets use Lord of Destruction progression. */
+void game_display_name(char *out,size_t cap,const char *name,int cls,int hardcore,int honor)
+{
+    const char *base=name && *name ? name : game_class_name(cls);
+    const char *title=NULL;
+    if (honor==1) title=hardcore ? "Destroyer" : "Slayer";
+    if (honor==2) title=hardcore ? "Conqueror" : "Champion";
+    if (honor==3) title=hardcore ? "Guardian" :
+        (cls==1 || cls==2 || cls==5) ? "Matriarch" : "Patriarch";
+    if (title) snprintf(out,cap,"%s %s",tr(title),base);
+    else snprintf(out,cap,"%s",base);
+}
+
+static void player_display_name(const Player *p,char *out,size_t cap)
+{
+    game_display_name(out,cap,p->name,p->cls,p->hardcore,p->honor);
 }
 
 void game_set_creation_name(int slot, const char *name)
@@ -12638,7 +13001,7 @@ static void migrate_old_saves(void)
         char renamed[310];
         snprintf(renamed, sizeof renamed, "%s.viejo", old);
         rename(old, renamed);
-        printf("partida vieja %s -> %s\n", old, path);
+        printf("Legacy save %s -> %s\n", old, path);
     }
 }
 
@@ -12868,6 +13231,7 @@ static int   s_cain_unit = -1;         /* Caín en el campamento, después de re
 static int s_cain_departure = -1, s_cain_portal = -1;
 static int s_cain_departure_zone = -1, s_cain_departure_ticks;
 static int s_cain_gibbet = -1, s_cain_drop_ticks;
+static int s_cain_open_ticks;
 static float s_cain_drop_x, s_cain_drop_y;
 static float s_cain_exit_x, s_cain_exit_y;
 #define PORTAL_TRISTRAM 0
@@ -12895,7 +13259,8 @@ typedef struct {
     float fx, fy; /* el de afuera */
     float tx, ty; /* el del pueblo */
 } TownPortal;
-static TownPortal s_tp[MAX_PLAYERS];
+static TownPortal act_s_tp[ACT_SLOTS][MAX_PLAYERS];
+#define s_tp (act_s_tp[game_act_slot])
 
 /* Pone (o saca) el dibujo del portal en (x, y), si su zona está armada */
 static void tp_object(float x, float y, int on)
@@ -13197,6 +13562,8 @@ static void preserve_host_quests(int player)
 
 static int party_max(size_t field)
 {
+    if (!s_net_local && !s_demo && !s_eco && !s_pl[0].net_departed)
+        return *(const int *)((const char *)&s_pl[0] + field);
     if (s_net_local) {
         int player = s_net_host_player < 0 ? 0 : s_net_host_player;
         int value = *(const int *)((const char *)&s_pl[player] + field);
@@ -13576,6 +13943,32 @@ static int tristram_cain(int unit, int zone)
     return strncmp(id, "cain", 4) == 0 && id[4] >= '1' && id[4] <= '6' && id[5] == '\0';
 }
 
+/* Prefer the open street in front of the cage. Keep both ends on a clear path. */
+static void cain_route(float x, float y, const Player *p)
+{
+    static const int dirs[][2]={{1,1},{1,0},{0,1},{1,-1},{-1,1},{0,-1},{-1,0},{-1,-1}};
+    for (int length=8; length>=4; length--)
+        for (int j=0; j<8; j++) {
+            float a=x+3*dirs[j][0], b=y+3*dirs[j][1];
+            /* Offset the portal sideways on screen so it cannot hide the entire walk. */
+            float c=x+length*dirs[j][0], d=y+length*dirs[j][1];
+            if (length>6) {
+                if (j>1) continue;
+                a=x+3; b=y+3;
+                c=x+(j==0 ? 3 : length);
+                d=y+(j==0 ? length : 3);
+            }
+            if (map_blocked(&s_map,(int)a,(int)b) || map_blocked(&s_map,(int)c,(int)d) ||
+                map_ray(&s_map,(int)a,(int)b,(int)c,(int)d,COLL_MASK_PLAYER_PATH,NULL,NULL))
+                continue;
+            s_cain_drop_x=a; s_cain_drop_y=b;
+            s_cain_exit_x=c; s_cain_exit_y=d;
+            return;
+        }
+    s_cain_drop_x=s_cain_exit_x=p->x;
+    s_cain_drop_y=s_cain_exit_y=p->y;
+}
+
 static int tristram_cain_release(int zone, float x, float y)
 {
     int cain = -1;
@@ -13850,17 +14243,9 @@ static int quest_interact(Player *p)
         party_raise(offsetof(Player, cain_q), 5);
         play_vo(p, "A1Q4RescuedByHeroCain");
         s_cain_departure_zone = units_zone(u);
-        float px = ux + 2.0f, py = uy;
-        if (map_blocked(&s_map, (int)px, (int)py)) {
-            px = p->x;
-            py = p->y;
-        }
+        cain_route(ux, uy, p);
         s_cain_gibbet = u;
-        s_cain_drop_x = ux;
-        s_cain_drop_y = uy + 0.6f;
-        s_cain_drop_ticks = 3 * TICK_RATE;
-        s_cain_exit_x = px;
-        s_cain_exit_y = py;
+        s_cain_drop_ticks = units_object_ticks(u, 3 * TICK_RATE);
         for (int i = 0; i < s_num_players; i++)
             player_say(&s_pl[i], "act1_rescue_cain");
         quest_banner("Rescataste a Deckard Caín: te espera en el campamento", "music_quest_compelling");
@@ -13934,14 +14319,74 @@ static int quest_interact(Player *p)
 
 /* Cada tick: los jefes de las misiones, Caín en el campamento y las frases
    al llegar a los lugares de las misiones */
+static void cain_rescue_tick(void)
+{
+    int z = s_cain_departure_zone;
+    if (s_cain_gibbet >= 0) {
+        int cage = s_cain_gibbet;
+        s_cain_drop_ticks--;
+        if (cage >= units_count() || units_zone(cage) != z || strcmp(units_id(cage), "Gibbet") ||
+            !world_zone_loaded(z)) {
+            s_cain_gibbet = -1;
+            return;
+        }
+        if (s_cain_drop_ticks > 0)
+            return;
+        s_cain_gibbet = -1;
+        units_object_mode(cage, "s1", NULL);
+        units_zone_begin(z);
+        s_cain_departure = tristram_cain_release(z, s_cain_drop_x, s_cain_drop_y);
+        s_cain_portal = units_spawn_object("CainPortal", s_cain_exit_x, s_cain_exit_y, "op");
+        if (s_cain_portal < 0)
+            s_cain_portal = units_spawn_object("TownPortal", s_cain_exit_x, s_cain_exit_y, "op");
+        units_zone_end();
+        /* Spawning normally randomizes the first frame of a looping object. */
+        units_object_mode(s_cain_portal, "op", "on");
+        s_cain_open_ticks = units_object_ticks(s_cain_portal, 20);
+        s_cain_departure_ticks = 6 * TICK_RATE;
+        audio_play_name("object_townportal", s_cain_exit_x, s_cain_exit_y);
+        return;
+    }
+    if (!s_cain_departure_ticks)
+        return;
+    int portal = s_cain_portal;
+    if (portal < 0 || portal >= units_count() || units_zone(portal) != z ||
+        (strcmp(units_id(portal), "CainPortal") && strcmp(units_id(portal), "TownPortal")))
+        s_cain_portal = portal = -1;
+    /* Negative ticks count down the exit animation after Cain has left. */
+    if (s_cain_departure_ticks < 0) {
+        if (++s_cain_departure_ticks == 0 && portal >= 0) {
+            units_remove(portal);
+            s_cain_portal = -1;
+        }
+        return;
+    }
+    int npc = s_cain_departure;
+    if (tristram_cain(npc, z)) {
+        if (s_cain_open_ticks > 0) {
+            if (--s_cain_open_ticks == 0)
+                units_walk_to(npc, s_cain_exit_x, s_cain_exit_y);
+            return;
+        }
+        float x, y;
+        units_position(npc, 1.0f, &x, &y);
+        float dx = x - s_cain_exit_x, dy = y - s_cain_exit_y;
+        if (--s_cain_departure_ticks > 0 && dx * dx + dy * dy >= 0.36f)
+            return;
+        units_remove(npc);
+    }
+    s_cain_departure = -1;
+    s_cain_departure_ticks = 0;
+    if (portal >= 0) {
+        units_object_mode(portal, "s1", NULL);
+        s_cain_departure_ticks = -units_object_ticks(portal, 20);
+    }
+}
+
 static void quest_tick(void)
 {
-    if (s_orifice_ticks > 0) {
-        if (s_act != 2) {
-            s_orifice_ticks = 0;
-            audio_stop(s_orifice_sound);
-            s_orifice_sound = -1;
-        } else if (--s_orifice_ticks == 0) {
+    if (s_orifice_ticks > 0 && s_act == 2) {
+        if (--s_orifice_ticks == 0) {
             audio_stop(s_orifice_sound);
             s_orifice_sound = -1;
             a2_open_portals(-1);
@@ -13956,52 +14401,7 @@ static void quest_tick(void)
             audio_play_name("quest_horadric_staff_light", s_orifice_x, s_orifice_y);
         }
     }
-    if (s_cain_gibbet >= 0) {
-        int gibbet = s_cain_gibbet;
-        int valid = gibbet < units_count() && units_zone(gibbet) == s_cain_departure_zone &&
-                    strcmp(units_id(gibbet), "Gibbet") == 0;
-        if (!valid || units_object_cur_mode(gibbet) != 1 || --s_cain_drop_ticks <= 0) {
-            /* The gibbet's S1 frame shows the empty cage while the NPC walks away. */
-            if (valid && units_object_cur_mode(gibbet) != 3)
-                units_object_mode(gibbet, "s1", NULL);
-            s_cain_gibbet = -1;
-            if (world_zone_loaded(s_cain_departure_zone)) {
-                units_zone_begin(s_cain_departure_zone);
-                s_cain_departure = tristram_cain_release(s_cain_departure_zone, s_cain_drop_x, s_cain_drop_y);
-                units_zone_end();
-                s_cain_departure_ticks = 8 * TICK_RATE;
-            }
-        }
-    }
-    if (s_cain_departure_ticks > 0) {
-        s_cain_departure_ticks--;
-        int cain = s_cain_departure;
-        int valid = tristram_cain(cain, s_cain_departure_zone);
-        if (s_cain_departure_ticks == 4 * TICK_RATE && world_zone_loaded(s_cain_departure_zone)) {
-            units_zone_begin(s_cain_departure_zone);
-            s_cain_portal = units_spawn_object("TownPortal", s_cain_exit_x, s_cain_exit_y, "on");
-            units_zone_end();
-            audio_play_name("object_townportal", s_cain_exit_x, s_cain_exit_y);
-            if (valid)
-                units_walk_to(cain, s_cain_exit_x, s_cain_exit_y);
-        }
-        if (valid && s_cain_departure_ticks < 4 * TICK_RATE) {
-            float x, y;
-            units_position(cain, 1.0f, &x, &y);
-            float dx = x - s_cain_exit_x, dy = y - s_cain_exit_y;
-            if (dx * dx + dy * dy < 0.36f || s_cain_departure_ticks <= 1) {
-                units_remove(cain);
-                s_cain_departure = -1;
-                s_cain_departure_ticks = 0;
-            }
-        }
-        if (!s_cain_departure_ticks && s_cain_portal >= 0) {
-            if (s_cain_portal < units_count() && units_zone(s_cain_portal) == s_cain_departure_zone &&
-                !strcmp(units_id(s_cain_portal), "TownPortal"))
-                units_remove(s_cain_portal);
-            s_cain_portal = -1;
-        }
-    }
+    if (s_act == 1) cain_rescue_tick();
     int id;
     if (!s_countess_dead && units_find_all("The Countess", &id, 1) == 1 && units_is_corpse(id)) {
         s_countess_dead = 1;
@@ -14082,7 +14482,7 @@ static void quest_tick(void)
     /* "He fallado, Diablo liberó a su hermano": cuando Tyrael ya abrió el
        portal y todos se alejaron de él, a más de 12 (el AI de Tyrael con
        ACT2Q6_IsInRangeOfTyrael) */
-    if (s_tyr_told == 1 && s_tyrael_x >= 0) {
+    if (s_act == 2 && s_tyr_told == 1 && s_tyrael_x >= 0) {
         int near = 0;
         for (int i = 0; i < s_num_players; i++)
             near |= s_pl[i].state < PS_DYING && hypotf(s_pl[i].x - s_tyrael_x, s_pl[i].y - s_tyrael_y) < 12.0f;
@@ -14201,7 +14601,7 @@ static void quest_reset(void)
         units_remove(s_cain_unit);
     s_cain_unit = -1;
     s_cain_departure = s_cain_portal = s_cain_departure_zone = s_cain_gibbet = -1;
-    s_cain_drop_ticks = 0;
+    s_cain_open_ticks = s_cain_drop_ticks = 0;
     s_cain_departure_ticks = 0;
     world_portal(PORTAL_TRISTRAM, -1, 0, 0, -1, 0, 0);
     world_portal(PORTAL_CAIRN, -1, 0, 0, -1, 0, 0);
@@ -14604,7 +15004,7 @@ static void draw_quest_log(const Player *p, int x, int y, int act, int sel, uint
 {
     int selected_state;
     const char *goal = quest_info(p, act, sel, &selected_state);
-    draw_panel_header(p, "Misiones", selected_state ? "D-pad: select   A: replay   B: close" : "B: cerrar");
+    if (!direct_book(p)) draw_panel_header(p, "Misiones", selected_state ? "D-pad: select   A: replay   B: close" : "B: cerrar");
     ui_grid("menu/questbackground", 0, 4, 2, x, y);
     for (int a = 1; a <= QUEST_ACTS; a++)
         if (quest_act_reached(p, a) && a != act)
@@ -14651,12 +15051,12 @@ static void draw_quest_log(const Player *p, int x, int y, int act, int sel, uint
         if (act == 2 && sel == 5 && goal && strcmp(goal, "qstsa2q61a") == 0)
             draw_tomb_symbol(x + PANEL_W / 2, y + 302 + n * 15 + 22);
         ui_frame("menu/questlast", 0, x + 226, y + 392);
-        font_draw(x + 14, y + 394, help1, 1, COL(R_GOLD, 15));
+        if (!direct_book(p)) font_draw(x + 14, y + 394, help1, 1, COL(R_GOLD, 15));
     }
     /* Los botones de abajo, en sus huecos (questlogpaneloriginal.json: Speech y Cancel) */
     ui_frame("panel/buysellbtn", 10, x + 278, y + 390); /* cerrar (B) */
     /* Las ayudas, en la piedra de abajo */
-    if (help2)
+    if (help2 && !direct_book(p))
         font_draw(x + 14, y + 408, help2, 1, COL(R_GOLD, 15));
 }
 
@@ -14808,7 +15208,7 @@ static void draw_reading(const Player *p)
     const char *hint = !last ? "B: Close" : p->controller_stickless || input_mapping_view_keyboard() ?
                        "Up/Down: Scroll   Left/Right: Page   B: Close" :
                        "Right stick: Scroll   Left/Right: Page   B: Close";
-    font_draw_centered(x + w / 2, y + h - 15, hint, font_fit(hint, 1, w - 24), COL(R_GRAY, 14));
+    if (!direct_book(p)) font_draw_centered(x + w / 2, y + h - 15, hint, font_fit(hint, 1, w - 24), COL(R_GRAY, 14));
 }
 
 /* La lista de frases (R3), en el medio de su mitad de la pantalla */
@@ -14871,13 +15271,23 @@ static int zone_occupied(int z)
 
 /* El armado de una zona en partes (zone_build): la zona a medias y por qué parte va */
 enum { ZB_MAP, ZB_PRESETS, ZB_OBJECTS, ZB_MONSTERS };
-static int      s_zb_zone = -1, s_zb_stage, s_zb_ticks;
-static int      s_zb_part, s_zb_next;   /* cuántas veces va la parte de ahora y la unidad de los DS1 que sigue */
-static double   s_zb_ms[4], s_zb_worst; /* D2_ZONES: lo de cada parte y el tick que más tardó */
-static int      s_zb_worst_stage;       /* (y en qué parte) */
+static int      act_s_zb_zone[ACT_SLOTS] = { -1, -1, -1, -1, -1 }, act_s_zb_stage[ACT_SLOTS], act_s_zb_ticks[ACT_SLOTS];
+#define s_zb_zone (act_s_zb_zone[game_act_slot])
+#define s_zb_stage (act_s_zb_stage[game_act_slot])
+#define s_zb_ticks (act_s_zb_ticks[game_act_slot])
+static int      act_s_zb_part[ACT_SLOTS], act_s_zb_next[ACT_SLOTS];   /* cuántas veces va la parte de ahora y la unidad de los DS1 que sigue */
+#define s_zb_part (act_s_zb_part[game_act_slot])
+#define s_zb_next (act_s_zb_next[game_act_slot])
+static double   act_s_zb_ms[ACT_SLOTS][4], act_s_zb_worst[ACT_SLOTS]; /* D2_ZONES: lo de cada parte y el tick que más tardó */
+#define s_zb_ms (act_s_zb_ms[game_act_slot])
+#define s_zb_worst (act_s_zb_worst[game_act_slot])
+static int      act_s_zb_worst_stage[ACT_SLOTS];       /* (y en qué parte) */
+#define s_zb_worst_stage (act_s_zb_worst_stage[game_act_slot])
 static int      s_trim_pending;         /* una zona borrada: lo liberado vuelve al sistema en otro tick (zones_tick) */
-static uint32_t s_zb_wait;              /* desde cuándo espera los DT1 del hilo de trabajos */
-static uint32_t s_zb_begin;             /* cuándo empezó (las piezas esperan sus DT1 hasta ZONE_DT1_WAIT) */
+static uint32_t act_s_zb_wait[ACT_SLOTS];              /* desde cuándo espera los DT1 del hilo de trabajos */
+#define s_zb_wait (act_s_zb_wait[game_act_slot])
+static uint32_t act_s_zb_begin[ACT_SLOTS];             /* cuándo empezó (las piezas esperan sus DT1 hasta ZONE_DT1_WAIT) */
+#define s_zb_begin (act_s_zb_begin[game_act_slot])
 
 static void zone_unload(int z)
 {
@@ -14907,8 +15317,8 @@ static void zone_unload(int z)
     waypoints_light();
     s_trim_pending = 1;
     if (s_debug || getenv("D2_ZONES"))
-        printf("zona borrada: %s (%d unidades, %.0f ms)\n", world_zone_name(z), freed, wall_ms() - t0);
-    mem_report("borrar la zona");
+        printf("Zone unloaded: %s (%d units, %.0f ms)\n", world_zone_name(z), freed, wall_ms() - t0);
+    mem_report("zone-unload");
 }
 
 /* El armado de una zona en partes (zones_tick, ZONE_BUDGET ms por tick
@@ -14921,6 +15331,19 @@ static void zone_unload(int z)
    medias); si no, la parte que sigue. Si ya hay demasiadas, al empezar
    borra la que hace más tiempo que nadie usa (nunca una con alguien adentro
    o al lado). 1 = armada, 0 = falta, -1 = error. */
+static void remember_town_rooms(const Map *m,int zone);
+
+/* Bound idle cache retention across acts. Pinned zones and occupied
+   areas always win. Use the same limit on all LAN devices. */
+static int zone_cache_limit(void)
+{
+    if (s_zone_max <= 2 || s_zone_max > ZONE_MAX_LOADED) return s_zone_max;
+    int count = 0;
+    for (unsigned bits = live_worlds; bits; bits &= bits-1) ++count;
+    int limit = (s_zone_max + count-1) / count;
+    return limit < 2 ? 2 : limit;
+}
+
 static int zone_build(int z, double budget)
 {
     if (z < 0 || z >= world_zone_count())
@@ -14939,7 +15362,7 @@ static int zone_build(int z, double budget)
     }
     if (s_zb_zone < 0) {
         int evicted = 0;
-        while (zones_loaded_count() >= s_zone_max) {
+        while (zones_loaded_count() >= zone_cache_limit()) {
             int old = -1;
             for (int k = 0; k < world_zone_count() && k < ZONE_BITS; k++) {
                 if (!world_zone_loaded(k) || world_zone_is_town(k) || ((s_zone_pinned >> k) & 1) || zone_occupied(k))
@@ -14987,6 +15410,7 @@ static int zone_build(int z, double budget)
             s_map.piece_cap = sync ? cap : 0;
             int r = world_zone_build_step(&s_map, z, budget > 0 ? (sync ? 1e9 : budget) : parts ? 1e-6 : 0);
             s_map.dt1_defer = s_map.piece_cap = 0;
+            if (r>0 && world_zone_is_town(z)) remember_town_rooms(&s_map,z);
             s_zb_ms[ZB_MAP] += wall_ms() - t;
             if (r < 0) {
                 s_zb_zone = -1;
@@ -15063,15 +15487,15 @@ static int zone_build(int z, double budget)
     double c_tiles, c_vol, c_cuts, s_all, s_ds1, s_dt1;
     map_collision_times(&c_tiles, &c_vol, &c_cuts);
     map_stamp_times(&s_all, &s_ds1, &s_dt1);
-    if (s_debug || getenv("D2_ZONES"))
-        printf("zona armada: %s (mapa %.0f ms, unidades %.0f ms, de eso objetos %.0f ms; %d zonas; DT1: %d preparados, "
-               "%d leídos al armar, %d piezas los esperaron; colisión %.1f + grosor %.1f + recorte %.1f ms; estampar %.1f, de eso DS1 %.1f y DT1 "
-               "%.1f; unidades: presets %.1f, monstruos %.1f; en %d ticks, el peor %.1f ms, %s)\n",
+    if (s_debug || getenv("D2_ZONES") || (s_net_local && s_zb_worst >= 12.0))
+        printf("Zone built: %s (map %.0f ms, units %.0f ms, including objects %.0f ms; %d zones; DT1: %d ready, "
+               "%d loaded during build, %d pieces waited; collision %.1f + thickness %.1f + clipping %.1f ms; stamping %.1f, including DS1 %.1f and DT1 "
+               "%.1f; units: presets %.1f, monsters %.1f; over %d ticks, worst %.1f ms, %s)\n",
                world_zone_name(z), s_zb_ms[ZB_MAP], s_zb_ms[ZB_PRESETS] + s_zb_ms[ZB_OBJECTS] + s_zb_ms[ZB_MONSTERS],
                s_zb_ms[ZB_OBJECTS], zones_loaded_count(), dt1_ready, dt1_loaded, dt1_waits, c_tiles, c_vol, c_cuts, s_all, s_ds1,
                s_dt1, s_zb_ms[ZB_PRESETS], s_zb_ms[ZB_MONSTERS], s_zb_ticks, s_zb_worst,
-               s_zb_ticks == 1 ? "entera" : (const char *const[]){ "mapa", "presets", "objetos", "monstruos" }[s_zb_worst_stage]);
-    mem_report("armar la zona");
+               s_zb_ticks == 1 ? "single pass" : (const char *const[]){ "map", "presets", "objects", "monsters" }[s_zb_worst_stage]);
+    mem_report("zone-load");
     return 1;
 }
 
@@ -15120,7 +15544,7 @@ static int zone_needed_now(int z)
    cercanos, y borra las que pasaron mucho tiempo vacías */
 static void zones_tick(void)
 {
-    uint64_t pinned = 0, soon = 0;
+    uint64_t pinned = 0, soon = 0, local = 0;
     for (int i = 0; i < s_num_players; i++) {
         if (s_pl[i].net_departed)
             continue;
@@ -15134,12 +15558,12 @@ static void zones_tick(void)
             int here = zone_at(px[k], py[k]);
             if (here < 0 || here >= ZONE_BITS)
                 continue;
-            pinned |= 1ull << here;
+            uint64_t nearby = 1ull << here;
             for (int l = 0; l < world_link_count(); l++) {
                 const WorldLink *wl = world_link(l);
                 float dx = wl->x - px[k], dy = wl->y - py[k];
                 if ((wl->a == here || wl->b == here) && dx * dx + dy * dy < ZONE_NEAR * ZONE_NEAR)
-                    pinned |= 1ull << (wl->a == here ? wl->b : wl->a);
+                    nearby |= 1ull << (wl->a == here ? wl->b : wl->a);
                 if ((wl->a == here || wl->b == here) && dx * dx + dy * dy < ZONE_SOON * ZONE_SOON)
                     soon |= 1ull << (wl->a == here ? wl->b : wl->a);
             }
@@ -15149,13 +15573,16 @@ static void zones_tick(void)
                 const Warp *wp = world_warp(w);
                 float dx = (wp->x0 + wp->x1) / 2 - px[k], dy = (wp->y0 + wp->y1) / 2 - py[k];
                 if (wp->from == here && wp->to < ZONE_BITS && dx * dx + dy * dy < ZONE_NEAR * ZONE_NEAR)
-                    pinned |= 1ull << wp->to;
+                    nearby |= 1ull << wp->to;
                 if (wp->from == here && wp->to < ZONE_BITS && dx * dx + dy * dy < ZONE_SOON * ZONE_SOON)
                     soon |= 1ull << wp->to;
             }
+            pinned |= nearby;
+            if (s_net_owner != NET_MAX_PEERS && s_lay_owner[i] == s_net_owner) local |= nearby;
         }
     }
     s_zone_pinned = pinned;
+    if (s_net_local) units_local_zones(local);
     /* Las que se van a armar pronto: sus DT1, en el hilo de trabajos (armar la
        zona después no tiene que leerlos). Van adelante de los que esperan (al
        llegar al acto, los gráficos del pueblo: jobs_push_first). */
@@ -15169,7 +15596,7 @@ static void zones_tick(void)
                     map_prepare_dt1(&s_map, paths[k]);
                 s_zone_prepared |= 1ull << z;
                 if (s_debug || getenv("D2_ZONES"))
-                    printf("zona por armar: %s (se preparan %d DT1; tick %u)\n", world_zone_name(z), n, s_ticks);
+                    printf("Zone queued: %s (preparing %d DT1; tick %u)\n", world_zone_name(z), n, s_ticks);
             }
     /* Las ya armadas solo anotan que se vieron. Las que faltan, de a una y
        en partes (zone_build): en la Pi armar una entera tardaba de 30 a 400
@@ -15181,7 +15608,7 @@ static void zones_tick(void)
         if ((pinned >> z) & 1) {
             if (world_zone_loaded(z) && z != s_zb_zone)
                 s_zone_seen[z] = s_ticks;
-            else if (next < 0)
+            else if (next < 0 || (s_zb_zone < 0 && zone_needed_now(z) && !zone_needed_now(next)))
                 next = z;
         }
     /* Lo que liberó una zona borrada vuelve al sistema (malloc_trim) en un
@@ -15194,18 +15621,18 @@ static void zones_tick(void)
 #endif
     }
     if (next >= 0) {
-        int urgent = s_zone_budget <= 0 || zone_needed_now(next);
+        int urgent = (!s_lockstep && s_zone_budget <= 0) || zone_needed_now(next);
         if (next != s_zb_wait_zone) {
             s_zb_wait_zone = next;
             s_zb_wait = s_ticks;
         }
         /* (en red no se mira si el hilo terminó de preparar los DT1: se empieza a los ZONE_PREP_WAIT ticks) */
         if (urgent || (!trimmed && (s_zb_zone >= 0 || (!s_lockstep && !map_prep_busy()) || s_ticks - s_zb_wait >= ZONE_PREP_WAIT)))
-            zone_build(next, urgent ? 0 : s_zone_budget);
+            zone_build(next, urgent ? 0 : (s_lockstep ? ZONE_BUDGET : s_zone_budget));
     }
     /* Si alguna vez hubo que pasarse del límite (todas en uso), se vuelve a
        él apenas se desocupa una */
-    while (zones_loaded_count() > s_zone_max) {
+    while (zones_loaded_count() > zone_cache_limit()) {
         int old = -1;
         for (int z = 0; z < world_zone_count() && z < ZONE_BITS; z++)
             if (world_zone_loaded(z) && !world_zone_is_town(z) && !((pinned >> z) & 1) && !zone_occupied(z) &&
@@ -15228,6 +15655,64 @@ static void zones_unload_all(void)
     for (int z = 0; z < world_zone_count(); z++)
         zone_unload(z);
     memset(s_zone_seen, 0, sizeof s_zone_seen);
+}
+
+static int layout_act_map(int act)
+{
+    s_act = act >= 1 && act <= 5 ? act : 1;
+    if (world_layout(&s_map, s_world_seed, s_act) != 0)
+        return -1;
+    /* Size the exploration cache using the destination act's map. */
+    automap_reset();
+    prefetch_act_tiles(s_act);
+    return 0;
+}
+
+static void locate_act_town(void);
+static int init_act_map(int act)
+{
+    if (layout_act_map(act) < 0) return -1;
+    char pal[8];
+    snprintf(pal, sizeof pal, "act%d", s_act);
+    pal_load_d2(pal);
+    s_pal_cur = s_act - 1;
+    if (zone_load(0) < 0) return -1;
+    locate_act_town();
+    return 0;
+}
+
+static void locate_act_town(void)
+{
+    /* Dónde se aparece: en el campamento, junto a la fogata; en Lut Gholein,
+       al lado de Warriv */
+    float x = s_map.width * TILE_SUB / 2.0f, y = s_map.height * TILE_SUB / 2.0f;
+    if (s_act == 1)
+        camp_start(&x, &y);
+    else if (s_act == 2 && units_find("warriv2", &x, &y) == 0)
+        x += 3.0f;
+    else if (s_act == 3 && units_find("meshif2", &x, &y) == 0) /* en Kurast: al bajar del barco de Meshif */
+        x += 3.0f;
+    else if (s_act == 4 && units_find("WaypointAct4Town", &x, &y) == 0) /* en la Fortaleza: junto al waypoint */
+        y += 4.0f;
+    else if (s_act == 5 && units_find("WaypointExp", &x, &y) == 0) /* en Harrogath: junto al waypoint */
+        y += 4.0f;
+    s_start_x = s_town_x = x;
+    s_start_y = s_town_y = y;
+}
+
+static void enter_act_town(Player *p, int i)
+{
+    place_at(p, i, s_town_x, s_town_y);
+    set_player_state(p, PS_NORMAL, MODE_TN);
+    p->act = s_act;
+    p->waypoints |= 1ull << wp_first(s_act); /* el del pueblo */
+    if (p->merc_name) {
+        p->merc_unit = units_merc_spawn(i, merc_monster(p->merc_type), p->x, p->y);
+        merc_apply(p, p->merc_hp > 0 ? p->merc_hp : -1);
+        if (p->merc_dead)
+            units_merc_hide(p->merc_unit);
+    }
+    p->level = world_level_at(p->x, p->y);
 }
 
 /* Cambia de acto: suelta todo el mundo de este (también el pueblo) y arma el
@@ -15269,59 +15754,31 @@ static void act_switch(int act)
     overlays_clear();
     bossfx_clear();
     skillfx_clear();
+    peak_release();
     map_free(&s_map);
-    s_act = act >= 1 && act <= 5 ? act : 1;
-    if (world_layout(&s_map, s_world_seed, s_act) != 0)
-        fprintf(stderr, "no pude armar el acto %d\n", s_act);
-    /* Size the exploration cache using the destination act's map. */
-    automap_reset();
-    prefetch_act_tiles(s_act);
-    char pal[8];
-    snprintf(pal, sizeof pal, "act%d", s_act);
-    pal_load_d2(pal);
-    s_pal_cur = s_act - 1;
-    zone_load(0); /* el pueblo */
-    /* Dónde se aparece: en el campamento, junto a la fogata; en Lut Gholein,
-       al lado de Warriv */
-    float x = s_map.width * TILE_SUB / 2.0f, y = s_map.height * TILE_SUB / 2.0f;
-    if (s_act == 1)
-        camp_start(&x, &y);
-    else if (s_act == 2 && units_find("warriv2", &x, &y) == 0)
-        x += 3.0f;
-    else if (s_act == 3 && units_find("meshif2", &x, &y) == 0) /* en Kurast: al bajar del barco de Meshif */
-        x += 3.0f;
-    else if (s_act == 4 && units_find("WaypointAct4Town", &x, &y) == 0) /* en la Fortaleza: junto al waypoint */
-        y += 4.0f;
-    else if (s_act == 5 && units_find("WaypointExp", &x, &y) == 0) /* en Harrogath: junto al waypoint */
-        y += 4.0f;
-    s_start_x = s_town_x = x;
-    s_start_y = s_town_y = y;
+    if (init_act_map(act) < 0) {
+        fprintf(stderr, "Failed to build act %d\n", s_act);
+        return;
+    }
     units_merc_hide_all();
     for (int i = 0; i < s_num_players; i++) {
         Player *p = &s_pl[i];
         if (p->net_departed)
             continue;
-        place_at(p, i, x, y);
-        set_player_state(p, PS_NORMAL, MODE_TN);
-        p->act = s_act;
-        p->waypoints |= 1ull << wp_first(s_act); /* el del pueblo */
-        if (p->merc_name) {
-            p->merc_unit = units_merc_spawn(i, merc_monster(p->merc_type), p->x, p->y);
-            merc_apply(p, p->merc_hp > 0 ? p->merc_hp : -1);
-            if (p->merc_dead)
-                units_merc_hide(p->merc_unit);
-        }
+        enter_act_town(p, i);
         save_character(p);
     }
     waypoints_find();
     waypoints_light();
-    printf("acto %d: %s\n", s_act,
+    printf("Act %d: %s\n", s_act,
            s_act == 5   ? "Harrogath"
-           : s_act == 4 ? "la Fortaleza del Pandemónium"
-           : s_act == 3 ? "el muelle de Kurast"
+           : s_act == 4 ? "The Pandemonium Fortress"
+           : s_act == 3 ? "Kurast Docks"
            : s_act == 2 ? "Lut Gholein"
-                        : "el campamento de las pícaras");
+                        : "Rogue Encampment");
 }
+
+#include "act_travel.inc"
 
 /* Pruebas: todas las zonas a la vez, sin límite */
 static void zones_load_all(void)
@@ -17358,13 +17815,52 @@ static void inv_show_setup(int mode)
 
 /* El resumen del estado (para la red: si dos máquinas no dan lo mismo, se separaron; y para probar
    que la partida no dependa del tiempo): el azar, los jugadores y las unidades */
+#ifdef D2_AUTH_TEST
+int game_auth_capture(AuthFrame *f, uint32_t tick)
+{
+    if (units_count() > AUTH_UNITS || s_num_players > MAX_PLAYERS)
+        return 0;
+    f->tick = tick;
+    f->act = s_act;
+    f->players = s_num_players;
+    f->units = units_count();
+    f->drops = items_ground_count();
+    for (int i = 0; i < s_num_players; i++) {
+        const Player *p = &s_pl[i];
+        AuthPlayer *a = &f->player[i];
+        memcpy(&a->x, &p->x, 4);
+        memcpy(&a->y, &p->y, 4);
+        a->hp = p->hp;
+        a->mana = p->mana;
+        a->cls = p->cls;
+        a->level = zone_at(p->x, p->y);
+    }
+    for (int i = 0; i < units_count(); i++) {
+        AuthUnit *a = &f->unit[i];
+        float x, y;
+        int hp, max_hp;
+        units_position(i, 1.0f, &x, &y);
+        units_health(i, &hp, &max_hp);
+        memcpy(&a->x, &x, 4);
+        memcpy(&a->y, &y, 4);
+        a->hp = hp;
+        a->max_hp = max_hp;
+        a->zone = units_zone(i);
+        a->flags = !!units_visible(i) | (!!units_alive_enemy(i) << 1);
+        const char *id = units_id(i);
+        if (snprintf(a->id, sizeof a->id, "%s", id ? id : "") >= AUTH_ID)
+            return 0;
+    }
+    return 1;
+}
+#endif
+
 uint64_t game_state_hash(void)
 {
     uint64_t h = 1469598103934665603ull;
 #define HMIX(v) (h = (h ^ (uint64_t)(uint32_t)(v)) * 1099511628211ull)
     HMIX(s_rng);
     HMIX(s_ticks);
-    HMIX(s_act);
     if (s_net_local)
         HMIX(s_net_host_player);
     for (int i = 0; i < s_num_players; i++) {
@@ -17379,25 +17875,35 @@ uint64_t game_state_hash(void)
         HMIX(p->exp);
         HMIX(p->state);
         HMIX(p->net_departed);
+        HMIX(p->act);
         HMIX(p->hostile_to);
         HMIX(p->hostility_travel_until);
+        HMIX(travel_to[i]);
+        if (travel_to[i]) HMIX(travel_wp[i]);
         HMIX(p->hardcore);
         HMIX(p->gold);
         HMIX(p->bag_count);
     }
-    for (int u = 0; u < units_count(); u++) {
-        float x, y;
-        int hp, mx;
-        units_position(u, 1.0f, &x, &y);
-        units_health(u, &hp, &mx);
-        uint32_t bx, by;
-        memcpy(&bx, &x, 4);
-        memcpy(&by, &y, 4);
-        HMIX(bx);
-        HMIX(by);
-        HMIX(hp);
+    int previous_world = game_act_slot;
+    for (int slot = 0; slot < ACT_SLOTS; ++slot) {
+        if (!(live_worlds & (1u << slot))) continue;
+        game_act_slot = slot;
+        HMIX(s_act);
+        for (int u = 0; u < units_count(); u++) {
+            float x, y;
+            int hp, mx;
+            units_position(u, 1.0f, &x, &y);
+            units_health(u, &hp, &mx);
+            uint32_t bx, by;
+            memcpy(&bx, &x, 4);
+            memcpy(&by, &y, 4);
+            HMIX(bx);
+            HMIX(by);
+            HMIX(hp);
+        }
+        HMIX(items_ground_count());
     }
-    HMIX(items_ground_count());
+    game_act_slot = previous_world;
 #undef HMIX
     return h;
 }
@@ -17435,9 +17941,9 @@ void game_lan_trace(uint32_t tick, uint64_t hash)
         memcpy(&x, &p->x, sizeof x);
         memcpy(&y, &p->y, sizeof y);
         snprintf(f->player[i], sizeof f->player[i],
-                 "xy=%08x,%08x hp=%d mana=%d xp=%u state=%d left=%d hostile=%u until=%u hc=%d gold=%d bag=%d",
+                 "xy=%08x,%08x hp=%d mana=%d xp=%u state=%d left=%d hostile=%u until=%u hc=%d gold=%d bag=%d act=%d",
                  x, y, p->hp, p->mana, (unsigned)p->exp, p->state, p->net_departed,
-                 (unsigned)p->hostile_to, (unsigned)p->hostility_travel_until, p->hardcore, p->gold, p->bag_count);
+                 (unsigned)p->hostile_to, (unsigned)p->hostility_travel_until, p->hardcore, p->gold, p->bag_count, p->act);
     }
     f->count = units_count();
     for (int i = 0; i < f->count && i < LAN_TRACE_UNITS; i++) {
@@ -17456,6 +17962,7 @@ static void write_lan_trace(FILE *out, const char *role, const char *version,
 {
     const LanTraceFrame *prev = NULL;
     fprintf(out, "LAN trace begin role=%s version=%s (positions are float bits, changes only)\nreason=%s\n", role, version, reason);
+    fprintf(out, "%s\n%s\n", net_wait_report(), audio_device_report());
     if (*mismatch)
         fprintf(out, "%s\n", mismatch);
     for (unsigned n = lan_frames > LAN_HISTORY ? lan_frames - LAN_HISTORY : 0; n < lan_frames; n++) {
@@ -17790,6 +18297,8 @@ void game_net_begin(const NetStart *ns, const int *local_slots, int *slots, int 
 }
 
 /* Después de game_start_slots: las partidas que viajaron ya se leyeron */
+void game_attach_peer(int peer){s_net_owner=peer;}
+
 void game_net_started(void)
 {
     for (int i = 0; i < MAX_PLAYERS; i++) {
@@ -17802,6 +18311,7 @@ void game_net_started(void)
 /* Se terminó la partida en red: lo de esta máquina como siempre */
 void game_net_end(void)
 {
+    travel_reset();
     s_net_local = s_net_epoch = 0;
     items_set_identification(s_identification);
     s_frame = NULL;
@@ -18023,6 +18533,8 @@ static void personal_mapping_tick(const InputState *in)
 
 static void depart_player(int i)
 {
+    game_act_slot = player_world[i];
+    travel_to[i] = 0;
     Player *p = &s_pl[i];
     p->net_departed = 1;
     p->hostile_to = 0;
@@ -18172,6 +18684,7 @@ static int pause_tick(const InputState *in)
                 int step = change < 0 ? -1 : 1;
                 switch (s_pause->pause_sel) {
                 case PAUSE_COLOR16: s_color16 = !(s_color16 < 0 ? video_is_565() : s_color16); break;
+                case PAUSE_ATMOSPHERE: s_atmosphere = (s_atmosphere + FX_COUNT + step) % FX_COUNT; break;
                 case PAUSE_SCALING: s_scaling = (s_scaling + SCALE_COUNT + step) % SCALE_COUNT; break;
                 case PAUSE_SCANLINES:
                     s_scanlines = change ? graphics_limit(s_scanlines + step * 25, 0, 200) : s_scanlines ? 0 : 100;
@@ -18188,6 +18701,7 @@ static int pause_tick(const InputState *in)
                     if (!in->confirm)
                         return 1;
                     s_scaling = SCALE_DEFAULT;
+                    s_atmosphere = FX_CLASSIC;
                     s_scanlines = s_curvature = s_color_filter = 0;
                     s_brightness = 100;
                     s_crt_fill = 1;
@@ -18308,6 +18822,14 @@ static int pause_tick(const InputState *in)
             save_options();
             return 1;
         }
+        if (s_pause->pause_sel == PAUSE_FIXED_SPLIT && (change || in->confirm)) {
+            if (pause_row_visible(PAUSE_FIXED_SPLIT)) {
+                s_fixed_split = !s_fixed_split;
+                audio_play_name("cursor_button_click", AUDIO_NOPOS, AUDIO_NOPOS);
+                save_options();
+            }
+            return 1;
+        }
         if (s_pause->pause_sel == PAUSE_BATTERY && (change || in->confirm)) {
             video_set_battery_visible(!video_battery_visible());
             audio_play_name("cursor_button_click", AUDIO_NOPOS, AUDIO_NOPOS);
@@ -18340,6 +18862,14 @@ static int pause_tick(const InputState *in)
                          s_pause->pause_sel == PAUSE_PERSONAL_MAP ? s_map_size : s_full_map_size;
             *setting = speed_percent((*setting ? *setting : shared) + change * 25);
             save_character(p);
+            return 1;
+        }
+        if ((change || in->confirm) && (s_pause->pause_sel == PAUSE_MAP_STYLE || s_pause->pause_sel == PAUSE_MAP_ENEMIES)) {
+            if (s_pause->pause_sel == PAUSE_MAP_STYLE)
+                s_map_simple = !s_map_simple;
+            else
+                s_map_enemies = (s_map_enemies + (change < 0 ? -1 : 1) + MAP_FILTER_COUNT) % MAP_FILTER_COUNT;
+            save_options();
             return 1;
         }
         if ((change || in->confirm) && s_pause->pause_sel == PAUSE_MAP_PALETTE) {
@@ -18579,17 +19109,27 @@ static int next_join_save(int current, int direction)
 
 static int join_player_index(int seat)
 {
+    if (seat<0 || seat>=MAX_LOCAL) return -1;
     if (seat < s_num_local)
         return s_pl[s_local[seat]].net_departed ? s_local[seat] : -1;
-    return seat == s_num_local && s_num_players < MAX_PLAYERS ? s_num_players : -1;
+    if (seat != s_num_local) return -1;
+    if (s_num_players < MAX_PLAYERS) return s_num_players;
+    /* The host verifies that a departed seat has no connected owner. */
+    if (s_net_local)
+        for (int i=0;i<s_num_players;i++)
+            if (s_pl[i].net_departed) return i;
+    return -1;
 }
 
 int game_queue_host_join(int seat, int slot)
 {
     SlotInfo info;
     int player = join_player_index(seat);
-    if (player < 0 || !join_slot_info(slot, &info))
+    if (player < 0 || !join_slot_info(slot, &info)) {
+        fprintf(stderr,"LAN: unavailable local seat %d or incompatible save %d (players %d, local %d)\n",
+                seat+1,slot,s_num_players,s_num_local);
         return 0;
+    }
     NetHostJoin join = { .player = player, .local_seat = seat, .slot = slot, .cls = info.cls };
     join.save = game_slot_text(slot, &join.save_len);
     if (s_net_host) {
@@ -18643,35 +19183,51 @@ static void bind_joining_seat(int seat, int player)
 
 int game_apply_host_join(const NetHostJoin *join, uint32_t tick)
 {
+    double start_ms = wall_ms();
     int player = join->player;
     int local = join->owner == s_net_owner;
     if (!net_character_matches(join->save, join->save_len, s_hardcore_session ? NET_MODE_HARDCORE : 0))
         return 0;
-    if (join->cls < 0 || join->cls >= NUM_CLASSES || player < 0 || player >= MAX_PLAYERS ||
+    if (join->cls < 0 || join->cls >= (fs_classic_lod()?7:NUM_CLASSES) || player < 0 || player >= MAX_PLAYERS ||
         player > s_num_players ||
         (local && (join->local_seat < 0 || join->local_seat >= MAX_LOCAL ||
                         join->local_seat > s_num_local)) ||
-        (player < s_num_players && (!s_pl[player].net_departed || s_lay_owner[player] != join->owner)))
+        (player < s_num_players && !s_pl[player].net_departed))
         return 0;
+    int leader = s_net_host_player;
+    if (leader < 0 || leader >= s_num_players || s_pl[leader].net_departed) {
+        for (leader = 0; leader < s_num_players && s_pl[leader].net_departed; ++leader) {}
+    }
+    game_act_slot = leader < s_num_players ? player_world[leader] : 0;
     init_player_defaults(player, local ? join->slot : 0, join->cls, 0);
-    FILE *save = mem_reader(join->save, join->save_len);
-    int loaded = save && load_character_from(save, &s_pl[player], "LAN character");
-    if (!loaded)
-        return 0;
+    s_pl[player].campaign_guest = 1;
+    if (!strncmp(join->save, NEW_CHARACTER_MAGIC, sizeof NEW_CHARACTER_MAGIC-1)) {
+        Player *p=&s_pl[player];
+        sscanf(join->save+sizeof NEW_CHARACTER_MAGIC-1,"%15[A-Za-z_-]",p->name);
+        p->hardcore=s_hardcore_session;
+        give_start_items(p);
+    } else {
+        FILE *save = mem_reader(join->save, join->save_len);
+        if (!save || !load_character_from(save, &s_pl[player], "LAN character"))
+            return 0;
+    }
     if (s_num_players == player)
         s_num_players++;
+    player_world[player] = game_act_slot;
+    s_lay_owner[player] = join->owner;
     spawn_joining_player(player);
     record_assists(&s_pl[player]);
     s_lay_n[player] = 1;
     s_lay_slot[player] = 0;
-    s_lay_owner[player] = join->owner;
-    if (!join->owner)
-        s_host_join_order[player] = ++s_host_join_next;
+
+    s_host_join_order[player] = join->owner ? 0 : ++s_host_join_next;
     if (local)
         bind_joining_seat(join->local_seat, player);
-    printf("LAN: player %d (%s) joined at tick %u\n", player + 1, s_pl[player].name, tick);
+    printf("LAN: player %d (%s) joined at tick %u (setup %.1f ms)\n", player + 1, s_pl[player].name, tick, wall_ms()-start_ms);
     return 1;
 }
+
+static void local_join_confirm(int k, int cls);
 
 static void local_join_tick(const InputState *in)
 {
@@ -18681,9 +19237,9 @@ static void local_join_tick(const InputState *in)
         s_demo || s_eco || s_main_pause.paused || s_join_waiting ||
         s_pl[s_local[0]].slot <= 0)
         return;
-    int limit = SCREEN_W > SCREEN_BASE_W ? MAX_LOCAL : 2;
-    if (s_net_local && !s_net_host)
-        limit = s_num_local;
+    /* The viewport layout follows the active roster, even on 4:3. Both
+       the host and a connected guest may append a new local controller. */
+    int limit = MAX_LOCAL;
     if (s_join_pending < 0) {
         for (int k = 0; k < limit; k++) {
             if (join_player_index(k) < 0)
@@ -18717,26 +19273,102 @@ static void local_join_tick(const InputState *in)
         s_join_waiting = game_queue_host_join(k, s_join_selection);
         return;
     }
-    init_player_defaults(k, s_join_selection, info.cls, 0);
+    local_join_confirm(k,info.cls);
+}
+
+static void local_join_confirm(int k, int cls)
+{
+    if (join_player_index(k)!=k) return;
+    game_act_slot = player_world[s_local[0]];
+    init_player_defaults(k, s_join_selection, cls, 0);
     Player *p = &s_pl[k];
+    p->campaign_guest = 1;
     if (!load_character(p)) {
         p->net_departed = k < s_num_players;
         s_join_selection = next_join_save(s_join_selection, 1);
         return;
     }
+    game_act_slot = player_world[k] = player_world[s_local[0]];
     spawn_joining_player(k);
     record_assists(&s_pl[k]);
     if (s_num_players <= k)
         s_num_players = k + 1;
     bind_joining_seat(k, k);
     s_lay_n[k] = 1;
+    s_lay_slot[k] = 0;
     s_lay_owner[k] = 0;
+    printf("Local co-op: player %d joined at tick %u\n", k+1, s_ticks);
     int active = 0;
     for (int i = 0; i < s_num_players; i++)
         active += !s_pl[i].net_departed;
     units_set_player_count(active);
 }
 
+int game_check_expand(void)
+{
+    if (s_num_players!=2 || s_num_local!=2 || s_net_local) return 0;
+    for (int k=2;k<4;k++) {
+        SlotInfo info;
+        if(!join_slot_info(k+1,&info)) return 0;
+        s_join_selection=k+1;
+        local_join_confirm(k,info.cls);
+        if(s_num_local!=k+1 || s_num_players!=k+1 || s_local[k]!=k ||
+           s_pl[k].slot!=k+1 || s_pl[k].net_departed || s_local_pause[k].local_slot!=k) return 0;
+        game_render(1.0f);
+    }
+    if (getenv("D2_TEST_CAMPAIGN")) {
+        /* Disposable slots only. A more advanced guest must not choose the starting act. */
+        if (s_act != 1 || s_pl[0].campaign_guest || !s_pl[1].campaign_guest ||
+            !s_pl[2].campaign_guest || !s_pl[3].campaign_guest) return 0;
+        for (int i=0; i<4; i++) {
+            Player *p = &s_pl[i];
+            p->act = p->act_top = p->act_max = 5;
+            p->waypoints = 12345;
+            p->den_done = p->den_rewarded = p->diff_max = 1;
+            p->gold = 500 + i;
+            p->exp = 120 + i;
+            if (!write_checkpoint(p, 1) || !write_checkpoint(p, 0)) return 0;
+        }
+        int slots[MAX_PLAYERS] = {3}, classes[MAX_PLAYERS] = {0};
+        game_start_slots(1, slots, classes);
+        Player *solo = &s_pl[0];
+        if (s_act != 1 || solo->campaign_guest || solo->waypoints != 5 || solo->den_done ||
+            solo->act_top != 1 || solo->act_max != 1 || solo->diff_max ||
+            solo->gold != 502 || solo->exp != 122) return 0;
+        printf("SOLO_CAMPAIGN_OK\n");
+    }
+    return 1;
+}
+
+typedef struct {
+    float night, storm;
+    int snow, flash, thunder;
+} Climate;
+
+/* Driven by simulation time, never by the gameplay RNG. One cycle per 12 minutes. */
+static int has_roof(const Map *m, int tx, int ty);
+static Climate climate_at(const Level *lv)
+{
+    Climate c = {0};
+    if (!lv || s_atmosphere == FX_FAST || level_dark(lv) || s_act == 4) return c;
+    float seconds = s_ticks / (float)TICK_RATE;
+    c.night = .5f - .5f*cosf(seconds*(2*PI_F/720.f));
+    if (s_weather_preview) c.night = s_weather_preview == 2 ? 1.f : 0.f;
+    if (!lv->precipitation) return c;
+    c.snow = s_act == 5 && lv->id < 136;
+    c.storm = fminf(1.f,fmaxf(0.f,1.8f*sinf(seconds*.045f+(s_world_seed%31)*.2f)-.56f));
+    if (s_weather_preview) c.storm = s_weather_preview == 3 ? 1.f : 0.f;
+    if (!c.snow && c.storm > .82f) {
+        unsigned cycle = s_ticks/(19*TICK_RATE);
+        unsigned when = 4*TICK_RATE + ((s_world_seed + cycle*373u) % (9*TICK_RATE));
+        unsigned dt = s_ticks%(19*TICK_RATE) - when;
+        if (dt < 6) c.flash = 6-(int)dt;
+        if (dt == 16) c.thunder = 1 + cycle%3;
+    }
+    return c;
+}
+
+static int tick_worlds(const InputState *in);
 int game_tick(const InputState *in)
 {
     if (s_eco_exit) { /* el portal del final del Eco: guardar y al menú */
@@ -18784,11 +19416,12 @@ int game_tick(const InputState *in)
         for (int i = 0; i < s_num_players; i++) {
             Player *p = &s_pl[i];
             if (s_frame[i].disconnected && !p->net_departed) {
+                game_act_slot = player_world[i];
                 save_character(p);
-                printf("red: J%d salió en el tick %u\n", i + 1, s_ticks);
+                printf("LAN: player %d left at tick %u\n", i + 1, s_ticks);
                 depart_player(i);
                 for (int k = 0; k < s_num_local; k++)
-                    if (s_local[k] == i) {
+                    if (s_net_owner!=NET_MAX_PEERS && s_local[k] == i) {
                         release_local_seat(k);
                         break;
                     }
@@ -18805,25 +19438,30 @@ int game_tick(const InputState *in)
                     successor = i;
             s_net_host_player = successor;
             if (successor >= 0)
-                printf("red: J%d neemt de hostrol over op tick %u\n", successor + 1, s_ticks);
+                printf("LAN: player %d took over as host at tick %u\n", successor + 1, s_ticks);
         }
         if (s_net_host_player < 0)
             return GAME_EXIT;
         int local_active = 0;
         for (int k = 0; k < s_num_local; k++)
             local_active += !s_pl[s_local[k]].net_departed;
-        if (!local_active)
+        if (!local_active && s_net_owner!=NET_MAX_PEERS)
             return GAME_EXIT;
         apply_host_gameplay(s_frame[s_net_host_player].gameplay_command);
-        local_join_tick(in);
+        if (s_net_owner!=NET_MAX_PEERS) local_join_tick(in);
     }
     if (active_gameplay().unlimited_mana)
         for (int i = 0; i < s_num_players; i++)
             s_pl[i].mana = s_pl[i].mana_max;
+    return tick_worlds(in);
+}
+
+static void tick_active_world(const InputState *in)
+{
     s_prof_t[0] = SDL_GetPerformanceCounter();
     if (s_ticks % 4 == 0)
         for (int i = 0; i < s_num_players; i++)
-            automap_reveal(&s_pl[i]);
+            if (!s_pl[i].net_departed) automap_reveal(&s_pl[i]);
     debug_tour();
     talk_test();
     diff_test();
@@ -19021,16 +19659,23 @@ int game_tick(const InputState *in)
 
     /* Se oye desde cada jugador; la música y el ambiente son los de la zona
        del primero (con la pantalla partida no se mezclan dos músicas) */
-    float lx[MAX_LOCAL], ly[MAX_LOCAL];
-    for (int i = 0; i < s_num_local; i++) {
-        lx[i] = s_pl[s_local[i]].x;
-        ly[i] = s_pl[s_local[i]].y;
-    }
-    audio_listeners(s_num_local, lx, ly);
+    /* Listeners are set before world simulation, outside hidden-player state. */
     for (int k = 0; k < s_num_local; k++) {
         const Player *listener = &s_pl[s_local[k]];
         if (!listener->net_departed && listener->level) {
-            audio_environment(listener->level->sound_env);
+            Climate climate = climate_at(listener->level);
+            float rain=climate.snow ? 0.f : climate.storm;
+            if (rain>0) {
+                int exposed=0,total=0;
+                for (int j=0;j<s_num_local;j++) {
+                    const Player *ear=&s_pl[s_local[j]];
+                    if (ear->net_departed || ear->level!=listener->level) continue;
+                    ++total;
+                    if (!has_roof(&s_map,(int)ear->x/TILE_SUB,(int)ear->y/TILE_SUB)) ++exposed;
+                }
+                if (total) rain*=.32f+.68f*exposed/total;
+            }
+            audio_climate(listener->level->sound_env, climate.night > .6f, rain, climate.thunder);
             break;
         }
     }
@@ -19166,15 +19811,15 @@ int game_tick(const InputState *in)
         eco_tick();
     } else {
         quest_tick();
-        cow_tick();
-        uber_tick();
+        if (s_act == 1) cow_tick();
+        if (s_act == 5) uber_tick();
         dclone_tick();
         tz_tick();
     }
-    level_palette();
+    if (!s_pl[s_local[0]].net_departed) level_palette();
     obj_tick();
     bossfx_tick();
-    if (s_den_light > 0 && s_den_light < 1000)
+    if (s_act == 1 && s_den_light > 0 && s_den_light < 1000)
         s_den_light++;
     prof_mark(PROF_QUESTS);
 
@@ -19251,13 +19896,46 @@ int game_tick(const InputState *in)
     }
     if (s_hash_every > 0 && s_ticks % (uint32_t)s_hash_every == 0) /* D2_HASH=N: el resumen del estado cada N ticks */
         printf("HASH t%u %016llx (%d unidades, rng %08x)\n", s_ticks, (unsigned long long)game_state_hash(), units_count(), s_rng);
-    s_ticks++;
-    if (s_ticks % (AUTOSAVE_SECONDS * TICK_RATE) == 0)
-        for (int i = 0; i < s_num_local; i++)
-            write_checkpoint(&s_pl[s_local[i]], 1);
     prof_mark(PROF_REST);
     prof_report();
-    return GAME_CONTINUE;
+}
+
+#include "act_ticks.inc"
+
+/* Disposable startup-test party only. Exercise a solo traveller from each
+   device, simultaneous occupied acts and a return to the original town. */
+int game_test_travel(int t)
+{
+    static float x, y;
+    if (s_num_players < 3) return 0;
+    if (!t) { x = s_pl[1].x; y = s_pl[1].y; }
+    if (s_pl[1].act != 1 || s_pl[1].x != x || s_pl[1].y != y) return 0;
+    if (t == 119 && (s_pl[0].act != 5 || !s_pl[0].level || s_pl[0].level->town || s_pl[2].act != 2)) return 0;
+    if (t == 119) {
+        if (s_pl[0].campaign_guest || !s_pl[1].campaign_guest || !s_pl[2].campaign_guest) return 0;
+        size_t len;
+        char *guest = character_text(&s_pl[2], &len);
+        int ok = guest && !strstr(guest, "\ninact 2\n");
+        free(guest);
+        if (!ok) return 0;
+    }
+    if (t == 229 && (s_pl[0].act != 4 || s_pl[2].act != 3)) return 0;
+    if (t == 255 && (s_pl[0].act != 1 || s_pl[2].act != 1)) return 0;
+    if (t == 5) {
+        Player *p = &s_pl[0];
+        p->wp_open = 1;
+        p->wp_sel = wp_first(5)+1;
+        p->waypoints |= 1ull << p->wp_sel;
+        waypoint_tick(p, &(PlayerInput){.action = 1});
+        if (p->wp_open || travel_to[0] != 5) return 0;
+    }
+    if (t == 15) travel_request(&s_pl[2],2,wp_first(2));
+    if (t == 120) travel_request(&s_pl[2],3,-1);
+    if (t == 127) travel_request(&s_pl[0],4,-1);
+    if (t == 230) travel_request(&s_pl[2],1,-1);
+    if (t == 241) travel_request(&s_pl[0],1,-1);
+    if (t % 9 == 0) game_render(1.0f);
+    return 1;
 }
 
 /* Dónde está lo que sigue un efecto (overlays.c): el monstruo o el jugador */
@@ -19284,7 +19962,7 @@ static int overlay_pos(int at, int id, float *x, float *y)
 /* El "!" arriba de los NPC que tienen algo nuevo de las misiones */
 static void draw_npc_news(float cam_x, float cam_y)
 {
-    int bob = (int)(s_anim_ticks / 8) % 4;
+    int bob = (int)(s_ticks / 4) % 4;
     bob = bob == 3 ? 1 : bob; /* sube y baja de a un píxel */
     /* Solo los NPC del pueblo: si nadie está ahí, no hay nada que buscar */
     int in_town = 0;
@@ -19331,16 +20009,48 @@ static void draw_npc_news(float cam_x, float cam_y)
 #define AUTOMAP_RANGE  22          /* baldosas que se dibujan alrededor del centro */
 #define AUTOMAP_SEEN   (1u << 31)  /* la baldosa ya se vio (los otros bits: los bordes) */
 #define AUTOMAP_ROOF   (1u << 30)
-static uint32_t *s_automap;
-static int       s_automap_w, s_automap_h;
+static uint32_t *act_s_automap[ACT_SLOTS];
+#define s_automap (act_s_automap[game_act_slot])
+static int       act_s_automap_w[ACT_SLOTS], act_s_automap_h[ACT_SLOTS];
+#define s_automap_w (act_s_automap_w[game_act_slot])
+#define s_automap_h (act_s_automap_h[game_act_slot])
 static int has_roof(const Map *m, int tx, int ty);
 
 #include "classic_map.inc"
 
+/* Keep both representations across unloads. Only explored 16x16 areas
+   allocate symbol storage, so toggling never discards exploration. */
+static uint32_t **act_map_art_blocks[ACT_SLOTS];
+#define map_art_blocks (act_map_art_blocks[game_act_slot])
+static int act_map_art_stride[ACT_SLOTS], act_map_art_count[ACT_SLOTS];
+#define map_art_stride (act_map_art_stride[game_act_slot])
+#define map_art_count (act_map_art_count[game_act_slot])
+static uint32_t *map_art_cell(int x,int y,int create)
+{
+    if (!map_art_blocks) return NULL;
+    uint32_t **block=&map_art_blocks[(y/16)*map_art_stride+x/16];
+    if (!*block && create) *block=calloc(256,sizeof **block);
+    return *block ? *block+16*(y%16)+x%16 : NULL;
+}
+
+static void automap_free_world(void)
+{
+    for (int i=0;i<map_art_count;i++) free(map_art_blocks[i]);
+    free(map_art_blocks);
+    map_art_count = map_art_stride = 0;
+    map_art_blocks = NULL;
+    free(s_automap);
+    s_automap = NULL;
+}
+
 static void automap_reset(void)
 {
     classic_map_init();
-    free(s_automap);
+    automap_free_world();
+    map_art_stride=(s_map.width+15)/16;
+    map_art_count=map_art_stride*((s_map.height+15)/16);
+    map_art_blocks=map_rules ? calloc(map_art_count,sizeof *map_art_blocks) : NULL;
+    if (!map_art_blocks) map_art_count=0;
     s_automap_w = s_map.width;
     s_automap_h = s_map.height;
     s_automap = calloc((size_t)s_automap_w * (size_t)s_automap_h, sizeof *s_automap);
@@ -19363,8 +20073,12 @@ static void automap_reveal(const Player *p)
         return;
     const Level *floor = automap_floor(p);
     int ptx = (int)(p->x / TILE_SUB), pty = (int)(p->y / TILE_SUB);
-    for (int ty = pty - AUTOMAP_REVEAL; ty <= pty + AUTOMAP_REVEAL; ty++)
-        for (int tx = ptx - AUTOMAP_REVEAL; tx <= ptx + AUTOMAP_REVEAL; tx++) {
+    int rect[4];
+    int room=floor && world_room_at(floor->zone,ptx,pty,rect) && rect[2]<=16 && rect[3]<=16;
+    int x0=room ? rect[0] : ptx-AUTOMAP_REVEAL, y0=room ? rect[1] : pty-AUTOMAP_REVEAL;
+    int x1=room ? x0+rect[2]-1 : ptx+AUTOMAP_REVEAL, y1=room ? y0+rect[3]-1 : pty+AUTOMAP_REVEAL;
+    for (int ty=y0;ty<=y1;ty++)
+        for (int tx=x0;tx<=x1;tx++) {
             if (tx < 0 || ty < 0 || tx >= s_automap_w || ty >= s_automap_h ||
                 !automap_tile_in_level(floor, tx, ty))
                 continue;
@@ -19372,7 +20086,10 @@ static void automap_reveal(const Player *p)
             if (*cell & AUTOMAP_SEEN || !world_zone_loaded(map_zone_of(&s_map, tx, ty)))
                 continue; /* Wait for collision before caching the wall outline. */
             uint32_t art=classic_tile(tx,ty);
-            if(art){*cell=art;continue;}
+            if (art) {
+                uint32_t *symbol=map_art_cell(tx,ty,1);
+                if (symbol) *symbol=art;
+            }
             uint32_t mask = AUTOMAP_SEEN;
             if (has_roof(&s_map, tx, ty)) {
                 const Level *level = world_level_at((tx + 0.5f) * TILE_SUB, (ty + 0.5f) * TILE_SUB);
@@ -19607,8 +20324,9 @@ static void automap_enemy_mark(const AutomapView *view, float wx, float wy, int 
             fb_fill_rect(x - r, y + dy, 2 * r + 1, 1, c);
         }
     } else {
-        int size = corner ? 1 : 2;
-        fb_fill_rect(x - size / 2, y - size / 2, size, size, COL(R_RED, 15));
+        int size = corner ? 3 : 4;
+        fb_fill_rect(x-size/2-1,y-size/2-1,size+2,size+2,COL(R_GRAY,0));
+        fb_fill_rect(x-size/2,y-size/2,size,size,COL(R_RED,15));
     }
 }
 
@@ -19628,7 +20346,8 @@ static void draw_automap(float cx, float cy, int corner, const Level *floor, con
         half_w = SCREEN_W / 2 - 10;
     if (half_h > SCREEN_H / 2 - 18)
         half_h = SCREEN_H / 2 - 18;
-    if(map_rules)scale*=corner ? .4f/.6875f : .8f;
+    int detailed=!s_map_simple && map_art_blocks;
+    if(detailed)scale*=corner ? .4f/.6875f : .8f;
     AutomapView view = corner ? (AutomapView){ cx, cy, 0.6875f * scale, SCREEN_W - 10 - half_w, 18 + half_h, half_w, half_h, floor }
                               : (AutomapView){ cx, cy, scale, SCREEN_W / 2, SCREEN_H / 2, SCREEN_W / 2, SCREEN_H / 2, floor };
     uint8_t wall = COL(R_STONE, 15);
@@ -19640,8 +20359,10 @@ static void draw_automap(float cx, float cy, int corner, const Level *floor, con
                 !automap_tile_in_level(floor, tx, ty))
                 continue;
             uint32_t cell = s_automap[ty * s_automap_w + tx];
-            if (cell & MAP_ART) {
-                classic_draw(&view,tx,ty,corner,cell);
+            if (!(cell & AUTOMAP_SEEN)) continue;
+            uint32_t *symbol=detailed ? map_art_cell(tx,ty,0) : NULL;
+            if (symbol && (*symbol & MAP_ART)) {
+                classic_draw(&view,tx,ty,corner,*symbol);
                 continue;
             }
             if (!corner && (cell & AUTOMAP_ROOF))
@@ -19741,40 +20462,43 @@ static void draw_automap(float cx, float cy, int corner, const Level *floor, con
             continue;
         }
         int friendly = units_friendly_npc(i);
-        int engaged = units_engaged_enemy(i);
-        if (friendly || engaged || (quest_area && units_alive_enemy(i))) {
+        if (friendly || (s_map_enemies != MAP_NONE && units_alive_enemy(i))) {
             float wx, wy;
             units_position(i, 1.0f, &wx, &wy);
-            if (automap_seen(wx, wy) && (friendly || engaged || world_level_at(wx, wy) == quest_area))
-            {
-                if (friendly) {
-                    const Level *level = world_level_at(wx, wy);
-                    int news = 0, x, y;
-                    if (level && level->town && npc_vo_index(units_id(i)) >= 0)
-                        for (int k = 0; k < s_num_local && !news; k++) {
-                            int player = s_local[k];
-                            if (owner == player && s_pl[player].map_open && s_pl[player].level == level)
-                                news = npc_has_news(&s_pl[player], units_id(i));
-                        }
-                    if (!automap_point(&view, wx, wy, &x, &y))
-                        continue;
-                    if (corner) {
-                        fb_fill_rect(x - 1, y - 1, 3, 3, COL(R_GOLD, 15));
-                    } else if (news) {
-                        fb_fill_rect(x - 2, y - 9, 5, 11, COL(R_GRAY, 0));
-                        fb_fill_rect(x - 1, y - 8, 3, 5, COL(R_GOLD, 15));
-                        fb_fill_rect(x - 1, y - 1, 3, 2, COL(R_GOLD, 15));
-                    } else {
-                        int radius = 2;
-                        uint8_t c = COL(R_GOLD, 15);
-                        fb_line(x - radius, y - radius, x + radius, y + radius, c);
-                        fb_line(x - radius, y + radius, x + radius, y - radius, c);
+            if (!automap_seen(wx,wy)) continue;
+            if (!friendly) {
+                if (s_map_enemies==MAP_ELITES && units_automap_rank(i)==AUTOMAP_NORMAL) continue;
+                float dx=wx-cx,dy=wy-cy,range=AUTOMAP_REVEAL*TILE_SUB;
+                if (dx*dx+dy*dy>range*range && !units_engaged_enemy(i) &&
+                    (!quest_area || world_level_at(wx,wy)!=quest_area)) continue;
+            }
+            if (friendly) {
+                const Level *level = world_level_at(wx, wy);
+                int news = 0, x, y;
+                if (level && level->town && npc_vo_index(units_id(i)) >= 0)
+                    for (int k = 0; k < s_num_local && !news; k++) {
+                        int player = s_local[k];
+                        if (owner == player && s_pl[player].map_open && s_pl[player].level == level)
+                            news = npc_has_news(&s_pl[player], units_id(i));
                     }
-                    if (!corner && name_count < (int)(sizeof labels / sizeof labels[0]))
-                        name_count += automap_label(x, y, units_display_name(i), COL(R_GOLD, 15), labels, name_count, &labels[name_count]);
+                if (!automap_point(&view, wx, wy, &x, &y))
+                    continue;
+                if (corner) {
+                    fb_fill_rect(x - 1, y - 1, 3, 3, COL(R_GOLD, 15));
+                } else if (news) {
+                    fb_fill_rect(x - 2, y - 9, 5, 11, COL(R_GRAY, 0));
+                    fb_fill_rect(x - 1, y - 8, 3, 5, COL(R_GOLD, 15));
+                    fb_fill_rect(x - 1, y - 1, 3, 2, COL(R_GOLD, 15));
                 } else {
-                    automap_enemy_mark(&view, wx, wy, corner, units_automap_rank(i));
+                    int radius = 2;
+                    uint8_t c = COL(R_GOLD, 15);
+                    fb_line(x - radius, y - radius, x + radius, y + radius, c);
+                    fb_line(x - radius, y + radius, x + radius, y - radius, c);
                 }
+                if (!corner && name_count < (int)(sizeof labels / sizeof labels[0]))
+                    name_count += automap_label(x, y, units_display_name(i), COL(R_GOLD, 15), labels, name_count, &labels[name_count]);
+            } else {
+                automap_enemy_mark(&view, wx, wy, corner, units_automap_rank(i));
             }
         }
     }
@@ -19907,6 +20631,10 @@ static const CharAnim *player_render_frame(const Player *p, int *out_frame, int 
     const CharAnim *a = player_anim_draw(p, p->mode);
     int frame = p->anim_acc >> 8, frames = charanim_frames(a), smode;
 
+    if (p->state == PS_NORMAL && p->mode == MODE_RN && p->cls == 7 &&
+        p->form == FORM_NONE && a->legbreak_run && frames == 8 && a->speed == 256)
+        frame = p->run_visual_acc >> 8;
+
     /* Ataque, golpe y muerte se juegan una vez y quedan en su último cuadro */
     if (p->state == PS_DEAD)
         frame = p->mode == MODE_DD ? 0 : frames - 1;
@@ -20007,11 +20735,11 @@ static int draw_warlock_test(const Player *p, int frame, int frame_count, int x,
 static void draw_player(int x, int y, int index)
 {
     const Player *p = &s_pl[index];
-    int frame;
+    int frame, ground_y = y;
     const CharAnim *a = player_render_frame(p, &frame, &y);
     int frames = charanim_frames(a);
     if (p->state < PS_DYING)
-        fb_shade_ellipse(x, y, 18, 8, 14);
+        charanim_shadow(a, p->sector, frame, x, ground_y, 18);
     const uint8_t *status_tint = p->state >= PS_DYING ? NULL
         : cold_slow(p) > 0 ? fb_hue(108) : p->poison_ticks > 0 ? fb_hue(104) : NULL;
 #ifndef D2_RELEASE
@@ -20067,7 +20795,7 @@ static void draw_player(int x, int y, int index)
         "shrine_mana_regen", "shrine_stamina", "shrine_experience"
     };
     if (p->shrine_ticks > 0 && p->shrine_kind >= 6 && p->shrine_kind <= 15)
-        overlays_draw_at(shrine_overlays[p->shrine_kind - 6], x, y, s_anim_ticks);
+        overlays_draw_at(shrine_overlays[p->shrine_kind - 6], x, y, s_ticks);
     if (s_num_players > 1) {
         const char *tag = p->name[0] ? p->name : game_class_name(p->cls);
         int scale = map_name_font();
@@ -20325,9 +21053,7 @@ static void draw_wall_tile(const Dt1Tile *t, int sx, int sy)
         fb_blit_spans(t->pixels, t->spans, t->img_w, t->img_h, sx - TILE_W / 2, sy + TILE_H + t->img_y);
 }
 
-typedef struct {
-    int x, y;
-} WallViewer;
+
 
 /* Reduce parpadeos: solo el cuerpo activa el desvanecimiento, no el arma en movimiento. */
 static int wall_covers_player(const Dt1Tile *tile, int left, int top, const WallViewer *viewer, int cave)
@@ -20347,13 +21073,15 @@ static int wall_covers_player(const Dt1Tile *tile, int left, int top, const Wall
             opaque += tile->pixels[y * tile->img_w + x] != 0;
         }
     /* A narrow tunnel corner can cover the lower body without filling the torso box. */
-    return cave ? opaque >= 72 && opaque * 3 >= samples : opaque * 4 >= samples * 3;
+    return cave ? opaque >= 72 && opaque * 3 >= samples : opaque * 2 >= samples;
 }
 
 typedef struct {
     const Dt1Tile *tile;
     uint32_t frame, ms;
     int tx, ty, layer, fade;
+    uint32_t last_cover;
+    int held;
 } WallFade;
 
 static WallFade s_wall_fades[4][2048];
@@ -20372,22 +21100,27 @@ static int foreground_blend(const Dt1Tile *tile, int tx, int ty, int layer, int 
     }
     if (fade->tile!=tile || fade->tx!=tx || fade->ty!=ty || fade->layer!=layer ||
         s_anim_ticks-fade->frame>12)
-        *fade=(WallFade){tile,s_anim_ticks,s_fade_ms,tx,ty,layer,target*24};
-    int elapsed=(int)(s_fade_ms-fade->ms);
+        *fade=(WallFade){tile,s_anim_ticks,s_fade_ms,tx,ty,layer,(target*500+6)/12,s_fade_ms,target};
+    unsigned elapsed=s_fade_ms-fade->ms;
     fade->ms=s_fade_ms;
     fade->frame=s_anim_ticks;
-    if (elapsed<0 || elapsed>100) elapsed=100;
-    int delta=target*24-fade->fade;
-    fade->fade+=delta>elapsed ? elapsed : delta < -elapsed ? -elapsed : delta;
-    int step=(fade->fade+18)/36;
-    if (step==8 && tile->orientation==ORI_ROOF) return -2;
-    if (step>6) step=tile->orientation==ORI_ROOF ? 7 : 6;
-    if (step>4 && tile->orientation!=ORI_ROOF && (s_act==2 || s_act==4)) {
-        const Level *lv=world_level_at((tx+.5f)*TILE_SUB,(ty+.5f)*TILE_SUB);
-        if (lv && lv->town) step=4;
+    if (elapsed>80) elapsed=80;
+    /* Hold the previous section briefly while crossing a door or tile seam. */
+    if (target>=fade->held || s_fade_ms-fade->last_cover>=125) {
+        fade->held=target;
+        fade->last_cover=s_fade_ms;
     }
-    static const int modes[]={-1,BLEND_87,BLEND_75,BLEND_62,BLEND_50,BLEND_37,BLEND_25,BLEND_12};
-    return modes[step];
+    int dt=(int)elapsed, delta=(fade->held*500+6)/12-fade->fade;
+    int open=(dt*3+1)/2, close=(dt*3+3)/4;
+    fade->fade+=delta>open?open:delta< -close?-close:delta;
+    int amount=tile->orientation==ORI_ROOF?28:26;
+    if ((s_act==2 || s_act==4) && amount==26 && fade->fade) {
+        const Level *lv=world_level_at((tx+.5f)*TILE_SUB,(ty+.5f)*TILE_SUB);
+        if (lv && lv->town) amount=23;
+    }
+    float progress=fade->fade/500.f;
+    int step=(int)lroundf(amount*progress*progress*(3.f-2.f*progress));
+    return step ? FB_FADE_BASE+step : -1;
 }
 
 static int wall_fade_target(const Dt1Tile *tile, int sx, int sy, const WallViewer *viewers, int count, int cave)
@@ -20408,6 +21141,8 @@ static int wall_fade_target(const Dt1Tile *tile, int sx, int sy, const WallViewe
     return target;
 }
 
+static void light_surface(const Dt1Tile *t,int x,int y,int fade);
+
 static void draw_foreground_wall(const Map *m, const Dt1Tile *tile, const Drawable *wall, int sx, int sy, int view,
                                  const WallViewer *viewers, int count, int hall_cutaway)
 {
@@ -20418,13 +21153,27 @@ static void draw_foreground_wall(const Map *m, const Dt1Tile *tile, const Drawab
         return;
     int left = sx - TILE_W / 2, top = sy + TILE_H + tile->img_y;
     int orientation = tile->orientation;
-    const Level *level = (s_act == 2 || s_act == 4) ? world_level_at((wall->tx + 0.5f) * TILE_SUB, (wall->ty + 0.5f) * TILE_SUB) : NULL;
+    const Level *level = (s_act == 2 || s_act == 4 || s_act == 5) ? world_level_at((wall->tx + 0.5f) * TILE_SUB, (wall->ty + 0.5f) * TILE_SUB) : NULL;
     int cave = s_act == 2 && level && level->id >= 62 && level->id <= 64;
-    if ((hall_cutaway || tile->img_h >= (cave ? 24 : 64)) && orientation >= ORI_LEFT_WALL &&
+    if ((hall_cutaway>0 || tile->img_h >= (cave ? 24 : 64)) && orientation >= ORI_LEFT_WALL &&
         (orientation <= ORI_SOUTH_CORNER || orientation == ORI_PILLAR ||
          orientation == ORI_LEFT_DOOR || orientation == ORI_RIGHT_DOOR)) {
 
-        int target = hall_cutaway ? 12 : wall_fade_target(tile, sx, sy, viewers, count, cave);
+        int target = wall_fade_target(tile, sx, sy, viewers, count, cave);
+        if (hall_cutaway>target) target=hall_cutaway;
+        /* Follow the adjacent section along a continuous facade only. */
+        if (target<8 && count && !cave && (orientation==ORI_LEFT_WALL || orientation==ORI_RIGHT_WALL)) {
+            for (int dir=-1;dir<=1;dir+=2) {
+                int dx=orientation==ORI_LEFT_WALL?dir:0,dy=dir-dx;
+                int nx=sx+(dx-dy)*TILE_W/2,ny=sy+dir*TILE_H/2;
+                int near_viewer=0;
+                for (int i=0;i<count;i++) near_viewer|=abs(nx-viewers[i].x)<TILE_W/2+14 && ny+TILE_H>=viewers[i].y-48;
+                if (!near_viewer) continue;
+                const Dt1Tile *other=map_wall(m,wall->layer,wall->tx+dx,wall->ty+dy);
+                if (other && other->orientation==orientation && other->main_index==tile->main_index &&
+                    wall_fade_target(other,nx,ny,viewers,count,0)==12) { target=8; break; }
+            }
+        }
         /* In Lut Gholein an upper facade can sit above the player's sprite
            entirely. Fade it with the wall that supports it on the same tile. */
         if (target < 12 && level && level->town && wall->layer > 0) {
@@ -20438,10 +21187,18 @@ static void draw_foreground_wall(const Map *m, const Dt1Tile *tile, const Drawab
         }
         int blend = foreground_blend(tile, wall->tx, wall->ty, wall->layer, view, target);
         if (blend >= 0) {
-            fb_blit_blend_spans(tile->pixels, tile->spans, tile->img_w, tile->img_h, left, top, blend);
+            light_surface(tile,left,top,blend);
+            int local = hall_cutaway || s_atmosphere!=FX_FAST;
+            if (local && !count)
+                fb_blit_spans(tile->pixels,tile->spans,tile->img_w,tile->img_h,left,top);
+            else if (local)
+                fb_blit_cutaway(tile->pixels,tile->spans,tile->img_w,tile->img_h,left,top,blend,viewers,count);
+            else
+                fb_blit_blend_spans(tile->pixels, tile->spans, tile->img_w, tile->img_h, left, top, blend);
             return;
         }
     }
+    light_surface(tile,left,top,-1);
     fb_blit_spans(tile->pixels, tile->spans, tile->img_w, tile->img_h, left, top);
 }
 
@@ -20484,7 +21241,7 @@ static void visible_cols(const Map *m, int ox, int oy, int ty, int *tx0, int *tx
 /* El piso (y las sombras) de cada vista se guarda entre cuadros: al moverse
    la cámara solo se dibuja la franja que entra. D2_FLOOR_CACHE=0 lo dibuja
    entero en cada cuadro, como antes. */
-static FbLayer  s_floor_layer[4];
+
 static unsigned s_floor_version[4];
 
 typedef struct {
@@ -20722,18 +21479,219 @@ static int harrogath_hall_floor(const Map *m, int tx, int ty)
     return 0;
 }
 
-static int harrogath_hall_occupied(const Map *m, int town_x, int town_y)
+/* DS1 pop corners are stored on multiple layers. Accept exactly two
+   distinct points for a group in this town. Never pair separate maps. */
+typedef struct { int x0,y0,x1,y1; } BuildingBounds;
+
+static int town_bounds(const Map *m,int x0,int y0,int x1,int y1,int style,BuildingBounds *out)
+{
+    int n=0;
+    for (int i=0;i<m->num_specials;i++) {
+        const MapSpecial *v=&m->specials[i];
+        if (v->style!=style || v->x<x0 || v->x>=x1 || v->y<y0 || v->y>=y1) continue;
+        if (!n) {
+            *out=(BuildingBounds){v->x,v->y,v->x,v->y};
+            n=1;
+        } else if ((v->x!=out->x0 || v->y!=out->y0) && (v->x!=out->x1 || v->y!=out->y1)) {
+            if (n==2) return 0;
+            out->x1=v->x;
+            out->y1=v->y;
+            n=2;
+        }
+    }
+    if (n!=2 || out->x0==out->x1 || out->y0==out->y1) return 0;
+    if (out->x0>out->x1) { int x=out->x0; out->x0=out->x1; out->x1=x; }
+    if (out->y0>out->y1) { int y=out->y0; out->y0=out->y1; out->y1=y; }
+    return 1;
+}
+
+/* map_begin_zone reuses the list of specials for the next streaming zone.
+   Retain only the paired corners while the town is resident. */
+static BuildingBounds act_s_town_rooms[ACT_SLOTS][2];
+#define s_town_rooms (act_s_town_rooms[game_act_slot])
+static int act_s_town_marked[ACT_SLOTS][2];
+#define s_town_marked (act_s_town_marked[game_act_slot])
+static unsigned act_s_town_generation[ACT_SLOTS];
+#define s_town_generation (act_s_town_generation[game_act_slot])
+
+static void remember_town_rooms(const Map *m,int zone)
+{
+    int x,y,r,b;
+    world_zone_rect(zone,&x,&y,&r,&b);
+    s_town_generation++;
+    if (s_act==1) {
+        /* No corner markers. In all four layouts each tent fits in a
+           five-tile box and the two canopies are separated by a lane. */
+        s_town_marked[0]=s_town_marked[1]=0;
+        for (int v=y;v<b;v++) for (int u=x;u<r;u++) {
+            if (!has_roof(m,u,v)) continue;
+            for (int i=0;i<2;i++) {
+                BuildingBounds *t=&s_town_rooms[i];
+                if (!s_town_marked[i]) {
+                    *t=(BuildingBounds){u,v,u,v};
+                    s_town_marked[i]=1;
+                } else {
+                    if (u<t->x1-4 || u>t->x0+4 || v>t->y0+4) continue;
+                    if (u<t->x0) t->x0=u;
+                    if (u>t->x1) t->x1=u;
+                    t->y1=v;
+                }
+                break;
+            }
+        }
+        return;
+    }
+    s_town_marked[0]=town_bounds(m,x,y,r,b,8,&s_town_rooms[0]);
+    s_town_marked[1]=town_bounds(m,x,y,r,b,s_act==2?13:12,&s_town_rooms[1]);
+}
+
+static int in_building(const BuildingBounds *b,int x,int y)
+{
+    return x>=b->x0 && x<=b->x1 && y>=b->y0 && y<=b->y1;
+}
+
+static int harrogath_hall_occupied(const Map *m, int town_x, int town_y, const BuildingBounds *bounds)
 {
     for (int k = 0; k < s_num_local; k++) {
         const Player *p = &s_pl[s_local[k]];
         int tx = (int)floorf(p->x / TILE_SUB), ty = (int)floorf(p->y / TILE_SUB);
         if (p->net_departed || !p->level || p->level->id != HARROGATH_LEVEL ||
-            !harrogath_hall_tile(tx - town_x, ty - town_y) || ty < town_y + 3)
+            !harrogath_hall_tile(tx - town_x, ty - town_y))
             continue;
-        if (harrogath_hall_floor(m, tx, ty))
+        /* The street outside the gate shares the stone floor. */
+        if (bounds) {
+            if (in_building(bounds,tx,ty)) return 1;
+            continue;
+        }
+        /* Back row of the hall is walkable under the tall gate. */
+        if (harrogath_hall_floor(m, tx, ty) ||
+            (ty==town_y+2 && tx>=town_x+11 && tx<=town_x+17 && harrogath_hall_floor(m,tx,ty+1)))
             return 1;
     }
     return 0;
+}
+
+/* The marked Harrogath room is covered by one facade spread over several
+   layers. Keep its treatment independent of draw order and player depth. */
+typedef struct {
+    uint32_t frame, ms;
+    int mask, progress;
+} HallFade;
+
+static int hall_fade_step(HallFade *f,uint32_t frame,uint32_t now,int mask,int occupied)
+{
+    int target=occupied ? 500 : 0;
+    if (frame-f->frame>2 || f->mask!=mask) {
+        f->progress=target;
+    } else {
+        unsigned elapsed=now-f->ms;
+        int dt=elapsed>100 ? 100 : (int)elapsed;
+        int delta=target-f->progress;
+        f->progress+=delta>dt ? dt : delta< -dt ? -dt : delta;
+    }
+    f->mask=mask;
+    f->frame=frame;
+    f->ms=now;
+    float t=f->progress/500.f;
+    return (int)lroundf(32.f*t*t*(3.f-2.f*t));
+}
+
+/* A town marker describes the floor, not the overhang. Only fade the
+   corresponding upper layer. Never flood across adjoining city roofs. */
+typedef struct {
+    BuildingBounds floor;
+    HallFade fade;
+    int style, margin, step;
+} TownRoom;
+
+/* A tent can overhang the lane behind it. Check the actual canvas
+   against the silhouette before changing the entire tent. */
+static int tent_covers(const Map *m,const BuildingBounds *b,const Player *p)
+{
+    float sx,sy;
+    iso_to_screen(p->x,p->y,&sx,&sy);
+    WallViewer viewer={(int)lroundf(sx),(int)lroundf(sy)};
+    for (int y=b->y0;y<=b->y1;y++) for (int x=b->x0;x<=b->x1;x++)
+        for (int l=0;l<MAP_WALLS;l++) {
+            const Dt1Tile *t=map_wall(m,l,x,y);
+            if (!t || t->orientation!=ORI_ROOF) continue;
+            t=dt1_tile_ready(t);
+            if (t && t->pixels && wall_covers_player(t,(x-y)*TILE_W/2-TILE_W/2,
+                    (x+y)*TILE_H/2-t->roof_height+t->img_y,&viewer,0)) return 1;
+        }
+    return 0;
+}
+
+static void town_rooms(const Map *m,TownRoom rooms[2])
+{
+    static const int towns[]={0,1,40,75,103};
+    if (s_act<1 || s_act>4) return;
+    int zone=world_level_zone(towns[s_act]);
+    if (zone<0 || !world_zone_loaded(zone)) return;
+    int mask=(int)(s_town_generation<<MAX_PLAYERS);
+    for (int k=0;k<s_num_local;k++) mask|=1<<s_local[k];
+    for (int i=0;i<2;i++) {
+        TownRoom *room=&rooms[i];
+        room->step=0;
+        if (!s_town_marked[i] || (s_act==4 && i)) continue;
+        room->floor=s_town_rooms[i];
+        room->style=s_act==1 ? 0 : s_act==2 ? (i?13:8) : s_act==3 ? 14 : 2;
+        room->margin=s_act==1 ? 0 : s_act==2 ? 2 : 1;
+        int occupied=0;
+        for (int k=0;k<s_num_local;k++) {
+            const Player *p=&s_pl[s_local[k]];
+            if (p->net_departed || !p->level || p->level->id!=towns[s_act]) continue;
+            int tx=(int)(p->x/TILE_SUB),ty=(int)(p->y/TILE_SUB);
+            if (s_act==1) {
+                /* A blocking tent is usually in front of the player, not
+                   under their feet. Include the approach to the entrance. */
+                const BuildingBounds *b=&room->floor;
+                if (tx<b->x0-3 || tx>b->x1+1 || ty<b->y0-3 || ty>b->y1+1) continue;
+                if (!tent_covers(m,b,p)) continue;
+            } else if (!in_building(&room->floor,tx,ty)) continue;
+            occupied=1;
+            break;
+        }
+        room->step=hall_fade_step(&room->fade,s_anim_ticks,s_fade_ms,mask,occupied);
+        /* Camp canvas includes the side walls. Keep their outlines. */
+        if (s_act==1) room->step=(room->step*3+2)/4;
+    }
+}
+
+static int town_fade(const TownRoom rooms[2],const Dt1Tile *t,int layer,int x,int y)
+{
+    if (!t) return 0;
+    /* The tavern's upper street facades share the roof style (8).
+       Keep the lower awnings, railing, door frames and interior partitions. */
+    if (s_act==2 && rooms[0].step && layer==1 && t->main_index==8) {
+        const BuildingBounds *b=&rooms[0].floor;
+        if ((x==b->x1+1 && y>=b->y0 && y<=b->y1+1) ||
+            (y==b->y1+1 && x>=b->x0 && x<=b->x1+1))
+            return rooms[0].step;
+    }
+    if (t->orientation!=ORI_ROOF &&
+        (layer!=1 || !(s_act==3 || s_act==4 || (s_act==2 && t->main_index==13)))) return 0;
+    for (int i=0;i<2;i++) {
+        const TownRoom *room=&rooms[i];
+        if (!room->step || t->main_index!=room->style) continue;
+        int pad=room->margin;
+        const BuildingBounds *b=&room->floor;
+        if (x>=b->x0-pad && x<=b->x1+pad && y>=b->y0-pad && y<=b->y1+pad) return room->step;
+    }
+    return 0;
+}
+
+static void hall_wall(const Dt1Tile *tile,int sx,int sy,int step)
+{
+    if (!tile || step>=32) return;
+    tile=dt1_tile_ready(tile);
+    if (!tile || !tile->pixels) return;
+    int x=sx-TILE_W/2,y=sy+TILE_H+tile->img_y;
+    light_surface(tile,x,y,step?FB_FADE_BASE+step:-1);
+    if (!step)
+        fb_blit_spans(tile->pixels,tile->spans,tile->img_w,tile->img_h,x,y);
+    else
+        fb_blit_blend_spans(tile->pixels,tile->spans,tile->img_w,tile->img_h,x,y,FB_FADE_BASE+step);
 }
 
 static int roof_hidden(const RoofHide *h, int tx, int ty)
@@ -20747,13 +21705,79 @@ static RoofHide s_roof_hide[MAX_PLAYERS];
 /* ¿Esa pared es un techo de choza escondido por algún jugador? */
 static int roof_wall_hidden(const Map *m, int l, int tx, int ty)
 {
-    for (int i = 0; i < s_num_players; i++) {
-        const RoofHide *h = &s_roof_hide[i];
+    for (int k=0;k<s_num_local;k++) {
+        const RoofHide *h = &s_roof_hide[s_local[k]];
         int x = tx - h->x0, y = ty - h->y0;
         if (h->walls && x >= 0 && y >= 0 && x < ROOF_WIN && y < ROOF_WIN && h->wall_in[y][x] && roof_wall(m, l, tx, ty))
             return 1;
     }
     return 0;
+}
+
+/* One byte per light sample: wall direction above six opacity bits. */
+enum { AT_STEP=8, AT_COLS=SCREEN_MAX_W/AT_STEP+3, AT_ROWS=SCREEN_MAX_H/AT_STEP+3 };
+static uint8_t s_surface[AT_ROWS][AT_COLS];
+static int s_have_surface, s_grid_pad_x, s_grid_pad_y;
+
+static void light_surface(const Dt1Tile *t,int x,int y,int fade)
+{
+    if (s_atmosphere!=FX_ENHANCED) return;
+    int face=0;
+    if (t->orientation==ORI_LEFT_WALL || t->orientation==ORI_LEFT_DOOR) face=1;
+    else if (t->orientation==ORI_RIGHT_WALL || t->orientation==ORI_RIGHT_DOOR) face=2;
+    else if (t->orientation!=ORI_ROOF) return;
+    int opacity=fade<0?32:32-(fade-FB_FADE_BASE);
+    if (opacity<=0) return;
+    if (!s_have_surface) {
+        memset(s_surface,0,sizeof s_surface);
+        s_have_surface=1;
+    }
+    x+=s_grid_pad_x;
+    y+=s_grid_pad_y;
+    for (int j=y<=0?0:(y+AT_STEP-1)/AT_STEP;j*AT_STEP<y+t->img_h && j*AT_STEP<SCREEN_H+s_grid_pad_y+8;j++) {
+        const uint8_t *row=t->pixels+(j*AT_STEP-y)*t->img_w;
+        for (int i=x<=0?0:(x+AT_STEP-1)/AT_STEP;i*AT_STEP<x+t->img_w && i*AT_STEP<SCREEN_W+s_grid_pad_x+8;i++)
+            if (row[i*AT_STEP-x]) s_surface[j][i]=(uint8_t)((face<<6)|opacity);
+    }
+}
+
+static void peak_load(Sprite *s,const char *path,int expected)
+{
+    size_t bytes;
+    uint8_t *d=fs_read(path,&bytes);
+    if (!d) return;
+    if (dc6_load(d,bytes,s)!=0 || s->frames_per_dir!=expected) sprite_free(s);
+    free(d);
+}
+
+static int peak_backdrop(float cx,float cy,float alpha)
+{
+    const Level *lv=s_pl[s_local[0]].level;
+    if (!lv || s_act!=5 || (lv->id!=120 && lv->id!=137) || s_atmosphere==FX_FAST) return 0;
+    if (!s_peak_attempted) {
+        s_peak_attempted=1;
+        peak_load(&s_peak,"data/global/ui/summit01.dc6",12);
+        if (s_peak.frames) peak_load(&s_peak_cloud,"data/global/ui/cloud01.dc6",2);
+    }
+    if (!s_peak.frames) return 0;
+    int x0=-((int)floorf(cx*.18f)&1023);
+    int y0=(SCREEN_H-768)/2-(int)lroundf((cy-(lv->x0+lv->y0+25)*TILE_H/2)*.08f);
+    if (y0>0) y0=0;
+    if (y0<SCREEN_H-768 && SCREEN_H<768) y0=SCREEN_H-768;
+    fb_fill_clip(0);
+    for (int x=x0;x<SCREEN_W;x+=1024) for (int j=0;j<12;j++) {
+        const SpriteFrame *f=&s_peak.frames[j];
+        fb_blit_spans(f->pixels,f->spans,f->width,f->height,x+256*(j%4),y0+256*(j/4));
+    }
+    if (s_peak_cloud.frames) {
+        int drift=(int)fmodf((s_ticks+alpha)*.32f-cx*.25f,900.f);
+        if (drift>0) drift-=900;
+        for (int x=drift;x<SCREEN_W;x+=900) for (int j=0;j<2;j++) {
+            const SpriteFrame *f=&s_peak_cloud.frames[j];
+            fb_blit_blend_spans(f->pixels,f->spans,f->width,f->height,x+256*j,y0+135,FB_FADE_BASE+18);
+        }
+    }
+    return 1;
 }
 
 static void render_world_body(float cam_x, float cam_y, float alpha)
@@ -20767,6 +21791,19 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
     int oy = SCREEN_H / 2 - (int)lroundf(cam_y);
     if (!clip_bounds(&s_vis_x0, &s_vis_y0, &s_vis_x1, &s_vis_y1))
         return;
+    charanim_shadow_begin();
+    if (s_atmosphere==FX_ENHANCED) {
+        for (int j=0;j<units_count();j++) {
+            int rgb,obj,r=units_emitter(j,&rgb,&obj);
+            if (!r || !obj) continue;
+            float wx,wy,px,py;
+            units_position(j,alpha,&wx,&wy);
+            iso_to_screen(wx,wy,&px,&py);
+            int x=ox+(int)lroundf(px),y=oy+(int)lroundf(py);
+            if (x>=-10*r && x<SCREEN_W+10*r && y>=-10*r && y<SCREEN_H+10*r)
+                charanim_shadow_source(x,y,10*r);
+        }
+    }
     int glow_late = bossfx_glow_late();
 
     /* Pisos y sombras: de la capa de esta vista, o enteros */
@@ -20775,7 +21812,13 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
         floor_cache = !(getenv("D2_FLOOR_CACHE") && getenv("D2_FLOOR_CACHE")[0] == '0');
     FloorDraw fd = { m, ox, oy };
     int view = s_render_view < 0 ? 0 : s_render_view;
-    if (floor_cache) {
+    /* Sample the same world pixels as the camera scrolls past a wall. */
+    s_grid_pad_x=(-ox)&7;
+    s_grid_pad_y=(-oy)&7;
+    s_have_surface=0;
+    if (peak_backdrop(cam_x,cam_y,alpha)) {
+        draw_floors(&fd);
+    } else if (floor_cache) {
         unsigned ver = map_version();
         fb_layer_update(&s_floor_layer[view], -ox, -oy, ver != s_floor_version[view], draw_floors, &fd);
         s_floor_version[view] = ver;
@@ -20876,13 +21919,30 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
         player_world_pos(&s_pl[i], alpha, &px, &py);
         roof_hide_build(m, px, py, &s_roof_hide[i]);
     }
+    BuildingBounds hall={0};
+    static TownRoom town_fades[MAX_LOCAL][2];
+    TownRoom *rooms=town_fades[view];
+    rooms[0].step=rooms[1].step=0;
+    town_rooms(m,rooms);
+    static HallFade hall_fades[MAX_LOCAL];
+    int marked_hall=0, hall_step=0;
     int town_x = 0, town_y = 0, hall_occupied = 0;
     int harrogath = s_act == 5 ? world_level_zone(HARROGATH_LEVEL) : -1;
     int harrogath_loaded = harrogath >= 0 && world_zone_loaded(harrogath);
     if (harrogath_loaded) {
         int town_right, town_bottom;
         world_zone_rect(harrogath, &town_x, &town_y, &town_right, &town_bottom);
-        hall_occupied = harrogath_hall_occupied(m, town_x, town_y);
+        marked_hall=s_town_marked[0];
+        hall=s_town_rooms[0];
+        hall_occupied = harrogath_hall_occupied(m, town_x, town_y,marked_hall?&hall:NULL);
+        if (marked_hall) {
+            int mask=(int)(s_town_generation<<MAX_PLAYERS);
+            for (int k=0;k<s_num_local;k++) mask|=1<<s_local[k];
+            hall_step=hall_fade_step(&hall_fades[view],s_anim_ticks,s_fade_ms,mask,hall_occupied);
+        }
+#ifdef D2_ATMOS_TEST
+        if (getenv("D2_HALL_TRACE")) fprintf(stderr,"hall origin=%d,%d marked=%d inside=%d player=%.1f,%.1f\n",town_x,town_y,marked_hall,hall_occupied,s_pl[s_local[0]].x,s_pl[s_local[0]].y);
+#endif
     }
     for (int i = 0; i < n; i++) {
         const Drawable *dr = &list[i];
@@ -20901,7 +21961,7 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
             iso_to_screen(p->decoy_x, p->decoy_y, &sx, &sy);
             const CharAnim *a = player_anim_draw(p, MODE_NU);
             fb_shade_ellipse(ox + (int)lroundf(sx), oy + (int)lroundf(sy), 18, 8, 14);
-            charanim_draw(a, p->decoy_sector, (s_anim_ticks / 2) % (charanim_frames(a) > 0 ? charanim_frames(a) : 1),
+            charanim_draw(a, p->decoy_sector, (s_ticks / 2) % (charanim_frames(a) > 0 ? charanim_frames(a) : 1),
                           ox + (int)lroundf(sx), oy + (int)lroundf(sy));
             continue;
         }
@@ -20912,7 +21972,7 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
             int x = ox + (int)lroundf(sx), y = oy + (int)lroundf(sy);
             draw_player(x, y, dr->index);
             const Player *player = &s_pl[dr->index];
-            if (player->state < PS_DYING && (s_act == 2 || s_act == 4 || !player->level || !player->level->town) &&
+            if (player->state < PS_DYING && local_slot(player)>=0 &&
                 x >= s_vis_x0 - 20 && x <= s_vis_x1 + 20 && y >= s_vis_y0 && y <= s_vis_y1 + 48) {
                 int frame;
                 player_render_frame(player, &frame, &y);
@@ -20969,18 +22029,39 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
             continue;
         }
         int sx = (dr->tx - dr->ty) * (TILE_W / 2) + ox, sy = (dr->tx + dr->ty) * (TILE_H / 2) + oy;
+        if (rooms[0].step || rooms[1].step) {
+            const Dt1Tile *upper=map_wall(m,dr->layer,dr->tx,dr->ty);
+            int step=town_fade(rooms,upper,dr->layer,dr->tx,dr->ty);
+            if (step) {
+                hall_wall(map_wall_extra(m,dr->layer,dr->tx,dr->ty),sx,sy,step);
+                hall_wall(upper,sx,sy,step);
+                continue;
+            }
+        }
         int hall_x = dr->tx - town_x, hall_y = dr->ty - town_y;
         int hall_tile = harrogath_loaded && harrogath_hall_tile(hall_x, hall_y);
-        int in_hall = hall_occupied && hall_tile &&
+        if (marked_hall && hall_tile && in_building(&hall,dr->tx,dr->ty)) {
+            const Dt1Tile *wall=map_wall(m,dr->layer,dr->tx,dr->ty);
+            /* Style 12 is the upper stonework, 42 the trim. Style 16
+               contains the sill and interior furnishings and must stay. */
+            if (wall && (wall->main_index==12 || wall->main_index==42)) {
+                hall_wall(map_wall_extra(m,dr->layer,dr->tx,dr->ty),sx,sy,hall_step);
+                hall_wall(wall,sx,sy,hall_step);
+                continue;
+            }
+        }
+        int in_hall = !marked_hall && hall_occupied && hall_tile &&
                       harrogath_hall_floor(m, dr->tx, dr->ty);
         /* An upper wall can extend past the floor below its anchor. Keep
            its pixels in the cutaway so those overhangs still have coverage. */
-        int fade_hall_wall = in_hall && (dr->layer > 0 || hall_x >= 17 || hall_y >= 5);
+        int front = dr->layer>0 || hall_x>=17 || hall_y>=5;
+        /* Keep the local mask during fade-out as well as entry. */
+        int fade_hall_wall = in_hall && front && num_wall_viewers ? 12 : hall_tile ? -1 : 0;
         draw_foreground_wall(m, map_wall_extra(m, dr->layer, dr->tx, dr->ty), dr, sx, sy,
                              view, wall_viewers, num_wall_viewers, fade_hall_wall);
-        if (hall_tile || !dr->layer || !roof_wall_hidden(m, dr->layer, dr->tx, dr->ty))
-            draw_foreground_wall(m, map_wall(m, dr->layer, dr->tx, dr->ty), dr, sx, sy,
-                                 view, wall_viewers, num_wall_viewers, fade_hall_wall);
+        int thatch = !hall_tile && dr->layer && roof_wall_hidden(m,dr->layer,dr->tx,dr->ty);
+        draw_foreground_wall(m, map_wall(m, dr->layer, dr->tx, dr->ty), dr, sx, sy,
+                                 view, wall_viewers, num_wall_viewers, thatch ? 12 : fade_hall_wall);
     }
 
     /* Techos (sin los de la casa donde hay un jugador) */
@@ -20990,15 +22071,15 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
         for (int tx = tx0; tx <= tx1; tx++) {
             int hidden = 0, palace_roof = 0;
             int palace_tile = palace_interior((tx + 0.5f) * TILE_SUB, (ty + 0.5f) * TILE_SUB);
-            for (int i = 0; i < s_num_players && !palace_roof; i++) {
+            for (int k = 0; k < s_num_local && !palace_roof; k++) {
+                int i=s_local[k];
                 if (s_pl[i].net_departed)
                     continue;
                 hidden |= roof_hidden(&s_roof_hide[i], tx, ty);
                 palace_roof = palace_tile && palace_interior(s_pl[i].x, s_pl[i].y);
             }
             int hall_tile = harrogath_loaded && harrogath_hall_tile(tx - town_x, ty - town_y);
-            if (palace_roof)
-                continue;
+            if (palace_roof) hidden=1;
             int fade_hall_roof = hall_occupied && hall_tile && harrogath_hall_floor(m, tx, ty);
             if (hall_tile)
                 hidden = 0; /* The generic cutaway also removes the roof over unpainted tiles. */
@@ -21008,17 +22089,41 @@ static void render_world_body(float cam_x, float cam_y, float alpha)
             int stash_overhang = harrogath_loaded && hx >= 19 && hx <= 24 && hy >= 18 && hy <= 22;
             for (int l = 0; l < MAP_WALLS; l++) {
                 const Dt1Tile *t = map_wall(m, l, tx, ty);
-                if (!t || t->orientation != ORI_ROOF ||
-                    (hidden && stash_overhang && t->main_index != HARROGATH_STASH_ROOF))
+                if (!t || t->orientation != ORI_ROOF)
                     continue;
                 t = dt1_tile_ready(t);
                 if (!t || !t->pixels)
                     continue;
                 int sx = (tx - ty) * (TILE_W / 2) + ox, sy = (tx + ty) * (TILE_H / 2) + oy;
                 int x = sx - TILE_W / 2, y = sy - t->roof_height + t->img_y;
-                int blend = foreground_blend(t, tx, ty, l, view, fade_hall_roof ? 9 : hidden ? 12 : 0);
-                if (blend == -2) continue;
-                if (blend >= 0)
+                int step=town_fade(rooms,t,l,tx,ty);
+                if (step) {
+                    if (step<32) {
+                        light_surface(t,x,y,FB_FADE_BASE+step);
+                        fb_blit_blend_spans(t->pixels,t->spans,t->img_w,t->img_h,x,y,FB_FADE_BASE+step);
+                    }
+                    continue;
+                }
+                int cover=0;
+                for (int k=0;k<num_wall_viewers;k++)
+                    cover |= wall_covers_player(t,x,y,&wall_viewers[k],0);
+                int inside=hidden && (!stash_overhang || t->main_index==HARROGATH_STASH_ROOF);
+                /* An overhang above the street is not an occupied house. */
+                if (harrogath_loaded && hidden && !palace_roof && hx>=0 && hx<40 && hy>=0 && hy<40) {
+                    int street=1;
+                    for (int k=0;k<s_num_local;k++) {
+                        const Player *p=&s_pl[s_local[k]];
+                        if (!roof_hidden(&s_roof_hide[s_local[k]],tx,ty)) continue;
+                        int rx=(int)(p->x/TILE_SUB)-town_x, ry=(int)(p->y/TILE_SUB)-town_y;
+                        if (rx<19 || rx>24 || ry<18 || ry>22) street=0;
+                    }
+                    if (street && t->main_index!=HARROGATH_STASH_ROOF) inside=0;
+                }
+                int blend=foreground_blend(t,tx,ty,l,view,cover || inside ? 12 : fade_hall_roof ? 9 : 0);
+                light_surface(t,x,y,blend);
+                if (blend >= 0 && (hall_tile || s_atmosphere!=FX_FAST) && num_wall_viewers)
+                    fb_blit_cutaway(t->pixels,t->spans,t->img_w,t->img_h,x,y,blend,wall_viewers,num_wall_viewers);
+                else if (blend >= 0 && !hall_tile && s_atmosphere==FX_FAST)
                     fb_blit_blend_spans(t->pixels, t->spans, t->img_w, t->img_h, x, y, blend);
                 else
                     fb_blit_spans(t->pixels, t->spans, t->img_w, t->img_h, x, y);
@@ -22297,7 +23402,7 @@ static int inventory_tip_top(const Player *p, int x, int width, const TipLine *t
         else if (other > needed)
             needed = other;
     }
-    int top = PANEL_Y - 40;
+    int top = direct_book(p) ? PANEL_Y : PANEL_Y - 40;
     int step = (PANEL_TOP - top - needed - 26) / 7;
     if (step < 18)
         return PANEL_Y; /* An exceptionally long description needs the entire column. */
@@ -22308,6 +23413,16 @@ static int inventory_tip_top(const Player *p, int x, int width, const TipLine *t
     draw_frame(x, top, width, h, COL(R_GOLD, 9));
     career_attributes(p, x + 6, top + 6, width - 12, step);
     return top + h + 6;
+}
+
+static int direct_trade(const Player *p)
+{
+#ifdef D2_TOUCH
+    return !s_demo && s_num_local==1 && p==&s_pl[s_local[0]] && !input_num_pads() && trade_view(p);
+#else
+    (void)p;
+    return 0;
+#endif
 }
 
 static void draw_inventory(const Player *p)
@@ -22325,7 +23440,8 @@ static void draw_inventory(const Player *p)
     }
     if (!inventory_attributes_visible(p))
         item_tip_center(p, &tip_x, &tip_width);
-    if (shop)
+    if (direct_trade(p)) { /* touch toolbar */ }
+    else if (shop)
         draw_panel_header(p, p->shop_selling ? "Vender" : "Inventario",
                           p->gambling       ? ""
                           : p->shop_selling ? "A: Move   X: Sell   RB: Drop   Start: Shop"
@@ -22610,17 +23726,35 @@ static void item_rect(const Player *p, const Item *it, int *x, int *y, int *w, i
 static const char *const k_attr_keys[4] = { "strchrstr", "strchrdex", "strchrvit", "strchreng" };
 static const int k_attr_y[4] = { 83, 145, 231, 292 };
 
+static int direct_panel(const Player *p)
+{
+#ifdef D2_TOUCH
+    return s_num_local==1 && p==&s_pl[s_local[0]] && !input_num_pads() &&
+           !s_demo && p->inv_open && !p->assigning && !p->reading &&
+           !p->wp_open && p->dialog_npc<0 &&
+           (p->inv_page==PAGE_STATS || p->inv_page==PAGE_SKILLS);
+#else
+    (void)p;
+    return 0;
+#endif
+}
+
+static int learn_top, learn_id=-1, learn_width;
+static int learn_left(int width) { return PANEL_W+4+(width>188?(width-188)/2:0); }
+
 static void draw_stats_page(const Player *p)
 {
     const CharClass *c = &s_classes[p->cls];
     int px = 0, py = PANEL_Y;
     int active = p->inv_page == PAGE_STATS;
     char text[64];
-    draw_panel_header_at(px, "Personaje", active ? "A: Add point   Right: Skills   Y: Buttons" : "Left edge: Attributes");
+    if (!direct_panel(p)) draw_panel_header_at(px, "Personaje", active ? "A: Add point   Right: Skills   Y: Buttons" : "Left edge: Attributes");
     ui_grid("panel/invchar6", 0, 4, 2, px, py);
     const uint8_t white = COL(R_GRAY, 15), gold = COL(R_GOLD, 14);
 
-    text_in(px + 10, py + 9, 171, 15, p->name[0] ? p->name : s_classes[p->cls].title, 2, gold);
+    char titled[128];
+    player_display_name(p,titled,sizeof titled);
+    text_in(px + 10, py + 9, 171, 15, titled, 2, gold);
     text_in(px + 194, py + 9, 116, 15, str_get(s_classes[p->cls].name), 2, gold);
     text_in(px + 9, py + 31, 45, 12, str_get("strchrlvl"), 1, white);
     snprintf(text, sizeof text, "%d", p->level_num);
@@ -22641,7 +23775,7 @@ static void draw_stats_page(const Player *p)
         text_in(px + 75, y, 40, 17, text, 2, white);
         if (p->stat_points > 0) {
             ui_frame("panel/levelsocket", 0, px + 122, y - 9);
-            ui_frame("panel/level", active && a == p->stat_sel ? 1 : 0, px + 125, y - 7);
+            ui_frame("panel/level", direct_panel(p) || (active && a == p->stat_sel) ? 1 : 0, px + 125, y - 7);
         }
         if (active && a == p->stat_sel)
             draw_frame(px + 8, y - 4, 112, 25, COL(R_GOLD, (s_ticks / 6) % 2 ? 15 : 11));
@@ -22717,9 +23851,10 @@ static void preload_ui(void)
     for (unsigned k = 0; k < sizeof k_panels / sizeof k_panels[0]; k++)
         ui_preload(k_panels[k]);
     skill_icons_load(ICONS_GENERIC, 0);
-    for (int i = 0; i < s_num_players; i++) {
-        ui_preload(tree_file(s_pl[i].cls));
-        skill_icons_load(s_pl[i].cls, 0);
+    for (int i = 0; i < s_num_local; i++) {
+        int cls = s_pl[s_local[i]].cls;
+        ui_preload(tree_file(cls));
+        skill_icons_load(cls, 0);
     }
     for (unsigned k = 0; k < sizeof k_merc_act / sizeof k_merc_act[0]; k++)
         ui_preload(k_merc_act[k].icon);
@@ -22839,11 +23974,12 @@ static void draw_assign_box(const Player *p, int what)
 static void draw_buttons_page(const Player *p)
 {
     int px = panel_x(p), py = PANEL_Y;
-    draw_panel_header(p, "Botones", p->btn_pick ? "Cruceta: elegir   A: ponerla   B: volver"
+    if (!direct_book(p)) draw_panel_header(p, "Botones", p->btn_pick ? "Cruceta: elegir   A: ponerla   B: volver"
                                                : "A: Change   Y: Next   B: Close");
     ui_box(px, py, PANEL_W, 432);
     draw_assignment_banks(p, px, py + 18, PANEL_W, p->btn_sel);
     if (!p->btn_pick) {
+        if (direct_book(p)) { text_in(px+5,py+260,PANEL_W-10,52,tr("Tap a slot to assign a skill"),2,TIP_GOLD); return; }
         font_draw_centered(px + PANEL_W / 2, py + 260, "Elegí un botón y apretá A", 2, COL(R_STONE, 13));
         font_draw_centered(px + PANEL_W / 2, py + 284, "para cambiar lo que hace.", 2, COL(R_STONE, 13));
         font_draw_centered(px + PANEL_W / 2, py + 316, "También desde el árbol de", 1, COL(R_STONE, 12));
@@ -23102,7 +24238,7 @@ static void draw_skill_tree(const Player *p)
 {
     int px = panel_x(p), py = PANEL_Y;
     int n = skills_count(p->cls);
-    draw_panel_header(p, "Habilidades", p->inv_page == PAGE_STATS ? "Right: Skills" :
+    if (!direct_panel(p)) draw_panel_header(p, "Habilidades", p->inv_page == PAGE_STATS ? "Right: Skills" :
                       p->assigning ? "Cruceta: elegir el botón   A: poner   B: cancelar" :
                       "A: Learn   X: Assign   Y: Buttons   B: Close");
     if (n == 0)
@@ -23181,7 +24317,8 @@ static void draw_skill_tree(const Player *p)
 
     int tip_width = px - PANEL_W - 8;
     ui_dark_box(PANEL_W + 4, PANEL_Y - 40, tip_width, 38);
-    text_in(PANEL_W + 4, PANEL_Y - 36, tip_width, 32, "LB / RB: Skill tabs", 2, COL(R_GOLD, 15));
+    if (direct_panel(p)) learn_id=-1;
+    else text_in(PANEL_W + 4, PANEL_Y - 36, tip_width, 32, "LB / RB: Skill tabs", 2, COL(R_GOLD, 15));
     if (p->inv_page == PAGE_STATS) {
         draw_attribute_details(p, PANEL_W + 4, tip_width);
         return;
@@ -23195,7 +24332,22 @@ static void draw_skill_tree(const Player *p)
     TipLine tip[TIP_MAX];
     int k = skill_tip(p, sel, tip);
     int tip_y = PANEL_Y + 4;
-    fixed_item_tip(tip, k, PANEL_W + 4, tip_y, tip_width, PANEL_TOP - tip_y - 4);
+    char why[64];
+    if (direct_panel(p) && can_learn(p,sel,why,sizeof why)) {
+        TipLine lines[TIP_MAX*3];
+        int tw,th;
+        int count=layout_tip(tip,k,lines,tip_width-16,PANEL_TOP-tip_y-64);
+        tip_size(lines,count,&tw,&th);
+        tip_box(lines,count,PANEL_W+4,tip_y,tip_width,th);
+        learn_top=tip_y+th+2;
+        learn_id=sel;
+        learn_width=tip_width<188?tip_width:188;
+        int left=learn_left(tip_width);
+        ui_dark_box(left,learn_top,learn_width,58);
+        draw_frame(left,learn_top,learn_width,58,COL(R_GOLD,11));
+        ui_frame_scaled("panel/level",1,left+10,learn_top+7,44,44,LIGHT_LEVELS-1);
+        text_in(left+57,learn_top,learn_width-64,58,"Learn",2,COL(R_GOLD,15));
+    } else fixed_item_tip(tip, k, PANEL_W + 4, tip_y, tip_width, PANEL_TOP - tip_y - 4);
 }
 
 static void stats_tick(Player *p, const PlayerInput *pi)
@@ -23535,17 +24687,22 @@ static void draw_shop_panel(Player *p)
 {
     int px = shop_px(p), py = PANEL_Y, x0, x1, tab = p->shop_selling ? SHOP_SELL : p->shop_tab;
     half_range(p, &x0, &x1);
-    draw_panel_header_at(px, units_display_name(p->dialog_npc),
+    if (!direct_trade(p)) draw_panel_header_at(px, units_display_name(p->dialog_npc),
                          p->gambling       ? "A: apostar   B: volver"
                          : p->shop_selling ? "LB: solapas   B: volver"
                          : p->held.type    ? "X: Sell held item   Start: Inventory"
                                            : "A: Buy to hand   X: Buy to bag   B: Back");
     ui_grid("panel/buysell", 0, 4, 2, px, py);
     if (!p->gambling && vendor_repairs(units_id(p->dialog_npc))) {
-        const uint8_t gold = COL(R_GOLD, 15);
-        fb_fill_rect(px + 233, py + 38, 13, 6, gold);
-        fb_fill_rect(px + 238, py + 44, 3, 10, gold);
-        font_draw(px + 250, py + 37, "Y: Repair", 2, gold);
+        if (direct_trade(p)) {
+            ui_frame("panel/buysellbtn",6,px+SMITH_ONE_X,py+SMITH_Y);
+            ui_frame("panel/buysellbtn",18,px+SMITH_ALL_X,py+SMITH_Y);
+        } else {
+            const uint8_t gold = COL(R_GOLD, 15);
+            fb_fill_rect(px + 233, py + 38, 13, 6, gold);
+            fb_fill_rect(px + 238, py + 44, 3, 10, gold);
+            font_draw(px + 250, py + 37, "Y: Repair", 2, gold);
+        }
     }
     if (p->gambling) {
         ui_frame("panel/buyselltabs", 0, px + 1, py + 1);
@@ -23639,8 +24796,8 @@ static void draw_repair(const Player *p)
         w = 600;
     int x = (x0 + x1 - w) / 2, y = 52;
     ui_dark_box(x, y, w, 375);
-    font_draw_centered(x + w / 2, y + 14, "Repair", 3, TIP_GOLD);
-    font_draw_centered(x + w / 2, y + 47, "A: Repair item   X: Equipped   Y: All   B: Back", 2, TIP_WHITE);
+    font_draw_centered(x + w / 2, y + 14, tr(direct_trade(p) && p->repair_confirm==2 ? "Repair All" : "Repair"), 3, TIP_GOLD);
+    if (!direct_trade(p)) font_draw_centered(x + w / 2, y + 47, "A: Repair item   X: Equipped   Y: All   B: Back", 2, TIP_WHITE);
     int list[SLOT_COUNT + BAG_MAX], count = repair_list(p, list);
     if (!count) {
         font_draw_centered(x + w / 2, y + 100, "Nothing to repair", 2, TIP_WHITE);
@@ -23659,7 +24816,7 @@ static void draw_repair(const Player *p)
     char info[112];
     if (p->repair_confirm) {
         int total = repair_total(p, list, count, p->repair_confirm);
-        snprintf(info, sizeof info, "%d gold   A: Confirm   B: Cancel", total);
+        snprintf(info, sizeof info, direct_trade(p) ? "%d gold" : "%d gold   A: Confirm   B: Cancel", total);
     } else {
         snprintf(info, sizeof info, "Gold: %d", p->gold);
     }
@@ -24348,6 +25505,71 @@ static void merc_page_tick(Player *p, const PlayerInput *pi)
 /* El panel de la mercenaria del original: su equipo, vida, nivel, fuerza,
    destreza, daño, defensa y resistencias; con la lista de la mochila
    encima cuando se elige qué ponerle */
+static void book_command(Player *p,int cmd)
+{
+    if (!book_open(p)) return;
+    if (cmd>=BOOK_NAV && cmd<BOOK_NAV+6) {
+        static const int pages[]={PAGE_INVENTORY,PAGE_SKILLS,PAGE_BUTTONS,PAGE_QUESTS,PAGE_MERC,-1};
+        int page=pages[cmd-BOOK_NAV];
+        if (page==PAGE_MERC && !p->merc_name) return;
+        if (p->reading) {
+            reading_tick(p,&(PlayerInput){.back=1});
+            if (page<0) return;
+        }
+        if (page==p->inv_page) return;
+        if (p->inv_page==PAGE_QUESTS) quest_log_seen(p);
+        if (p->held.type) inventory_stow(p);
+        p->btn_pick=p->merc_pick=0;
+        if (page<0) inventory_close(p);
+        else {
+            p->inv_page=page;
+            if (page==PAGE_QUESTS) p->qlog_act=0;
+        }
+        return;
+    }
+    if (p->reading) return;
+    if (p->inv_page==PAGE_QUESTS) {
+        if (cmd>=BOOK_ACT && cmd<BOOK_ACT+QUEST_ACTS && quest_act_reached(p,cmd-BOOK_ACT+1)) {
+            p->qlog_act=cmd-BOOK_ACT+1;
+            p->qlog_sel=0;
+        } else if (p->qlog_act>=1 && p->qlog_act<=QUEST_ACTS &&
+                   cmd>=BOOK_QUEST && cmd<BOOK_QUEST+quest_slots(p->qlog_act))
+            p->qlog_sel=cmd-BOOK_QUEST;
+    } else if (p->inv_page==PAGE_BUTTONS) {
+        if (cmd>=BOOK_SLOT && cmd<BOOK_SLOT+2*NUM_BUTTONS) {
+            p->btn_sel=cmd-BOOK_SLOT;
+            p->btn_pick=0;
+            buttons_tick(p,&(PlayerInput){.action=1});
+        } else if (p->btn_pick && cmd>=BOOK_BIND && cmd<BOOK_BIND+64) {
+            int cand[64];
+            if (cmd-BOOK_BIND>=button_candidates(p,cand,64)) return;
+            p->btn_list_sel=cmd-BOOK_BIND;
+            buttons_tick(p,&(PlayerInput){.action=1});
+        }
+    } else if (p->inv_page==PAGE_MERC && p->merc_name) {
+        if (cmd>=BOOK_MERC && cmd<BOOK_MERC+MERC_SLOTS) {
+            p->merc_sel=cmd-BOOK_MERC;
+            p->merc_pick=0;
+            merc_page_tick(p,&(PlayerInput){.action=1});
+        } else if (cmd>=BOOK_GEAR && cmd<BOOK_GEAR+BAG_CELLS) {
+            int cell=cmd-BOOK_GEAR, bag=bag_at(p,cell%BAG_W,cell/BAG_W);
+            if (bag<0) return;
+            for (int i=0;i<MERC_SLOTS;i++) {
+                int sl=(p->merc_sel+i)%MERC_SLOTS, list[BAG_MAX];
+                if (sl<0 || (sl==MSLOT_SHIELD && s_hire_type[p->merc_type].act!=3)) continue;
+                int count=merc_candidates(p,sl,list);
+                for (int k=0;k<count;k++) if (list[k]==bag) {
+                    p->merc_sel=sl;
+                    p->merc_pick=0;
+                    merc_page_tick(p,&(PlayerInput){.action=1});
+                    if (p->merc_pick) p->pick_sel=k;
+                    return;
+                }
+            }
+        }
+    }
+}
+
 static void draw_merc_page(const Player *p)
 {
     int px = panel_x(p), py = PANEL_Y;
@@ -24359,7 +25581,7 @@ static void draw_merc_page(const Player *p)
     const Item *equipped = &p->merc_equip[slot];
     char text[96];
     snprintf(text, sizeof text, "%s: %s", MERC_ACT(p->merc_type).title, merc_name_of(p->merc_type, p->merc_name));
-    draw_panel_header(p, text, p->merc_pick ? "Up / Down: Compare   A: Equip   B: Back"
+    if (!direct_book(p)) draw_panel_header(p, text, p->merc_pick ? "Up / Down: Compare   A: Equip   B: Back"
                                             : "A: Choose gear   X: Remove   Y: Quests");
     ui_grid("panel/npcinv", 0, 4, 2, px, py);
     MercStats ms;
@@ -24441,7 +25663,7 @@ static void draw_merc_page(const Player *p)
             if (i == selected)
                 draw_frame(ix, iy, sw, sh, gold);
         }
-        tip_y = by + bh + 12;
+        tip_y = by + bh + (direct_book(p) ? 54 : 12);
     } else if (!equipped->type && selected < 0) {
         tip_y = py + 408;
     }
@@ -24485,7 +25707,7 @@ static void draw_panel_page(const Player *p)
     if (p->inv_page == PAGE_SKILLS || p->inv_page == PAGE_STATS) {
         draw_stats_page(p);
         draw_skill_tree(p);
-        if (!p->assigning && !input_mapping_view_keyboard()) {
+        if (!direct_panel(p) && !p->assigning && !input_mapping_view_keyboard()) {
             int xbox = input_mapping_style() == PAD_XBOX;
             for (int right = 0; right < 2; ++right) {
                 int x = right ? panel_x(p) + PANEL_W - 44 : 6;
@@ -24495,7 +25717,7 @@ static void draw_panel_page(const Player *p)
             }
         }
         int focus_x = p->inv_page == PAGE_SKILLS ? panel_x(p) : 0;
-        draw_frame(focus_x, PANEL_Y - 40, PANEL_W, 38, COL(R_GOLD, 15));
+        if (!direct_panel(p)) draw_frame(focus_x, PANEL_Y - 40, PANEL_W, 38, COL(R_GOLD, 15));
         if (p->assigning) {
             int sel = p->tree_sel >= 0 && p->tree_sel < skills_count(p->cls) ? p->tree_sel : 0;
             draw_assign_box(p, sel);
@@ -25243,7 +26465,9 @@ static void draw_darkness_body(float cam_x, float cam_y, const float *sx, const 
         if (l <= 0)
             continue;
         float msx, msy;
-        iso_to_screen(mi->x, mi->y, &msx, &msy);
+        float mx, my;
+        missiles_position(i, s_overlay_alpha, &mx, &my);
+        iso_to_screen(mx, my, &msx, &msy);
         int x = SCREEN_W / 2 + (int)lroundf(msx - cam_x), y = SCREEN_H / 2 + (int)lroundf(msy - cam_y) - 20 - (int)mi->z;
         int r = l * LIGHT_PX_PER_UNIT;
         if (x < -r || x > SCREEN_W + r || y < -r || y > SCREEN_H + r) /* (no llega a la pantalla: no ocupa lugar) */
@@ -25254,7 +26478,7 @@ static void draw_darkness_body(float cam_x, float cam_y, const float *sx, const 
         n++;
     }
     float ox[MAX_LIGHTS], oy[MAX_LIGHTS];
-    int orad[MAX_LIGHTS], no = overlays_lights(ox, oy, orad, MAX_LIGHTS - n, overlay_pos);
+    int orad[MAX_LIGHTS], no = overlays_lights(ox, oy, orad, NULL, MAX_LIGHTS - n, overlay_pos);
     for (int k = 0; k < no; k++) {
         float osx, osy;
         iso_to_screen(ox[k], oy[k], &osx, &osy);
@@ -25270,7 +26494,9 @@ static void draw_darkness(float cam_x, float cam_y, const float *sx, const float
 {
     double t0 = wall_ms();
     draw_darkness_body(cam_x, cam_y, sx, sy, owner);
-    s_part_ms[1] += wall_ms() - t0;
+    double elapsed = wall_ms() - t0;
+    s_part_ms[1] += elapsed;
+    if (s_mem_enabled) s_dark_setup_ms += elapsed;
 }
 
 /* VER RENDIMIENTO: arriba al medio, lo que midió main en el último segundo.
@@ -25743,13 +26969,14 @@ static void draw_pause(void)
         [PAUSE_SUBTITLES] = "SUBTITLES",
         [PAUSE_SETTINGS] = "SETTINGS", [PAUSE_SOUND] = "SOUND", [PAUSE_INTERFACE] = "MAP AND INTERFACE",
         [PAUSE_RUN] = "CORRER SIEMPRE", [PAUSE_POS] = "VER POSICIÓN", [PAUSE_PERF] = "PERFORMANCE DISPLAY",
+        [PAUSE_FIXED_SPLIT] = "ALWAYS SPLIT",
         [PAUSE_BATTERY] = "BATTERY",
         [PAUSE_RUN_SWITCH] = "RUN BUTTON",
         [PAUSE_HOSTILITY] = "PvP hostility",
         [PAUSE_WALK_SPEED] = "VELOCIDAD AL CAMINAR", [PAUSE_RUN_SPEED] = "VELOCIDAD AL CORRER",
         [PAUSE_NO_STAMINA] = "UNLIMITED STAMINA", [PAUSE_IDENTIFICATION] = "SIN IDENTIFICACIÓN",
         [PAUSE_COLOR16] = "COLOR 16 BITS", [PAUSE_GRAPHICS] = "VIDEO",
-        [PAUSE_SCALING] = "SCALING",
+        [PAUSE_SCALING] = "SCALING", [PAUSE_ATMOSPHERE] = "ATMOSPHERE",
         [PAUSE_SCANLINES] = "SCANLINES", [PAUSE_CURVATURE] = "CRT CURVATURE",
         [PAUSE_CRT_FILL] = "FILL CRT FRAME", [PAUSE_BRIGHTNESS] = "BRIGHTNESS",
         [PAUSE_COLOR_FILTER] = "COLOR CONTRAST", [PAUSE_GRAPHICS_RESET] = "RESET FILTERS",
@@ -25757,6 +26984,7 @@ static void draw_pause(void)
         [PAUSE_SKILL_SWITCH] = "SKILL SLOT SWITCH",
         [PAUSE_LOOT_TEXT] = "LOOT LABEL SIZE", [PAUSE_TOOLTIP_SIZE] = "TOOLTIP SIZE",
         [PAUSE_COMBAT_LOOT] = "HIDE LOOT IN COMBAT",
+        [PAUSE_MAP_STYLE] = "MAP STYLE", [PAUSE_MAP_ENEMIES] = "ENEMY MARKERS",
         [PAUSE_MAP_SIZE] = "TAMAÑO DEL MAPA", [PAUSE_MAP_PALETTE] = "ALTERNATE MAP COLORS",
         [PAUSE_FULL_MAP_SIZE] = "FULL MAP SIZE",
         [PAUSE_PERSONAL_TEXT] = "PERSONAL TEXT SIZE", [PAUSE_PERSONAL_MAP] = "PERSONAL MINIMAP SIZE",
@@ -25839,13 +27067,18 @@ static void draw_pause(void)
     snprintf(values[PAUSE_CUES], sizeof values[0], "< %s >", tr(profile->cues ? "ON" : "OFF"));
     snprintf(values[PAUSE_SHOW_SOCKETED], sizeof values[0], "< %s >", tr(profile->show_socketed ? "ON" : "OFF"));
     snprintf(values[PAUSE_COMBAT_LOOT], sizeof values[0], "< %s >", profile->combat ? tr("SÍ") : tr("NO"));
+    snprintf(values[PAUSE_MAP_STYLE], sizeof values[0], "< %s >", tr(s_map_simple || (map_checked && !map_rules) ? "Simplified" : "Detailed"));
+    snprintf(values[PAUSE_MAP_ENEMIES], sizeof values[0], "< %s >", tr(s_map_enemies == MAP_ALL ? "All enemies" : s_map_enemies == MAP_ELITES ? "Elites" : "OFF"));
     snprintf(values[PAUSE_MAP_PALETTE], sizeof values[0], "< %s >", s_map_palette ? tr("SÍ") : tr("NO"));
     snprintf(values[PAUSE_POS], sizeof values[0], "< %s >", s_show_pos ? tr("SÍ") : tr("NO"));
     static const char *const perf_options[PERF_COUNT] = { "OFF", "Full", "Compact" };
+    snprintf(values[PAUSE_FIXED_SPLIT], sizeof values[0], "< %s >", tr(s_fixed_split ? "ON" : "OFF"));
     snprintf(values[PAUSE_BATTERY], sizeof values[0], "< %s >", tr(video_battery_visible() ? "ON" : "OFF"));
     snprintf(values[PAUSE_PERF], sizeof values[0], "< %s >", tr(perf_options[s_show_perf]));
     snprintf(values[PAUSE_COLOR16], sizeof values[0], "< %s >", (s_color16 < 0 ? video_is_565() : s_color16) ? tr("SÍ") : tr("NO"));
     static const char *const modes[SCALE_COUNT] = { "Sharp", "Pixel Perfect", "Smooth" };
+    static const char *const profiles[] = { "RENDIMIENTO", "Classic", "Enhanced" };
+    snprintf(values[PAUSE_ATMOSPHERE], sizeof values[0], "< %s >", tr(profiles[s_atmosphere]));
     snprintf(values[PAUSE_SCALING], sizeof values[0], "< %s >", tr(modes[s_scaling]));
     snprintf(values[PAUSE_SCANLINES], sizeof values[0], "< %d%% >", s_scanlines);
     snprintf(values[PAUSE_CURVATURE], sizeof values[0], "< %d%% >", s_curvature);
@@ -25909,10 +27142,12 @@ static void draw_pause(void)
         [PAUSE_RUN] = "Run by default.",
         [PAUSE_RUN_SWITCH] = "Hold to change pace temporarily, or press once to switch between walking and running.",
         [PAUSE_POS] = "Show your coordinates.",
+        [PAUSE_FIXED_SPLIT] = "Keep a separate view for each local player, even when close together.",
         [PAUSE_BATTERY] = "Show the battery icon and percentage.",
         [PAUSE_PERF] = "Compact shows FPS and logic time in the corner. Full shows detailed timings.",
         [PAUSE_COLOR16] = "Use 16-bit color output.",
         [PAUSE_GRAPHICS] = "Adjust display filters, brightness and color output.",
+        [PAUSE_ATMOSPHERE] = "Local lighting, shadows and weather. Performance uses the previous effects.",
         [PAUSE_SCALING] = "For square pixels in Pixel Perfect, set CRT curvature to zero.",
         [PAUSE_SCANLINES] = "Adjust scanline strength. 100% matches the previous CRT filter.",
         [PAUSE_CURVATURE] = "Adjust screen curvature on supported accelerated renderers.",
@@ -25927,6 +27162,8 @@ static void draw_pause(void)
         [PAUSE_TOOLTIP_SIZE] = "Change the size of text in item and skill details.",
         [PAUSE_COMBAT_LOOT] = "Hide loot indicators while under attack. Items can still be picked up.",
         [PAUSE_MAP_SIZE] = "Change the size of the corner map.",
+        [PAUSE_MAP_STYLE] = "Use detailed symbols or simple outlines on both maps.",
+        [PAUSE_MAP_ENEMIES] = "Show nearby enemies, only elites and bosses, or none.",
         [PAUSE_MAP_PALETTE] = "Switch the minimap colors.",
         [PAUSE_GAMEPLAY] = "Open settings that affect the game world. The host sets these in multiplayer.",
         [PAUSE_WALK_SPEED] = "Change walking speed for players and monsters.",
@@ -25968,11 +27205,18 @@ static void draw_pause(void)
         if (s_pause->pause_sel == PAUSE_RECORD) {
             switch (record_state) {
                 case RECORD_ACTIVE: description = "Press A to stop and save the clip."; break;
+#ifdef __ANDROID__
+                case RECORD_FINISHING: description = "SAVING RECORDING"; break;
+                case RECORD_SAVED: description = "MP4 saved in Movies/Sanctuary Unbound."; break;
+                case RECORD_LIMIT: description = "50 MB limit reached. MP4 saved in Movies/Sanctuary Unbound."; break;
+                case RECORD_FAILED: description = "Cannot save MP4. Check device codecs and free space."; break;
+#else
                 case RECORD_FINISHING: description = "Finishing the MP4. The clip will appear in recordings."; break;
                 case RECORD_SAVED: description = "MP4 saved in recordings. Press A to record another clip."; break;
                 case RECORD_LIMIT: description = "The size limit was reached. The MP4 was saved in recordings."; break;
-                case RECORD_SLOW: description = "Recording stopped early because the encoder fell behind. The MP4 was saved."; break;
                 case RECORD_FAILED: description = "Recording could not be saved. Check FFmpeg and available storage."; break;
+#endif
+                case RECORD_SLOW: description = "Recording stopped early because the encoder fell behind. The MP4 was saved."; break;
             }
         }
         if (s_pause->pause_sel == PAUSE_SCREENSHOT && s_screenshot_status == SCREENSHOT_SAVED)
@@ -26270,6 +27514,7 @@ static void outdoor_light(float cx,float cy,const float *sx,const float *sy,floa
         if(x<SCREEN_W)fb_shade_rect(x,y,SCREEN_W-x,1,31-depth);
     }
     if (shower<=0 || roof_hidden(&s_roof_hide[s_local[0]],(int)s_pl[s_local[0]].x/TILE_SUB,(int)s_pl[s_local[0]].y/TILE_SUB)) return;
+    double rain_start = s_mem_enabled ? wall_ms() : 0;
     int drops=(int)(SCREEN_W*SCREEN_H/5600.f*shower);
     for(int i=0;i<drops;i++){
         unsigned h=(i+1u)*2654435761u;
@@ -26281,9 +27526,25 @@ static void outdoor_light(float cx,float cy,const float *sx,const float *sy,floa
         y=SCREEN_H-(y+SCREEN_H+16)%(SCREEN_H+16);
         fb_soft_line(x,y,x-2,y+7+(i&3),COL(R_GRAY,14),BLEND_25);
     }
+    if (s_mem_enabled && drops) {
+        s_rain_ms += wall_ms() - rain_start;
+        ++s_wet_frames;
+    }
 }
 
+#include "atmosphere.inc"
+
+static void render_act(float alpha, CameraOrigin origin);
 static void render_frame(float alpha, CameraOrigin origin)
+{
+    int saved = game_act_slot;
+    game_act_slot = player_world[s_local[0]];
+    unsigned away = hide_other_worlds();
+    render_act(alpha, origin);
+    restore_other_worlds(away);
+    game_act_slot = saved;
+}
+static void render_act(float alpha, CameraOrigin origin)
 {
     fb_frame_begin();
     clip_reset();
@@ -26313,11 +27574,29 @@ static void render_frame(float alpha, CameraOrigin origin)
         cx += fmaxf(-mx, fminf(mx, (origin.x - cx) * origin.weight));
         cy += fmaxf(-my, fminf(my, (origin.y - cy) * origin.weight));
     }
+    /* Whole-pixel movement only, scoped to nearby boss events in Enhanced. */
+    if (s_camera_shake && s_atmosphere==FX_ENHANCED && !p->inv_open && !s_pause->paused &&
+        !s_local_pause[local_slot(p)>=0?local_slot(p):0].paused) {
+        for (int j=0;j<BFX_MAX;j++) {
+            const BossFx *fx=&s_bfx[j];
+            if (fx->kind!=BFX_ANDY && fx->kind!=BFX_RAVEN) continue;
+            float dx=fx->x-p->x,dy=fx->y-p->y,t=fx->age+alpha;
+            if (t>=14 || dx*dx+dy*dy>900) continue;
+            float amp=(1.f-t/14.f)*(1.f-(dx*dx+dy*dy)/900.f);
+            cx+=roundf(1.5f*amp*sinf(t*1.6f));
+            cy+=roundf(2.f*amp*sinf(t*2.15f));
+            break;
+        }
+    }
+    cx=roundf(cx); cy=roundf(cy);
     int viewer = solo ? lead : -1;
     s_overlay_alpha = alpha; /* Anchor overlays to the same interpolated feet as the sprites. */
     render_world(cx, cy, alpha);
-    outdoor_light(cx,cy,sx,sy,alpha);
-    draw_darkness(cx, cy, sx, sy, viewer);
+    double start_fx = s_mem_enabled ? wall_ms() : 0, prior_rain = s_rain_ms;
+    if (s_atmosphere == FX_FAST) outdoor_light(cx,cy,sx,sy,alpha);
+    else atmosphere_draw(cx,cy,sx,sy,alpha);
+    if (s_mem_enabled) s_outdoor_ms += wall_ms() - start_fx - (s_rain_ms - prior_rain);
+    if (s_atmosphere == FX_FAST) draw_darkness(cx, cy, sx, sy, viewer);
     PART2(0, bossfx_shade(cx, cy, alpha, lead); overlays_draw(cx, cy, overlay_pos));
     draw_coll_debug(cx, cy);
     PART2(1, draw_item_labels(cx, cy, viewer));
@@ -26393,12 +27672,14 @@ static int group_needs_split(const ViewGroup *group, const int *local, float alp
         return 0;
     float left = INFINITY, right = -INFINITY, top = INFINITY, bottom = -INFINITY;
     const Player *first = &s_pl[local[group->slots[0]]];
-    int zone = zone_at(first->x, first->y), menu = 0, separate = 0;
+    int previous = game_act_slot;
+    game_act_slot = player_world[local[group->slots[0]]];
+    int zone = zone_at(first->x, first->y), menu = 0, separate = s_fixed_split && !s_demo;
     for (int k = 0; k < group->count; k++) {
         int seat = group->slots[k];
         const Player *p = &s_pl[local[seat]];
         /* Adjacent outdoor levels can still share a camera across a boundary. */
-        separate |= zone_at(p->x, p->y) != zone;
+        separate |= p->act != first->act || zone_at(p->x, p->y) != zone;
         menu |= s_local_pause[seat].paused || p->inv_open || p->wp_open || p->stash_name_tab ||
                 p->dialog_npc >= 0 || p->reading || p->chat_open;
         float px, py, x, y;
@@ -26409,6 +27690,7 @@ static int group_needs_split(const ViewGroup *group, const int *local, float alp
         top = fminf(top, y);
         bottom = fmaxf(bottom, y);
     }
+    game_act_slot = previous;
     if (!split_update(gate, now, (right-left)/width, (bottom-top)/height, menu, separate))
         return 0;
     float t = gate->progress;
@@ -26612,6 +27894,8 @@ int game_check_camera(void)
         return 0;
     float x = s_pl[0].x, y = s_pl[0].y;
     double now = 0;
+    int previous_split = s_fixed_split;
+    s_fixed_split = 0;
     for (int step = 0; step < 85; step++) {
         /* One brief excursion, then two separated pairs, then the buffer band. */
         float gap = step < 3 || (step >= 6 && step < 24) ? .68f : step < 28 ? .48f : 0;
@@ -26635,6 +27919,46 @@ int game_check_camera(void)
                     step, split, a, b, s_split.root.progress);
             return 0;
         }
+    }
+    /* All players are together. Check fixed panes as local seats leave and return. */
+    s_fixed_split = 1;
+    unsigned previous_leave = s_local_leave_requested;
+    int ok = 1;
+    for (int count = 4; count >= 1; --count) {
+        s_local_leave_requested = 15u & ~((1u << count) - 1);
+        render_local_groups(1, now);
+        now += 40;
+        for (int k = 0; k < count; ++k) {
+            s_pause = &s_local_pause[k];
+            s_pause->local_slot = k;
+            int *pane = s_seat_view[k];
+            int half_height = count == 4 || (count == 3 && k != 0);
+            if (can_set_fixed_split() != (k == 0 && count > 1) ||
+                pane[2] != SCREEN_W / (count > 1 ? 2 : 1) ||
+                pane[3] != SCREEN_H / (half_height ? 2 : 1)) ok = 0;
+            int net = s_net_local, host = s_net_host;
+            int page = s_pause->settings_page;
+            s_pause->settings_page = PAUSE_INTERFACE;
+            s_net_local = 1;
+            s_net_host = 0;
+            if (pause_row_visible(PAUSE_FIXED_SPLIT) != (k == 0 && count > 1)) ok = 0;
+            s_local_leave_requested |= 1u;
+            if (pause_row_visible(PAUSE_FIXED_SPLIT) != (k == 1 && count > 2)) ok = 0;
+            s_local_leave_requested &= ~1u;
+            s_pause->settings_page = page;
+            s_net_local = net;
+            s_net_host = host;
+            s_pause = &s_main_pause;
+        }
+    }
+    s_local_leave_requested = previous_leave;
+    render_local_groups(1, now);
+    s_fixed_split = 0;
+    for (int i = 1; i <= 20; ++i) render_local_groups(1, now + i * 40);
+    s_fixed_split = previous_split;
+    if (!ok || s_seat_view[0][2] != SCREEN_W) {
+        fprintf(stderr, "Fixed split camera or local player permissions failed.\n");
+        return 0;
     }
     return 1;
 }
@@ -26667,7 +27991,8 @@ static void draw_local_join(void)
     font_draw_centered(cx, y + 24, title, font_fit(title, 3, width - 36), COL(R_GOLD, 15));
     if (s_join_selection) {
         game_draw_slot_hero(s_join_selection, cx, y + height / 2 + 20, (int)(SDL_GetTicks() / 50));
-        const char *name = s_join_info.name[0] ? s_join_info.name : game_class_name(s_join_info.cls);
+        char name[128];
+        game_display_name(name,sizeof name,s_join_info.name,s_join_info.cls,s_join_info.hardcore,s_join_info.honor);
         font_draw_centered(cx, y + height - 80, name, font_fit(name, 3, width - 32), COL(R_GOLD, 15));
     } else {
         const char *notice = "NO CHARACTERS AVAILABLE";
@@ -26677,6 +28002,9 @@ static void draw_local_join(void)
     font_draw_centered(cx, y + height - 46, help, font_fit(help, 2, width - 32), COL(R_GOLD, 12));
 }
 
+#ifdef D2_ATMOS_TEST
+#include "atmosphere_log.inc"
+#endif
 void game_render(float alpha)
 {
     double t0 = wall_ms();
@@ -26709,6 +28037,10 @@ void game_render(float alpha)
     draw_local_join();
     s_part_ms[3] += wall_ms() - t0;
     s_part_frames++;
+    if (s_mem_enabled) {
+        ++s_mem_frames;
+        if (SDL_GetTicks() - s_mem_last >= 30000u) mem_report("playing");
+    }
 }
 
 #ifdef D2_TOUCH

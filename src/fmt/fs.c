@@ -17,6 +17,15 @@
 #endif
 
 static char s_root[512] = ".";
+enum { DATA_STANDARD, DATA_LOD_ARCHIVE, DATA_LOD_DIRECTORY, DATA_INVALID };
+static int s_source;
+
+int fs_classic_lod(void)
+{
+    return s_source==DATA_LOD_ARCHIVE || s_source==DATA_LOD_DIRECTORY;
+}
+
+int fs_data_valid(void) { return s_source!=DATA_INVALID; }
 
 struct FsStream {
     FILE *file;
@@ -190,11 +199,62 @@ static int web_local(const char *key) /* ¿lo escribió el juego? (en el sistema
 }
 #endif
 
+#ifndef __EMSCRIPTEN__
+static int source_has(int packed,const char *name)
+{
+    if (packed) return zip_entry(name)!=NULL;
+    char path[1024];
+    snprintf(path,sizeof path,"%s/%s",s_root,name);
+    FILE *f=fopen(path,"rb");
+    if (!f) return 0;
+    fclose(f);
+    return 1;
+}
+
+/* Probe each source independently. Do not combine a directory marker
+   with an unrelated archive's tables or vice versa. */
+static int lod_source(int packed)
+{
+    int marked=source_has(packed,"data/classic-lod.flag");
+    if (!marked && !(source_has(packed,"data/global/excel/aiparms.txt") &&
+                     source_has(packed,"data/global/excel/monitempercent.txt") &&
+                     source_has(packed,"data/global/excel/weaponclass.txt"))) return 0;
+    if (!source_has(packed,"data/global/excel/charstats.txt") ||
+        !source_has(packed,"data/global/excel/skills.txt") ||
+        !source_has(packed,"data/global/palette/act1/pal.dat") ||
+        source_has(packed,"data/global/excel/actinfo.txt")) return DATA_INVALID;
+    return packed?DATA_LOD_ARCHIVE:DATA_LOD_DIRECTORY;
+}
+
+static int classic_excluded(const char *key)
+{
+    return fs_classic_lod() && (!strncmp(key,"data/hd/",8) || !strcmp(key,"data/hd") ||
+           !strncmp(key,"hd/",3) || !strcmp(key,"hd") || strstr(key,"../") ||
+           strstr(key,"//") || strstr(key,"/./") || !strncmp(key,"./",2));
+}
+#endif
+
 void fs_set_root(const char *root)
 {
     snprintf(s_root, sizeof s_root, "%s", root);
 #ifndef __EMSCRIPTEN__
+    s_source=DATA_STANDARD;
     zip_load();
+    int archive=lod_source(1),directory=lod_source(0);
+    s_source=archive ? archive : directory;
+    if (s_source==DATA_LOD_DIRECTORY) zip_clear();
+    if (fs_classic_lod()) {
+        size_t size=0;
+        uint8_t *stats=fs_read("data/global/excel/charstats.txt",&size);
+        if (!stats || !size || strstr((char *)stats,"Warlock	") || strstr((char *)stats,"warlock	"))
+            s_source=DATA_INVALID;
+        free(stats);
+    }
+    fprintf(stderr,"Game data: %s\n",s_source==DATA_LOD_ARCHIVE ? "Classic + LoD (archive only)" :
+            s_source==DATA_LOD_DIRECTORY ? "Classic + LoD (directory only)" :
+            s_source==DATA_INVALID ? "incomplete or mixed Classic export, stopping" :
+            "Resurrected (loose files and archive)");
+
 #endif
 }
 
@@ -217,8 +277,13 @@ int fs_find(const char *dir, const char *suffix, char *out, size_t cap)
     return -1;
 #endif
     char full[1024];
+#ifndef __EMSCRIPTEN__
+    char normalized[1024];
+    fs_key(dir,normalized,sizeof normalized);
+    if (classic_excluded(normalized)) return -1;
+#endif
     snprintf(full, sizeof full, "%s/%s", s_root, dir);
-    DIR *d = opendir(full);
+    DIR *d = s_source==DATA_LOD_ARCHIVE ? NULL : opendir(full);
     size_t sl = strlen(suffix);
     struct dirent *e;
     int found = -1;
@@ -265,6 +330,9 @@ int fs_find(const char *dir, const char *suffix, char *out, size_t cap)
 
 void fs_prefetch_dir(const char *dir)
 {
+#ifndef __EMSCRIPTEN__
+    if (s_source==DATA_LOD_ARCHIVE || classic_excluded(dir)) return;
+#endif
 #ifdef __EMSCRIPTEN__
     char key[1024];
     web_key(dir, key, sizeof key);
@@ -312,6 +380,11 @@ static FILE *fs_open_loose(const char *path, char key[1024])
         return NULL;
     }
     fs_key(path, key, 1024);
+    if (classic_excluded(key)) {
+        key[0]=0;
+        return NULL;
+    }
+    if (s_source==DATA_LOD_ARCHIVE) return NULL;
     snprintf(full, sizeof full, "%s/%s", s_root, key);
     return fopen(full, "rb");
 }

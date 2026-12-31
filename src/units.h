@@ -97,6 +97,8 @@ void units_remove(int i);      /* borra una sola (Caín al empezar otra partida)
 int  units_zone(int i);
 /* Los que alumbran (Light de monstats2.txt: Duriel, los magos, las
    mercenarias): posición en subtiles y radio; devuelve cuántos */
+void units_shadow_grid(unsigned char *cells,int side,int left,int top);
+int units_emitter(int index, int *rgb, int *object);
 int  units_lights(float *x, float *y, int *r, int max);
 int  units_visible(int i);     /* 0 = lugar libre o escondida (no se dibuja) */
 int  units_gfx_loaded(void);   /* tipos de gráficos cargados (para D2_MEM) */
@@ -164,6 +166,7 @@ void units_object_unblock(Map *m, int i); /* deja de tapar el paso (la puerta de
 int  units_place_object(Map *m, const char *cls, float x, float y);
 int  units_place_object_row(Map *m, int row, float x, float y); /* por su fila de objects.txt (sin buscar la clase) */
 int  units_object_row(int i);      /* su fila de objects.txt (0 = no es un objeto) */
+int  units_object_ticks(int i, int fallback);
 int  units_object_cur_mode(int i); /* el modo de ahora: 0 quieto (nu), 1 abriéndose (op), 2 abierto (on) */
 int  units_object_state(int i);    /* lo que guarda objects.inc (InteractType del original) */
 void units_object_set_state(int i, int state);
@@ -296,6 +299,7 @@ void units_set_hunt(int zone, int hp_pct, int dmg_pct);
 /* En red (y D2_LOCKSTEP): las unidades se mueven aunque sus dibujos no terminaron de cargarse (sin
    red esperan quietas: en la Pi la carga puede tardar medio segundo) */
 void units_set_lockstep(int on);
+void units_local_zones(uint64_t mask);
 void units_reset_game(uint32_t seed); /* en red: sin unidades de antes y con el mismo azar en todas las máquinas */
 /* Los jugadores de la partida: con más, los monstruos que salen tienen más vida y dan más experiencia
    (el original); units_player_count_of: los que había cuando salió ese (para su botín) */

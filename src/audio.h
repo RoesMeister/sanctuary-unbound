@@ -40,9 +40,12 @@ void audio_move(int handle, float x, float y);
 
 /* Posición de los jugadores (se oye desde el más cercano al sonido) */
 void audio_listeners(int n, const float *x, const float *y);
+void audio_remote_world(int remote);
+const char *audio_device_report(void);
 
 /* Música y ambiente de una zona: fila de soundenviron.txt (0 = silencio) */
 void audio_environment(int env);
+void audio_climate(int env, int night, float rain_strength, int thunder);
 void audio_music(const char *name);       /* música suelta (el menú); NULL = silencio */
 void audio_music_event(const char *name); /* tema de una misión: suena una vez y vuelve la de la zona */
 

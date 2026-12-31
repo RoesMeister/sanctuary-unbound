@@ -2,4 +2,10 @@
     <string name="instructions">请选择未压缩的 data.zip。游戏会将其复制到应用专用存储空间。</string>
     <string name="failed">导入失败。请检查可用空间和未压缩 ZIP 中的 data/global 与 data/local 文件夹。</string>
     <string name="update_apk">从 GitHub 下载更新吗？在下载文件夹中打开 APK 安装。取消可继续游戏。</string>
+    <string name="wk_play">开始游戏</string>
+    <string name="wk_import">导入术士精灵图</string>
+    <string name="wk_help">可选：选择包含术士精灵图的 ZIP 文件（data/global/chars/wk/）。</string>
+    <string name="wk_progress">正在检查精灵图…</string>
+    <string name="wk_done">已安装术士精灵图（%1$d 个文件）。</string>
+    <string name="wk_failed">导入失败。请检查 ZIP 文件和可用空间。</string>
 </resources>

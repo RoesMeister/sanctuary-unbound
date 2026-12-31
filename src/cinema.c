@@ -158,7 +158,7 @@ static plm_t *open_plm(const char *name)
         plm = NULL;
     }
     if (!plm)
-        fprintf(stderr, "cinemática %s: no es un MPEG-1 que se pueda leer\n", name);
+        fprintf(stderr, "Cinematic %s: not a readable MPEG-1 file\n", name);
     return plm;
 }
 

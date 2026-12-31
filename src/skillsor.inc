@@ -21,8 +21,10 @@ typedef struct {
     int id, n;
     int units[64];
 } HitGroup;
-static HitGroup s_hit_groups[HIT_GROUPS];
-static int      s_hit_group_next = 1;
+static HitGroup act_s_hit_groups[ACT_SLOTS][HIT_GROUPS];
+#define s_hit_groups (act_s_hit_groups[game_act_slot])
+static int      act_s_hit_group_next[ACT_SLOTS] = { 1, 1, 1, 1, 1 };
+#define s_hit_group_next (act_s_hit_group_next[game_act_slot])
 
 static int hit_group_new(void)
 {

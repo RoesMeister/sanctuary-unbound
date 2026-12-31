@@ -841,14 +841,16 @@ static void a5_reset(void)
 
 /* Los Antiguos solo pelean con el rito empezado (ACT5Q5_IsActivatable: lo
    pone a5quest.inc) */
-static int s_a5_ancients;
+static int act_ancients[ACT_SLOTS];
+#define s_a5_ancients (act_ancients[game_act_slot])
 void units_set_ancients(int on)
 {
     s_a5_ancients = on;
 }
 
 /* Baal se fue a la Cámara (BaalToStairs llegó al portal): lo lee a5quest.inc */
-static int s_a5_baal_left;
+static int act_baal_left[ACT_SLOTS];
+#define s_a5_baal_left (act_baal_left[game_act_slot])
 int units_baal_left(void)
 {
     int r = s_a5_baal_left;

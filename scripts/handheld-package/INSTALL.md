@@ -2,27 +2,30 @@
 
 Sanctuary Unbound is an unofficial Diablo II port. You need your own game files. **Upgrading? Back up the entire save folder before installation.** See [Updating an existing installation](#updating-an-existing-installation).
 
+**Choose your game files first.** For original Diablo II with Lord of Destruction, follow the [Classic preparation guide](https://github.com/RoesMeister/sanctuary-unbound/blob/v0.604/docs/install/CLASSIC.md), then install the regular package for your platform. For Resurrected, continue below. Keep the two installations separate.
+
 **First install?** Export the game data once on a Windows PC. Choose [loose files](#4-install-on-your-platform) for the simplest setup or [one data.zip](#optional-single-file-game-data) for an easier transfer. Windows, Linux and PortMaster support both methods. **Android requires an uncompressed ZIP.** [Follow the Android instructions](#android-arm64-experimental).
 
-[Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](../../docs/install/INSTALL-LINUX.md) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Android](#android-arm64-experimental) · [Automap](#original-automap-graphics) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
+[Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](INSTALL-LINUX.md) · [Raspberry Pi](#raspberry-pi-arm64-experimental) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Android](#android-arm64-experimental) · [Automap](#original-automap-graphics) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
 
 **Two different ZIPs** — The release archive contains the port. You create `data.zip` yourself from your game files. Never rename the release archive to `data.zip`.
 
 ## 1. Get the software
 
-- Install your own PC copy of Diablo II: Resurrected from [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both versions work with the same export steps. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali.
+- For the Resurrected export, install your own PC copy of Diablo II: Resurrected from [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both versions work with the same export steps. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali.
 - Download the Windows build of CASC Modern from the author's release page. The steps below use version 0.4.0. [CASC Modern releases](https://github.com/TrayHard/casc-modern/releases)
 - For a handheld, install PortMaster if your firmware does not already have it. [Official PortMaster setup guide](https://portmaster.games/installation/installing-portmaster/)
-- Open [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) and expand **Assets**. Choose one download below. The examples use v0.603. For later releases, use the version number shown there.
+- Open [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) and expand **Assets**. Choose one download below. The examples use v0.604. For later releases, use the version number shown there.
 
 | Device | Download | Start the game with |
 | --- | --- | --- |
 | PortMaster ARM64 | `sanctuaryunbound.zip` | `Diablo II - Sanctuary Unbound.sh` |
-| Windows x64 | `Sanctuary-Unbound-v0.603-Windows.zip` | `Sanctuary Unbound.exe` |
-| Linux x86-64 | `Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz` | `Sanctuary Unbound.sh` |
-| Android 8+ ARM64 | `Sanctuary-Unbound-Android-ARM64-experimental-10.apk` | [Install the APK](#android-arm64-experimental) |
+| Windows x64 | `Sanctuary-Unbound-v0.604-Windows.zip` | `Sanctuary Unbound.exe` |
+| Linux x86-64 | `Sanctuary-Unbound-v0.604-Linux-x86_64.tar.gz` | `Sanctuary Unbound.sh` |
+| Raspberry Pi ARM64 | `Sanctuary-Unbound-v0.604-Raspberry-Pi-ARM64.zip` | [Pi OS Desktop or Batocera](#raspberry-pi-arm64-experimental) |
+| Android 8+ ARM64 | `Sanctuary-Unbound-Android-ARM64-experimental-27.apk` | [Install the APK](#android-arm64-experimental) |
 
-**Installing for the first time or updating manually?** On Windows and Linux, choose the file starting with **Sanctuary-Unbound**. Skip both `Reimagined-Port` files. They contain the same game and are only there for older automatic updaters. Skip the **Source code** archives and checksum list for a normal installation.
+Choose the package for your platform. The Classic tools are an optional Windows utility. Skip the source archives and checksum list for normal installation.
 
 ## 2. Open your copy of Resurrected
 
@@ -32,9 +35,9 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 3. Select the game installation folder itself, where you can see both `.build.info` and `Data`. The app will then show a virtual folder tree.
 4. Open `data` and locate `global`, `local` and `hd`. On some installations these appear under `data/data`.
 
-![CASC Modern with Open storage, the folder tree and the Windows export folders highlighted](../../docs/install/casc-raw-overview.png)
+![CASC Modern with Open storage, the folder tree and the Windows export folders highlighted](casc-raw-overview.png)
 
-![The Data folder and .build.info file in the installed game directory](../../docs/install/resurrected-install-folder.png)
+![The Data folder and .build.info file in the installed game directory](resurrected-install-folder.png)
 
 ## 3. Export the folders
 
@@ -48,7 +51,7 @@ Create an empty folder on your PC, for example `C:\Sanctuary Unbound\data`. This
 | `data/hd/global/sfx` (optional) | `hd/global/sfx/` |
 | `data/hd/ui` (optional) | `hd/ui/` |
 
-![CASC Modern showing Export folder in the context menu and its location next to the file list](../../docs/install/casc-menu-overview.png)
+![CASC Modern showing Export folder in the context menu and its location next to the file list](casc-menu-overview.png)
 
 The legacy folders are the base installation. With the optional HD folders omitted, the port uses the available legacy game data and may fall back on graphics or audio. The HD Excel folder provides updated game tables. The two optional Warlock sprite files are listed separately below.
 
@@ -121,7 +124,9 @@ data.zip
 
 #### 2. Transfer the files
 
-1. Download [Sanctuary-Unbound-Android-ARM64-experimental-10.apk](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) for v0.603.
+**Updating?** Install the new APK over the existing app. Uninstalling or clearing app storage deletes your saves. A fresh data import is only needed for a new installation.
+
+1. Download [Sanctuary-Unbound-Android-ARM64-experimental-27.apk](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/Sanctuary-Unbound-Android-ARM64-experimental-27.apk) for v0.604.
 2. Connect your phone to your PC by USB, unlock it and choose **File transfer** in the USB notification.
 3. Copy the APK and `data.zip` into **Download** on the phone. Leave the ZIP intact. If you downloaded the APK on your phone, only copy the ZIP.
 4. Allow room for two copies of the archive during import. A 3 GB ZIP needs about 6 GB free before transfer, plus space for the app and saves.
@@ -138,7 +143,7 @@ data.zip
 #### 4. Controls and updates
 
 - [See the Android touch controls](#android-touch-controls-experimental). Connecting a gamepad hides the touch controls automatically.
-- For LAN play, use the same release on every device and join the lobby before starting.
+- Use the same release, data type (Classic or Resurrected) and character mode. The host must stay online. A new or returning device can join a running game with one eligible character if there is a free seat and the replay history still fits. Guests keep loot, XP and gold. Their solo act, quests, waypoints and difficulty unlocks stay separate.
 - When the app offers an update, tap **OK** to download it. Open the new APK from **Downloads** and choose **Update**. Tap **Cancel** to keep playing.
 - **Keep the existing app installed.** Uninstalling or clearing app storage can erase your characters and imported data. Replacing the ZIP in Downloads after the first import does not change the app’s private copy.
 
@@ -149,22 +154,46 @@ data.zip
 | Import fails | Free up internal storage. Check that the ZIP uses Store and contains files under both `data/global/` and `data/local/`. |
 | Only simple map outlines appear | Include the [automap files](#original-automap-graphics) when preparing your ZIP. |
 | Touch buttons are missing | Disconnect your gamepad or tap the small + if you hid the controls. |
-| Cannot join a LAN game | Connect to the same local network, use the same release and join the lobby before the game starts. |
+| Cannot join a LAN game | Check the network, version, edition, character mode, difficulty and free seats. If the replay history is full, start a new session. |
 
 ### Linux Desktop (experimental)
 
-Follow the [Linux setup guide](../../docs/install/INSTALL-LINUX.md). Put the same data beside `Sanctuary Unbound.sh`.
+Follow the [Linux setup guide](INSTALL-LINUX.md). Put the same data beside `Sanctuary Unbound.sh`.
 
 **Legion Go on SteamOS** — Before launching, open the game's **Properties → Controller** in Steam and explicitly select **Enable Steam Input**. The default setting gave partial control in testing.
 
-![Where to put loose data or data.zip on a handheld and Windows](../../docs/install/install-layout.svg)
+![Where to put loose data or data.zip on a handheld and Windows](install-layout.svg)
 
 **Game cannot find its files?** Check for an extra directory. The correct path is `data/global/palette/act1/pal.dat`, including inside the ZIP. Avoid `data/data/global/`. On handheld, open `log.txt` in your [port folder](#portmaster-handheld).
+
+### Raspberry Pi ARM64 (experimental)
+
+Use the [Raspberry Pi ZIP for v0.604](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/Sanctuary-Unbound-v0.604-Raspberry-Pi-ARM64.zip) on 64-bit Raspberry Pi OS Desktop or 64-bit Batocera. Hardware testing is pending. Extract the package and read `START-HERE.txt`. You can reuse your [Resurrected data.zip](#optional-single-file-game-data). Leave that file zipped. Loose `data/global/` and `data/local/` folders also work beside the game binary.
+
+**Raspberry Pi OS Desktop**
+
+1. Extract the package into a writable folder under your home directory. Put `data.zip` in the extracted `ports/sanctuaryunboundpi/` folder.
+2. Open a terminal in the extracted `ports/` folder. Run these commands one at a time.
+
+```sh
+sudo apt update
+sudo apt install libsdl2-2.0-0 python3 python3-tk ca-certificates
+chmod +x "Diablo II - Sanctuary Unbound Pi.sh" sanctuaryunboundpi/sanctuaryunbound-pi
+sh "Diablo II - Sanctuary Unbound Pi.sh"
+```
+
+3. Use the launcher as your regular desktop user. It asks before downloading an update and installs it after the game closes. Offline play works. Back up `ports/sanctuaryunboundpi/save/` before updating.
+
+**Batocera**
+
+1. Copy both entries from the extracted `ports/` folder into `roms/ports/` on the Batocera share. The launcher and the `sanctuaryunboundpi/` folder should sit side by side.
+2. Put `data.zip` in `roms/ports/sanctuaryunboundpi/`. Refresh the games list and launch **Diablo II - Sanctuary Unbound Pi** from Ports.
+3. Updates are manual. Back up `/userdata/saves/ports/sanctuaryunboundpi/` first and keep your game data in place.
 
 ## Optional Steam shortcut and artwork
 
 1. Open the Steam desktop client. Choose **Games → Add a Non-Steam Game to My Library**.
-2. Choose **Browse**, select `Sanctuary Unbound.exe` on Windows or `Sanctuary Unbound.sh` on Linux, then choose **Add Selected Programs**. On Linux, [use the native launcher](../../docs/install/INSTALL-LINUX.md) with Proton disabled.
+2. Choose **Browse**, select `Sanctuary Unbound.exe` on Windows or `Sanctuary Unbound.sh` on Linux, then choose **Add Selected Programs**. On Linux, [use the native launcher](INSTALL-LINUX.md) with Proton disabled.
 3. In the Steam Library, open the shortcut's **Properties** if you want to rename it to **Sanctuary Unbound**. Keep the shortcut pointed at the Windows executable or Linux launcher in your permanent installation folder. [Steam Support instructions](https://help.steampowered.com/en/faqs/view/4B8B-9697-2338-40EC)
 4. Use the images in **Steam Artwork**. In the Library grid, right-click the game tile and use **Manage → Set custom artwork**. Choose **Library Cover.png** for the tall cover or **Library Tile.png** for a wide tile.
 5. On the game's Library page, right-click the header area and use the custom background and logo options. Choose **Library Background.png** and **Library Logo.png**.
@@ -172,9 +201,9 @@ Follow the [Linux setup guide](../../docs/install/INSTALL-LINUX.md). Put the sam
 The Steam entry launches your local copy. For updates, follow the instructions below.
 ## Updating an existing installation
 
-Back up your complete save folder first. For a fresh desktop installation choose the Sanctuary-Unbound archive. Reimagined-Port downloads contain the same build with older filenames for automatic updates. Install only one package. If updating manually, extract into your existing installation, start the new launcher and update any Steam shortcuts. Keep save/, data/, data.zip and recordings/ in place. Keep your backup until you have checked your characters and stash.
+Back up your complete save folder first. If your updater cannot find the release, extract the new download into your existing installation and update shortcuts. Keep `save/`, `data/`, `data.zip` and `recordings/`. Check characters and stash before deleting a backup.
 
-For LAN use the same release on all devices. Version 0.603 fixes a desync when players move apart on different screen sizes. Please share both lan-host-*.log and lan-guest-*.log from the game folders when reporting a disconnect.
+For LAN issues include both host and guest logs, device names, build numbers and game data types.
 
 Close the game and back up the entire `save/` folder to a separate location. If you are updating in place, keep `save/`, `data/` and `data.zip` where they are. Merge the new files into the existing installation. Check your characters and shared stash before removing any backup.
 
@@ -201,11 +230,13 @@ Close the game and back up the entire `save/` folder to a separate location. If 
 
 The Windows build keeps the original backup name. If you have existing saves and no `save-backup-v0.600/` folder, the game copies the contents of `save/`, including loot filter profiles, into `save-backup-v0.600/`. This copy is never refreshed. Custom `D2_SAVE_DIR` locations are excluded. Linked folders are not traversed. Check the backup before relying on it. If needed, close the game, keep the current folder separately and copy the backup files into an empty `save/`. A failed backup is logged in `d2port.log`.
 
-**Linux Desktop (experimental)** — Update in place and keep `save/`, `data/` and `data.zip`. Make a manual backup. See [Linux update requirements](../../docs/install/INSTALL-LINUX.md#updates).
+**Linux Desktop (experimental)** — Update in place and keep `save/`, `data/` and `data.zip`. Make a manual backup. See [Linux update requirements](INSTALL-LINUX.md#updates).
 
 **Moving to another folder** — Close the game, install the full archive and copy your entire old `save/` folder and game data into the new installation. Never merge occupied slots. Verify characters, settings and shared stash before retiring the old folder. For fresh artwork or updated guides, extract the full archive. Automatic updates only refresh program components.
 
-**LAN** — Use identical releases. Connect all devices in the lobby before starting. Joining or reconnecting from another device after the game starts is not supported.
+**LAN** — Use the same release, data type (Classic or Resurrected) and character mode. The host must stay online. A new or returning device can join a running game with one eligible character if there is a free seat and the replay history still fits. Guests keep loot, XP and gold. Their solo act, quests, waypoints and difficulty unlocks stay separate.
+
+**Local co-op** — Dynamic split-screen is the default. With multiple local players, the first active player on each device can choose **Settings → Map and Interface → Always Split**. Each device saves its own preference.
 
 ## Optional single-file game data
 
@@ -227,7 +258,7 @@ You can copy a single `data.zip` to your device instead of copying the exported 
 .\pack-game-data.ps1 -DataDirectory 'C:\Sanctuary Unbound\data' -OutputDirectory 'C:\Sanctuary Unbound'
 ```
 
-![PowerShell example showing the source folder, output folder and finished data.zip](../../docs/install/pack-data.svg)
+![PowerShell example showing the source folder, output folder and finished data.zip](pack-data.svg)
 
 In this example the result is `C:\Sanctuary Unbound\data.zip`. If that file already exists, the script stops. Keep your previous ZIP somewhere safe or choose another output folder.
 
@@ -263,7 +294,7 @@ The archive uses the ZIP Store method. This option bundles your files for copyin
 
 If the map already shows blue rivers, paths and detailed walls, you can skip this step. Older exports may only show simple outlines. The port falls back to those outlines if the map table or main graphics file is missing.
 
-![Detailed automap with the river, paths and waypoint in the Rogue Encampment](../../docs/install/automap.png)
+![Detailed automap with the river, paths and waypoint in the Rogue Encampment](automap.png)
 
 ### Add the files alongside an existing data.zip
 
@@ -315,13 +346,13 @@ Create an empty folder, for example `C:\Games\Cutscenes`. In File Explorer, enab
 
 Copy the three files side by side. Leave the act folders in your original export.
 
-![Matching WEBM and FLAC files go into FFmpeg. Only the resulting MPG goes into the loose video folder.](../../docs/install/convert-video.svg)
+![Matching WEBM and FLAC files go into FFmpeg. Only the resulting MPG goes into the loose video folder.](convert-video.svg)
 
 ### 2. Open a terminal in that folder
 
 Click the **address bar** at the top of the folder showing those three files (or press **Alt+D**). Type `cmd` and press **Enter**. In the window that opens, type `dir /b` and press Enter. You should see all three names, in any order.
 
-![Press Alt+D in the folder, enter cmd, then run dir /b to check the three files](../../docs/install/cutscene-terminal.svg)
+![Press Alt+D in the folder, enter cmd, then run dir /b to check the three files](cutscene-terminal.svg)
 
 If any are missing, check the folder and spelling before continuing. You can also open `powershell` there and use `Get-ChildItem -Name` instead.
 
@@ -364,7 +395,7 @@ Create missing folders and copy only the MPG. Keep it outside `data.zip` even if
 | PortMaster | `ports/sanctuaryunbound/data/global/video/act02start.mpg` on your games card |
 | Windows or Linux | `data/global/video/act02start.mpg` inside the folder containing the game launcher |
 
-![Copy the finished MPG beside the other movies in the loose video folder on the card](../../docs/install/cutscene-copy.svg)
+![Copy the finished MPG beside the other movies in the loose video folder on the card](cutscene-copy.svg)
 
 ### 6. Repeat for the other movies
 
@@ -389,7 +420,7 @@ Keep the finished filenames lowercase. All seven MPG files go directly into the 
 Screenshots and ordinary gameplay work without FFmpeg. MP4 recording uses FFmpeg to encode video and game audio.
 
 - **Windows.** Follow the Windows build links on the [official FFmpeg download page](https://ffmpeg.org/download.html). Choose a build with H.264 (libx264) and AAC support. Extract the archive and copy `bin/ffmpeg.exe` next to `Sanctuary Unbound.exe`. No system-wide install or PATH change is needed when you launch the game from that folder.
-- **Linux Desktop (experimental).** Install FFmpeg with libx264 and AAC support through your distribution or place an executable `ffmpeg` beside `d2port`. See the [Linux guide](../../docs/install/INSTALL-LINUX.md).
+- **Linux Desktop (experimental).** Install FFmpeg with libx264 and AAC support through your distribution or place an executable `ffmpeg` beside `d2port`. See the [Linux guide](INSTALL-LINUX.md).
 - **PortMaster.** Use a compatible ARM64 `ffmpeg` supplied by your firmware or place one next to the port binary.
 
 In the pause menu, choose **Record Gameplay**, return to the game, and then choose **Stop Recording**. Wait for the save confirmation and open the `recordings/` folder next to the port executable. If the Windows build reports that it cannot save the MP4, first check that `ffmpeg.exe` is next to the game executable.
@@ -402,15 +433,17 @@ Open **Controls** to check your assigned buttons. The diagrams below show the de
 
 | Xbox (desktop default) | Nintendo (PortMaster default) | PlayStation |
 | --- | --- | --- |
-| [![Xbox controller with B for interact](../../docs/install/controller-layout.png)](../../docs/install/controller-layout.png) | [![Nintendo controller with A for interact](../../docs/install/controller-nintendo.png)](../../docs/install/controller-nintendo.png) | [![PlayStation controller with Circle for interact](../../docs/install/controller-playstation.png)](../../docs/install/controller-playstation.png) |
+| [![Xbox controller with B for interact](controller-layout.png)](controller-layout.png) | [![Nintendo controller with A for interact](controller-nintendo.png)](controller-nintendo.png) | [![PlayStation controller with Circle for interact](controller-playstation.png)](controller-playstation.png) |
 
 Select a diagram to see it at full size. The right button confirms and the bottom button goes back on all three layouts.
 
 ### Android touch controls (experimental)
 
+Tap a skill, then **+ Learn** to spend a point. Use the red **+** beside an attribute to raise it. Menu controls change with the active panel. Connect a controller to use the controller layout.
+
 This is the first version of the Android touch layout. Button placement and size may change based on your feedback. Connect a controller to hide the touch controls automatically.
 
-![Android touch controls with labelled buttons](../../docs/install/android-controls.png)
+![Android touch controls with labelled buttons](android-controls.png)
 
 In menus, the movement stick becomes a D-pad. With the default layout, tap the right button to confirm or the bottom button to go back. Tap a red **+** when you level up to spend attribute or skill points.
 
@@ -431,7 +464,7 @@ You can play solo or share one keyboard between two players in local co-op. Keyb
 
 Open **Controls → Keyboard** to view or change the bindings for each player.
 
-![Keyboard settings for Player 1 with the default WASD layout](../../docs/install/keyboard-layout.png)
+![Keyboard settings for Player 1 with the default WASD layout](keyboard-layout.png)
 
 In the local co-op lobby, press **Enter** for the WASD layout. When the next player slot is ready, press **Right Ctrl** or **numpad Enter** for the arrow-key layout. Each layout can be assigned to one player at a time.
 
@@ -449,7 +482,7 @@ In the local co-op lobby, press **Enter** for the WASD layout. When the next pla
 
 On the single-player **Choose Character** screen, highlight a save and press the top face button for **Stats**. Use left and right to check attributes, lifetime records and death history. In game, compare your base attributes with equipment bonuses and check the four skills in your active set.
 
-![Choose Character with a saved Barbarian highlighted and the Stats shortcut at the bottom](../../docs/install/character-select.png)
+![Choose Character with a saved Barbarian highlighted and the Stats shortcut at the bottom](character-select.png)
 
 **Hardcore death is permanent.** Check the confirmation before starting. Selecting a fallen hero opens their memorial. Hardcore and regular characters have separate shared stashes.
 

@@ -2,4 +2,10 @@
     <string name="instructions">Wähle deine unkomprimierte data.zip. Sie wird in den App-Speicher kopiert.</string>
     <string name="failed">Import fehlgeschlagen. Prüfe den freien Speicher und die Ordner data/global und data/local im unkomprimierten ZIP.</string>
     <string name="update_apk">Update von GitHub herunterladen? Öffne die APK in Downloads zur Installation. Abbrechen zum Weiterspielen.</string>
+    <string name="wk_play">Spielen</string>
+    <string name="wk_import">Warlock-Sprites importieren</string>
+    <string name="wk_help">Optional: ZIP mit Warlock-Sprites auswählen (data/global/chars/wk/).</string>
+    <string name="wk_progress">Warlock-Sprites werden geprüft…</string>
+    <string name="wk_done">Warlock-Sprites installiert (%1$d Dateien).</string>
+    <string name="wk_failed">Import fehlgeschlagen. ZIP und Speicherplatz prüfen.</string>
 </resources>

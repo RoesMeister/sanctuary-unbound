@@ -436,3 +436,46 @@
 1337	Fuera de la ciudad, lo que sobra va al inventario.
 1338	Verde: inventario o cubo   A: Llenar cubo
 1339	Menú
+1340	AMBIENTE
+1341	Clásico
+1342	Mejorado
+1343	Iluminación, sombras y clima locales. Rendimiento usa los efectos anteriores.
+1344	Classic
+1345	Resurrected
+1346	ESTILO DE MAPA
+1347	MARCAS DE ENEMIGOS
+1348	Simplificado
+1349	Detallado
+1350	Todos
+1351	Élites
+1352	Usa símbolos detallados o contornos simples en ambos mapas.
+1353	Muestra enemigos cercanos, solo élites y jefes o ninguno.
+1354	Aprender
+1355	DIVIDIR SIEMPRE
+1356	Cada jugador local conserva su propia vista incluso si están juntos.
+1357	Mover
+1358	Usar
+1359	Soltar
+1360	Identificar
+1361	Comprar
+1362	Reparar
+1363	Todo
+1364	Elige un objeto sin identificar
+1365	Diálogo
+1366	Equipar
+1367	Quitar
+1368	Toca una casilla para asignar una habilidad
+1369	Reparar todo
+1370	Asesino
+1371	Campeón
+1372	Patriarca
+1373	Matriarca
+1374	Destructor
+1375	Conquistador
+1376	Guardián
+1377	MP4 guardado en Movies/Sanctuary Unbound.
+1378	Límite de 50 MB alcanzado. MP4 guardado en Movies/Sanctuary Unbound.
+1379	No se pudo guardar el MP4. Revisa los códecs y el espacio libre.
+1380	IP del anfitrión
+1381	Izq./der.: elegir   Arriba/abajo: cambiar
+1382	Sin respuesta

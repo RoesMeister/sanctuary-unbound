@@ -1,3 +1,4 @@
+#include "act_slot.h"
 #include "units.h"
 
 #include "audio.h"
@@ -316,6 +317,8 @@ typedef struct {
     int   cloak_ticks, cloak_def, cloak_blind; /* Manto de sombras: defensa que les baja y si los ciega */
     int   dark;               /* el Guerrero de las sombras: se dibuja oscuro */
     const PalShift *pshift;   /* sus colores (palshift.dat de su carpeta, unit_palshift); NULL = los de siempre */
+    int   object_light, light_rgb;
+    unsigned char shade_width, shade_depth;
     int   light;              /* radio de su luz (monstats2.txt Light): Duriel, el Invocador, los magos... */
     /* Las maldiciones del Nigromante */
     int   nc_kind, nc_ticks, nc_owner;
@@ -382,9 +385,12 @@ typedef struct {
 } Unit;
 
 /* Monstruos que murieron por veneno: la experiencia la reparte game.c */
-static struct { int unit, owner, exp; } s_kills[MAX_KILLS];
-static int s_num_kills;
-static int s_mon_group = -1; /* las novas de los monstruos: a cada jugador le pega uno solo (game.c) */
+static struct { int unit, owner, exp; } act_s_kills[ACT_SLOTS][MAX_KILLS];
+#define s_kills (act_s_kills[game_act_slot])
+static int act_s_num_kills[ACT_SLOTS];
+#define s_num_kills (act_s_num_kills[game_act_slot])
+static int act_s_mon_group[ACT_SLOTS] = { -1, -1, -1, -1, -1 }; /* las novas de los monstruos: a cada jugador le pega uno solo (game.c) */
+#define s_mon_group (act_s_mon_group[game_act_slot])
 
 static TxtTable   s_objpreset, s_monpreset, s_objects, s_monstats, s_monstats2, s_monlvl, s_superuniques;
 static TxtTable   s_monsounds, s_monequip, s_skilltab, s_monumod, s_difflv;
@@ -463,22 +469,29 @@ static uint32_t   s_gfx_clock;
 /* Alineado a 64 (una línea de caché; Unit mide 25): si no, queda donde caiga
    según lo que haya antes y en la Pi la lógica por tick variaba un 11 % (al
    agregar 24 bytes de otra variable en map.c pasó de 0,93 a 1,04 ms) */
-static Unit       s_units[MAX_UNITS] __attribute__((aligned(64)));
+static Unit       act_s_units[ACT_SLOTS][MAX_UNITS] __attribute__((aligned(64)));
+#define s_units (act_s_units[game_act_slot])
 /* Antes de este lugar no hay ninguno libre: buscar desde el principio
    recorría miles de unidades por cada una nueva (al armar una zona, en la Pi,
    decenas de ms) */
-static int        s_free_from;
-static int        s_num_units;
-static const Map *s_map;
-static uint32_t   s_spawn_rng = 12345;
-static uint32_t   s_unit_ticks;                 /* ticks de units_tick (los tiempos de las IA) */
+static int        act_s_free_from[ACT_SLOTS];
+#define s_free_from (act_s_free_from[game_act_slot])
+static int        act_s_num_units[ACT_SLOTS];
+#define s_num_units (act_s_num_units[game_act_slot])
+static const Map *act_s_map[ACT_SLOTS];
+#define s_map (act_s_map[game_act_slot])
+static uint32_t   act_s_spawn_rng[ACT_SLOTS] = { 12345, 12345, 12345, 12345, 12345 };
+#define s_spawn_rng (act_s_spawn_rng[game_act_slot])
+static uint32_t   act_s_unit_ticks[ACT_SLOTS];                 /* ticks de units_tick (los tiempos de las IA) */
+#define s_unit_ticks (act_s_unit_ticks[game_act_slot])
 static int      (*s_level_id_at)(float x, float y); /* el Id de levels.txt de ese lugar (lo da el juego) */
 
 void units_set_level_query(int (*level_id_at)(float x, float y))
 {
     s_level_id_at = level_id_at;
 }
-static int        s_spawn_zone = -1; /* zona de las unidades que se crean ahora */
+static int        act_s_spawn_zone[ACT_SLOTS] = { -1, -1, -1, -1, -1 }; /* zona de las unidades que se crean ahora */
+#define s_spawn_zone (act_s_spawn_zone[game_act_slot])
 static int        s_lockstep;        /* en red: nada de la lógica depende de cuándo terminan de cargarse los dibujos */
 static int        s_player_count = 1; /* los jugadores de la partida (units_set_player_count) */
 static float dist_to(const Unit *u, float x, float y);
@@ -495,7 +508,7 @@ static int load_table(TxtTable *t, const char *name)
     int r = d ? txt_load(d, n, t) : -1;
     free(d);
     if (r != 0)
-        fprintf(stderr, "falta %s\n", path);
+        fprintf(stderr, "Missing %s\n", path);
     return r;
 }
 
@@ -509,8 +522,10 @@ typedef struct MonSeq {
     uint8_t frame[SEQ_STEPS], hit[SEQ_STEPS];
     int8_t  anim[SEQ_STEPS]; /* ANIM_* */
 } MonSeq;
-static MonSeq s_seqs[32];
-static int    s_num_seqs;
+static MonSeq act_seqs[ACT_SLOTS][32];
+static int act_num_seqs[ACT_SLOTS];
+#define s_seqs (act_seqs[game_act_slot])
+#define s_num_seqs (act_num_seqs[game_act_slot])
 static TxtTable s_monseq; /* monseq.txt, leída en units_init */
 
 static const MonSeq *monseq_get(const char *name)
@@ -542,7 +557,8 @@ static const MonSeq *monseq_get(const char *name)
 }
 
 /* Los fanáticos huyen de los jugadores después de que muere el Consejo (A3Q5) */
-static int s_zealots_flee;
+static int act_zealots_flee[ACT_SLOTS];
+#define s_zealots_flee (act_zealots_flee[game_act_slot])
 
 void units_zealots_flee(int on)
 {
@@ -908,13 +924,47 @@ static void gfx_gc(int keep)
 
 /* Las animaciones de los modos pedidos (NULL = no cargar), cargadas una sola
    vez: si ya estaban (aunque nadie las use) se reusan */
+static uint64_t act_s_local_zones[ACT_SLOTS] = { UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX };
+#define s_local_zones (act_s_local_zones[game_act_slot])
+
+/* Metadata affects simulation. Only the decoded layers are local. */
+static void request_layers(UnitGfx *g)
+{
+    if (!g || !g->meta || gfx_state(g) != GFX_EMPTY) return;
+    job_flag_set(&g->state, GFX_LOADING);
+    jobs_push(gfx_job, g, 0);
+}
+
+static void request_unit_layers(const Unit *u)
+{
+    request_layers(u->gfx);
+    request_layers(u->gfx_parts);
+    request_layers(u->gfx_on);
+    request_layers(u->gfx_off);
+}
+
+void units_local_zones(uint64_t mask)
+{
+    uint64_t entered = mask & ~s_local_zones;
+    s_local_zones = mask;
+    if (!entered) return;
+    for (int i = 0; i < s_num_units; ++i) {
+        int z = s_units[i].zone;
+        if ((unsigned)z < 64 && (entered & (1ull << z)))
+            request_unit_layers(&s_units[i]);
+    }
+}
+
 static UnitGfx *get_gfx(const char *key, const CharLook *look, const char *const modes[ANIM_COUNT],
                         const char *wclass)
 {
     int slot = -1;
     for (int i = 0; i < s_num_gfx; i++) {
-        if (s_gfx[i].key[0] && strcmp(s_gfx[i].key, key) == 0)
+        if (s_gfx[i].key[0] && strcmp(s_gfx[i].key, key) == 0) {
+            if (!s_lockstep || (unsigned)s_spawn_zone >= 64 || (s_local_zones & (1ull << s_spawn_zone)))
+                request_layers(&s_gfx[i]);
             return gfx_state(&s_gfx[i]) == GFX_FAILED ? NULL : &s_gfx[i];
+        }
         if (slot < 0 && !s_gfx[i].key[0])
             slot = i; /* lo dejó libre una zona que se borró */
     }
@@ -948,6 +998,8 @@ static UnitGfx *get_gfx(const char *key, const CharLook *look, const char *const
         printf("gráficos: %s\n", key);
     if (!gfx_meta(g)) /* (queda marcado: los que lo pidan después reciben NULL) */
         return NULL;
+    if (s_lockstep && (unsigned)s_spawn_zone < 64 && !(s_local_zones & (1ull << s_spawn_zone)))
+        return g;
     if (jobs_running()) { /* los dibujos, en otro hilo: la unidad se mueve sin verse */
         job_flag_set(&g->state, GFX_LOADING);
         jobs_push(gfx_job, g, 0);
@@ -1030,10 +1082,16 @@ static int mon_row(const TxtTable *t, const char *id)
 #define GRID_CANDS      UNITS_NEAR_MAX /* más que esto en el recuadro: se miran todas */
 #define GRID_SLACK      0.05f /* lo que puede correrse units_position(i, 1) del lugar, y el redondeo */
 #define UNIT_RADIUS_MAX 1.0f /* el de los grandes (SizeX 3: 0.25 + 0.25 * 3) */
-static int   s_grid_ok;
-static int   s_grid_head[GRID_SIDE * GRID_SIDE];
-static int   s_grid_next[MAX_UNITS], s_grid_cell[MAX_UNITS]; /* -1: no está (libre) */
-static float s_grid_x[MAX_UNITS], s_grid_y[MAX_UNITS];
+static int   act_s_grid_ok[ACT_SLOTS];
+#define s_grid_ok (act_s_grid_ok[game_act_slot])
+static int   act_s_grid_head[ACT_SLOTS][GRID_SIDE * GRID_SIDE];
+#define s_grid_head (act_s_grid_head[game_act_slot])
+static int   act_s_grid_next[ACT_SLOTS][MAX_UNITS], act_s_grid_cell[ACT_SLOTS][MAX_UNITS]; /* -1: no está (libre) */
+#define s_grid_next (act_s_grid_next[game_act_slot])
+#define s_grid_cell (act_s_grid_cell[game_act_slot])
+static float act_s_grid_x[ACT_SLOTS][MAX_UNITS], act_s_grid_y[ACT_SLOTS][MAX_UNITS];
+#define s_grid_x (act_s_grid_x[game_act_slot])
+#define s_grid_y (act_s_grid_y[game_act_slot])
 
 static int grid_cell_of(float x, float y)
 {
@@ -1182,15 +1240,20 @@ int units_herald_tier(int i)
 }
 
 /* ---- El Eco del Odio (eco.inc): los monstruos de la arena cazan ---- */
-static int             s_hunt_zone = -1;              /* los que salen en esta zona cazan */
-static int             s_hunt_hp_pct, s_hunt_dmg_pct; /* lo de más (pasado el nivel 99) o de menos (personajes de nivel bajo) */
-static int             s_hunt_deaths;                 /* los cazadores que murieron (los mate quien los mate) */
+static int             act_s_hunt_zone[ACT_SLOTS] = { -1, -1, -1, -1, -1 };              /* los que salen en esta zona cazan */
+#define s_hunt_zone (act_s_hunt_zone[game_act_slot])
+static int             act_s_hunt_hp_pct[ACT_SLOTS], act_s_hunt_dmg_pct[ACT_SLOTS]; /* lo de más (pasado el nivel 99) o de menos (personajes de nivel bajo) */
+#define s_hunt_hp_pct (act_s_hunt_hp_pct[game_act_slot])
+#define s_hunt_dmg_pct (act_s_hunt_dmg_pct[game_act_slot])
+static int             act_s_hunt_deaths[ACT_SLOTS];                 /* los cazadores que murieron (los mate quien los mate) */
+#define s_hunt_deaths (act_s_hunt_deaths[game_act_slot])
 static const uint16_t *s_flow;                        /* los pasos (en subtiles) hasta un jugador; 0xffff = no se llega */
 static int             s_flow_x0, s_flow_y0, s_flow_w, s_flow_h;
 
 void units_set_lockstep(int on)
 {
     s_lockstep = on != 0;
+    units_local_zones(UINT64_MAX);
 }
 
 void units_set_player_count(int n)
@@ -1495,6 +1558,9 @@ static void monster_look(int ms, int ms2, int enemy, int merc, CharLook *out, ch
             (a != ANIM_CAST || need_sc) && (a < ANIM_SKILL2 || need_s234) &&
             txt_get_int(&s_monstats2, ms2, mode_cols[a], 0) == 1)
             modes[a] = mode_codes[a];
+    /* The invisible Summit controller has a WL descriptor but no walking torso. */
+    if (!strcmp(id,"baaltaunt") && !strcmp(look.token,"k9"))
+        modes[ANIM_WALK] = NULL;
     *out = look;
     strcpy(wclass_out, wclass);
 }
@@ -1694,6 +1760,9 @@ static Unit *create_monster_raw(const char *id, float x, float y, int level, int
     u->shadow = txt_col(&s_monstats2, "Shadow") < 0 || txt_get_int(&s_monstats2, ms2, "Shadow", 0) == 1;
     u->pshift = mon_palshift(look.token, ms, ms2);
     u->light = txt_get_int(&s_monstats2, ms2, "Light", 0);
+    u->light_rgb = (txt_get_int(&s_monstats2,ms2,"light-r",255)&255)*65536 +
+                   (txt_get_int(&s_monstats2,ms2,"light-g",255)&255)*256 +
+                   (txt_get_int(&s_monstats2,ms2,"light-b",255)&255);
     u->solid = 1;
     u->killable = txt_col(&s_monstats, "killable") < 0 || txt_get_int(&s_monstats, ms, "killable", 0) == 1;
     {
@@ -2036,7 +2105,9 @@ static void apply_mods(Unit *u, uint32_t mods)
 }
 
 /* El Diablo clon (endgame.inc): el próximo superunique que se arme es él */
-static int s_clone_pending, s_clone_unit = -1;
+static int act_s_clone_pending[ACT_SLOTS], act_s_clone_unit[ACT_SLOTS] = { -1, -1, -1, -1, -1 };
+#define s_clone_pending (act_s_clone_pending[game_act_slot])
+#define s_clone_unit (act_s_clone_unit[game_act_slot])
 
 void units_clone_next_superunique(int on)
 {
@@ -2049,7 +2120,9 @@ int units_clone_unit(void)
 }
 
 /* Los jefes con aura (para que se vea): sus números, revisados al pedirlos */
-static int s_aura_ids[8], s_num_aura;
+static int act_s_aura_ids[ACT_SLOTS][8], act_s_num_aura[ACT_SLOTS];
+#define s_aura_ids (act_s_aura_ids[game_act_slot])
+#define s_num_aura (act_s_num_aura[game_act_slot])
 
 /* MONSTERUNIQUE_UMod30_AuraEnchanted: un aura del Paladín al azar entre las que da su nivel
    (Choque sagrado desde el 20; Espinas nunca), a nivel/divisor (1 a 99). Lord De Seis
@@ -2508,7 +2581,12 @@ static void spawn_preset_monster(int act, int id, float x, float y, int level)
         int chance = strncmp(place, "place_group", 11) == 0 ? atoi(place + 11) : 100;
         const char *other = s_picker ? s_picker(x, y) : NULL;
         if (strcmp(place, "place_fallen") == 0) {
-            spawn_group(fallen, 3 + (int)(spawn_rnd() % 3), x, y, level);
+            /* A Moor camp already contains multiple individual markers. */
+            const Level *area = world_level_at(x, y);
+            if (area && area->id == 2)
+                units_spawn_monster(fallen, x, y, level);
+            else
+                spawn_group(fallen, 3 + (int)(spawn_rnd() % 3), x, y, level);
         } else if ((strncmp(place, "place_group", 11) == 0 || strcmp(place, "place_champion") == 0) && other) {
             if ((int)(spawn_rnd() % 100) < chance)
                 spawn_group(other, 2 + (int)(spawn_rnd() % 3), x, y, level);
@@ -2523,8 +2601,8 @@ static void spawn_preset_monster(int act, int id, float x, float y, int level)
                 br->minion_level = level;
             spawn_group("zombie2", 3, x + 2.0f, y + 2.0f, level);
         } else if (strcmp(place, "place_fallenshaman") == 0) {
-            units_spawn_monster(shaman, x, y, level);
-            spawn_group(fallen, 2, x + 1.5f, y + 1.5f, level);
+            if (units_spawn_monster(shaman, x, y, level) >= 0)
+                spawn_group(fallen, 2, x + 1.5f, y + 1.5f, level);
         } else if (act == 3) {
             /* El Acto 3: las ranas del pantano junto al agua, los Water Watchers
                de los canales de Kurast (la cabeza y sus tentáculos, a lo largo o
@@ -2648,6 +2726,17 @@ static void object_frames(Unit *u, int mode)
     u->obj_first = txt_get_int(&s_objects, u->obj_row, col, 0);
     snprintf(col, sizeof col, "CycleAnim%d", mode);
     u->obj_cycle = txt_get_int(&s_objects, u->obj_row, col, 0);
+    snprintf(col,sizeof col,"BlocksLight%d",mode);
+    int casts=txt_get_int(&s_objects,u->obj_row,col,0);
+    int width=txt_get_int(&s_objects,u->obj_row,"SizeX",1);
+    int depth=txt_get_int(&s_objects,u->obj_row,"SizeY",1);
+    u->shade_width=casts && width>0 && width<=64 ? width : 0;
+    u->shade_depth=casts && depth>0 && depth<=64 ? depth : 0;
+    snprintf(col,sizeof col,"Lit%d",mode);
+    u->object_light = txt_get_int(&s_objects,u->obj_row,col,0);
+    u->light_rgb = (txt_get_int(&s_objects,u->obj_row,"Red",255)&255)*65536 +
+                   (txt_get_int(&s_objects,u->obj_row,"Green",255)&255)*256 +
+                   (txt_get_int(&s_objects,u->obj_row,"Blue",255)&255);
 }
 
 static void object_look(int row, CharLook *look)
@@ -2659,6 +2748,12 @@ static void object_look(int row, CharLook *look)
     for (int c = 0; c < COMP_COUNT; c++)
         if (txt_get_int(&s_objects, row, k_comp_names[c], 0) == 1)
             strcpy(look->part[c], "lit");
+    /* PP uses TR for the dark centre and HD for the animated rim.
+       Quest aliases share the same token/mode cache, even when HD is unset. */
+    if (!strcmp(look->token,"pp")) {
+        strcpy(look->part[0],"lit");
+        strcpy(look->part[1],"lit");
+    }
 }
 
 /* Los gráficos de un objeto de objects.txt en ese modo. Se recuerdan por
@@ -2852,6 +2947,19 @@ int units_object_row(int i)
     return i >= 0 && i < s_num_units && s_units[i].zone != ZONE_FREE && s_units[i].obj_row > 0 ? s_units[i].obj_row : 0;
 }
 
+/* Simulation time for one pass, independent of render interpolation. */
+int units_object_ticks(int i, int fallback)
+{
+    if (i < 0 || i >= s_num_units)
+        return fallback;
+    const Unit *u = &s_units[i];
+    int speed = u->anim_speed;
+    if (u->obj_frames <= 0 || u->obj_frames > 4096 || speed <= 0)
+        return fallback;
+    int ticks = 1 + (u->obj_frames * 256 - 1) / speed;
+    return ticks <= 10 * TICK_RATE ? ticks : fallback;
+}
+
 int units_object_cur_mode(int i)
 {
     return units_object_row(i) ? s_units[i].obj_mode : -1;
@@ -2929,6 +3037,7 @@ void units_stage_npc(int i, float x, float y)
     u->x = u->prev_x = u->home_x = x;
     u->y = u->prev_y = u->home_y = y;
     u->wander = 0.0f;
+    u->npc = 0; /* A temporary actor cannot offer town services. */
     u->goal = u->walking = u->running = 0;
     grid_moved(u);
 }
@@ -2938,7 +3047,7 @@ void units_walk_to(int i, float x, float y)
     if (i < 0 || i >= s_num_units)
         return;
     Unit *u = &s_units[i];
-    u->goal = 1;
+    u->goal = (!strncmp(u->name, "cain", 4) || !strcmp(u->name,"drehya")) ? 2 : 1;
     u->goal_x = x;
     u->goal_y = y;
 }
@@ -3163,9 +3272,12 @@ static void sound_tick(Unit *u)
    empujón de Porrazo mueve monstruos fuera de units_tick, cuando la lista
    que llega a units_tick ya no existe. */
 #define TICK_PLAYERS 8
-static UnitTarget s_tick_pl[TICK_PLAYERS];
-static int        s_tick_npl;
-static int        s_group_size[TICK_PLAYERS];
+static UnitTarget act_s_tick_pl[ACT_SLOTS][TICK_PLAYERS];
+#define s_tick_pl (act_s_tick_pl[game_act_slot])
+static int        act_s_tick_npl[ACT_SLOTS];
+#define s_tick_npl (act_s_tick_npl[game_act_slot])
+static int        act_s_group_size[ACT_SLOTS][TICK_PLAYERS];
+#define s_group_size (act_s_group_size[game_act_slot])
 
 /* Otro monstruo o un jugador demasiado cerca (según el tamaño de cada uno):
    evita que se apilen. Si ya estaba encimado, lo deja alejarse. */
@@ -3305,7 +3417,8 @@ typedef struct {
     uint8_t  ok[4][CHASE_W * CHASE_W];     /* entra un monstruo de ese tamaño con el centro ahí */
     uint16_t steps[4][CHASE_W * CHASE_W];
 } ChaseField;
-static ChaseField s_chase[TICK_PLAYERS];
+static ChaseField act_s_chase[ACT_SLOTS][TICK_PLAYERS];
+#define s_chase (act_s_chase[game_act_slot])
 
 static const ChaseField *chase_field(const Map *m, int k, int foot)
 {
@@ -6452,7 +6565,9 @@ void units_tick(const Map *m, UnitTarget *players, int num_players)
             merc_tick(u, m, players, num_players);
             continue;
         }
-        if (u->goal) /* el preso que va a su portal (monai5.inc) */
+        if (u->goal == 2) /* Scripted exit, no random prisoner pauses. */
+            move_towards(u, m, u->goal_x, u->goal_y);
+        else if (u->goal) /* el preso que va a su portal (monai5.inc) */
             a5_goal_tick(u, m);
         else
             wander_tick(u, m, players, num_players);
@@ -6604,6 +6719,7 @@ int units_riding(int i)
 void units_draw(int i, int x, int y)
 {
     const Unit *u = &s_units[i];
+    if (s_lockstep) request_unit_layers(u);
     if ((u->hidden && !u->airborne) || !gfx_ready(u->gfx) || (u->pshift && job_flag_get(&u->pshift->state) == PS_LOADING))
         return;
     int anim = current_anim(u);
@@ -6644,7 +6760,11 @@ void units_draw(int i, int x, int y)
     /* Los objetos: solo los cuadros de su modo (en ronda o quieto en el último) */
     if (u->obj_row > 0 && u->obj_frames > 0) {
         frame = u->obj_cycle ? frame % u->obj_frames : frame < u->obj_frames ? frame : u->obj_frames - 1;
-        frame += u->obj_first;
+        /* CainPortal S1 starts at the last frame and runs back to zero. */
+        if (u->obj_first == u->obj_frames - 1 && !strcmp(u->name, "CainPortal"))
+            frame = u->obj_first - frame;
+        else
+            frame += u->obj_first;
         if (frame >= frames)
             frame = frames - 1;
     }
@@ -6652,7 +6772,7 @@ void units_draw(int i, int x, int y)
     if (u->ride) /* el diablillo montado, sobre el lomo de su bestia */
         y -= RIDE_DY;
     else if (u->shadow && u->state < ST_DYING)
-        fb_shade_ellipse(x, y, 14, 6, 14);
+        charanim_shadow(a, u->sector, frame, x, y, 14);
     /* Los estados con color de states.txt: el frío (colorshift 108, prioridad
        100) le gana al veneno (104, prioridad 95) */
     const uint8_t *tint = NULL;
@@ -7706,4 +7826,34 @@ void units_reset_game(uint32_t seed)
     s_num_aura = s_num_heals = s_num_shots = 0;
     s_tick_npl = 0;
     s_a5_ancients = s_a5_baal_left = 0;
+}
+
+/* Render-only occluders, independent of movement and projectile collision. */
+void units_shadow_grid(unsigned char *cells,int side,int left,int top)
+{
+    memset(cells,0,side*side);
+    for (int i=0;i<units_count();i++) {
+        const Unit *u=&s_units[i];
+        if (u->zone==ZONE_FREE || !u->obj_row || u->hidden || !u->shade_width ||
+            !u->shade_depth || u->state>=ST_DYING) continue;
+        int x=(int)u->x-left-u->shade_width/2, y=(int)u->y-top-u->shade_depth/2;
+        int end=x+u->shade_width, bottom=y+u->shade_depth;
+        if (x>=side || y>=side || end<=0 || bottom<=0) continue;
+        if (x<0) x=0;
+        if (end>side) end=side;
+        for (int j=y<0?0:y;j<bottom && j<side;j++)
+            memset(cells+j*side+x,1,end-x);
+    }
+}
+
+int units_emitter(int index, int *rgb, int *object)
+{
+    const Unit *u = &s_units[index];
+    if (u->zone==ZONE_FREE || u->hidden || (!u->light && !u->object_light) ||
+        u->state>=ST_DYING || !gfx_ready(u->gfx)) return 0;
+    *object = u->obj_row>0;
+    if (*object && u->gfx_off && u->gfx==u->gfx_off) return 0;
+    *rgb = u->light_rgb;
+    if (*object && u->gfx_on && u->gfx==u->gfx_on) *object=2;
+    return *object ? u->object_light : u->light;
 }

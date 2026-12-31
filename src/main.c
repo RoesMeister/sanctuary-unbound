@@ -311,6 +311,10 @@ static void monkey_input(InputState *in, int players, int tick)
 
 static uint32_t s_net_sent = UINT32_MAX; /* el último tick para el que ya se mandaron los controles */
 static uint32_t s_net_tick;              /* el próximo tick de la partida en red */
+#ifdef __ANDROID__
+static unsigned lan_waits, lan_slowest_tick;
+static double lan_slowest_ms;
+#endif
 /* Headless synchronization probe. Replay uses portable character snapshots
    and never binds them to a save slot. */
 enum { NET_PROBE_FORMAT = 0x44325352u, NET_PROBE_SAVE_LIMIT = 1024 * 1024 };
@@ -566,6 +570,7 @@ static int net_step(const InputState *in, uint32_t t, int bots, int wait)
             break;
         if (net_error())
             return 2;
+        net_retry_wait(t);
         if (!wait)
             return 0;
         SDL_Delay(1);
@@ -639,11 +644,40 @@ static void net_begin_game(const int *local_slots)
     game_set_terror_zones(ns->terror);
     game_set_mode(ns->mode);
     int slots[MAX_PLAYERS], classes[MAX_PLAYERS];
-    game_net_begin(ns, local_slots, slots, classes);
+    NetStart view=*ns;
+    if(net_late()) view.me=NET_MAX_PEERS; /* No local saves belong to historical actors. */
+    game_net_begin(&view, local_slots, slots, classes);
     game_start_slots(ns->num_players, slots, classes);
     game_net_started();
     s_net_sent = UINT32_MAX;
     s_net_tick = 0;
+#ifdef __ANDROID__
+    lan_waits = lan_slowest_tick = 0;
+    lan_slowest_ms = 0;
+#endif
+    if(net_late()){
+        net_late_slot(local_slots[0]);
+        uint64_t hash=0;
+        while(net_late()){
+            PlayerInput frame[MAX_PLAYERS];
+            NetHostJoin j={0};
+            int next=net_history(s_net_tick,hash,frame,&j);
+            if(next<0) return;
+            if(!next) break;
+            int ok=!j.save || game_apply_host_join(&j,s_net_tick);
+            free(j.save);
+            InputState neutral={0};
+            game_set_frame(frame);
+            int result=ok ? game_tick(&neutral) : GAME_EXIT;
+            game_set_frame(NULL);
+            if(result==GAME_EXIT){net_replay_failed();return;}
+            if(++s_net_tick%25==0) hash=game_state_hash();
+            if(s_net_tick%128==0) SDL_PumpEvents();
+        }
+        if(net_error()) return;
+        game_attach_peer(ns->me);
+        printf("LAN: caught up to tick %u\n",s_net_tick);
+    }
 }
 
 /* Se terminó la partida en red (salió alguno o se cortó): se guarda y al menú, con el porqué (ended:
@@ -651,13 +685,27 @@ static void net_begin_game(const int *local_slots)
 #ifndef D2_VERSION
 #define D2_VERSION "dev"
 #endif
+#ifdef __ANDROID__
+static void android_lan_report(const char *reason)
+{
+    if (net_role() == NET_OFF || !s_net_tick) return;
+    char summary[320];
+    snprintf(summary, sizeof summary, "%s\nwaits_50ms=%u longest_wait_ms=%.1f tick=%u",
+             reason, lan_waits, lan_slowest_ms, lan_slowest_tick);
+    game_lan_dump(net_role() == NET_HOST ? "host" : "guest", D2_VERSION, summary, net_mismatch());
+}
+#endif
 static void net_leave(int ended)
 {
     char why[160];
     snprintf(why, sizeof why, "%s", net_error() && !ended ? net_error() : "");
     int reopen = why[0] && net_role() == NET_HOST;
+#ifdef __ANDROID__
+    android_lan_report(*why ? why : "session ended");
+#else
     if (*why && s_net_tick)
         game_lan_dump(net_role() == NET_HOST ? "host" : "guest", D2_VERSION, why, net_mismatch());
+#endif
     game_save();
     net_close();
     game_net_end();
@@ -694,7 +742,7 @@ static int net_test_begin(int local)
             z.player[0].action = t % 40 == 0;
             game_tick(&z);
         }
-        printf("red: antes se jugaron %s ticks de otra partida\n", getenv("D2_NET_PREPLAY"));
+        printf("LAN: previous session ran for %s ticks\n", getenv("D2_NET_PREPLAY"));
     }
     NetLocal mine;
     int lslots[MAX_LOCAL] = { 0 }, lcls[MAX_LOCAL] = { 0, 1 };
@@ -730,7 +778,7 @@ static int net_test_begin(int local)
             net_start(getenv("D2_DIFF") ? atoi(getenv("D2_DIFF")) : 0, mine.mode, 1, seed, (long long)time(NULL), game_local_gameplay_settings());
         }
         if (SDL_GetTicks() - t0 > 600000) {
-            fprintf(stderr, "red: nadie se unió en 10 minutos\n");
+            fprintf(stderr, "LAN: nobody joined within 10 minutes\n");
             return -1;
         }
         SDL_Delay(5);
@@ -762,7 +810,7 @@ static void video_rec_open(void)
     s_video_buf = malloc((size_t)SCREEN_W * SCREEN_H * 4);
     s_video_every = getenv("D2_VIDEO_EVERY") && atoi(getenv("D2_VIDEO_EVERY")) > 0 ? atoi(getenv("D2_VIDEO_EVERY")) : 1;
     if (!s_video || !s_video_buf)
-        fprintf(stderr, "no pude grabar el video %s\n", out);
+        fprintf(stderr, "Failed to record video %s\n", out);
 #endif
 }
 
@@ -793,10 +841,10 @@ static void video_rec_close(void)
 static int save_screenshot(const char *path)
 {
     if (video_save_bmp(path) != 0) {
-        fprintf(stderr, "no pude guardar %s: %s\n", path, SDL_GetError());
+        fprintf(stderr, "Failed to save %s: %s\n", path, SDL_GetError());
         return 1;
     }
-    printf("captura: %s\n", path);
+    printf("Screenshot: %s\n", path);
     return 0;
 }
 
@@ -837,7 +885,7 @@ static int run_sprite_test(const Options *o)
         Dt1 dt1;
         if (!d || dt1_load(d, n, &dt1) != 0) {
             free(d);
-            fprintf(stderr, "no pude leer %s\n", path);
+            fprintf(stderr, "Failed to read %s\n", path);
             return 1;
         }
         free(d);
@@ -1005,7 +1053,11 @@ static int check_startup(const Options *o)
     if (!game_check_start(count, o->players, demo, 0))
         return 3;
     game_render(1.0f);
-    for (int t = 0; t < (demo ? 500 : 75); ++t) {
+    for (int t = 0; t < (demo ? 500 : getenv("D2_TEST_TRAVEL") ? 260 : 75); ++t) {
+        if (getenv("D2_TEST_TRAVEL") && !game_test_travel(t)) {
+            fprintf(stderr, "Independent act travel failed at tick %d\n", t);
+            return 9;
+        }
         if (demo && game_autotest_input(&in, 0.0) != 1)
             return 4;
         if (lan) {
@@ -1025,8 +1077,38 @@ static int check_startup(const Options *o)
     return 0;
 }
 
+#ifdef D2_AUTH_TEST
+#include "check_authority.inc"
+#endif
+
 static int run_headless(const Options *o)
 {
+#ifdef D2_AUTH_TEST
+    if (o->autotest && !strcmp(o->autotest, "lan-authority"))
+        return check_authority(o);
+#endif
+    if(o->autotest && !strcmp(o->autotest,"local-expand")){
+        int slots[MAX_PLAYERS]={1,2}, classes[MAX_PLAYERS]={1,2};
+        game_start_slots(2,slots,classes);
+        if(!game_check_expand()) return 3;
+        printf("LOCAL_EXPAND_OK\n");
+        return 0;
+    }
+    if(o->autotest && !strcmp(o->autotest,"lan-reconnect")){
+        game_test_recovery();
+        if(net_test_begin(o->players)<1 || net_error()) return 2;
+        uint32_t end=getenv("D2_TEST_END") ? atoi(getenv("D2_TEST_END")) : 550;
+        for(;s_net_tick<end;s_net_tick++){
+            InputState in={0};
+            if(net_step(&in,s_net_tick,1,1)!=1) return 3;
+            if(s_net_tick%25==24){
+                printf("CHECK %u %016llx\n",s_net_tick+1,(unsigned long long)game_state_hash());
+                fflush(stdout);
+            }
+            SDL_Delay(10);
+        }
+        return 0;
+    }
     if (o->autotest && !strcmp(o->autotest, "lan-walk") && (getenv("D2_NET_HOST") || getenv("D2_NET_JOIN")))
         return check_lan_walk(o);
     if (o->autotest && !strcmp(o->autotest, "startup"))
@@ -1151,7 +1233,7 @@ static int run_headless(const Options *o)
         } else if (getenv("D2_NET_HOST") || getenv("D2_NET_JOIN")) { /* la prueba en red: cada máquina con su bot */
             int n = net_test_begin(o->players);
             if (n < 0 || game_autotest_start(o->autotest, n) != 0) {
-                fprintf(stderr, "no pude empezar la prueba en red\n");
+                fprintf(stderr, "Failed to start network test\n");
                 return 2;
             }
             const char *probe_path = getenv("D2_NET_PROBE_RECORD");
@@ -1160,7 +1242,7 @@ static int run_headless(const Options *o)
         } else {
             game_start(o->players);
             if (game_autotest_start(o->autotest, o->players) != 0) {
-                fprintf(stderr, "no conozco la prueba %s\n", o->autotest);
+                fprintf(stderr, "Unknown test %s\n", o->autotest);
                 return 2;
             }
         }
@@ -1180,10 +1262,10 @@ static int run_headless(const Options *o)
             if (net_role() != NET_OFF) { /* en red: con los controles de todas las máquinas */
                 int st = net_step(&in, (uint32_t)t, 1, 1);
                 if (st == 3) {
-                    printf("red: la partida terminó (la salida del Eco)\n");
+                    printf("LAN: game ended (Echo exit)\n");
                     r = 0;
                 } else if (st == 2) {
-                    fprintf(stderr, "red: %s\n", net_error() ? net_error() : "se terminó");
+                    fprintf(stderr, "LAN: %s\n", net_error() ? net_error() : "session ended");
                     r = -1;
                 }
             } else {
@@ -1249,7 +1331,7 @@ static int run_headless(const Options *o)
         }
         game_autotest_report();
         if (net_role() != NET_OFF) {
-            printf("red: %s\n", net_error() ? net_error() : "sin separarse");
+            printf("LAN: %s\n", net_error() ? net_error() : "in sync");
             net_close();
             game_net_end();
         }
@@ -1288,7 +1370,7 @@ static int run_headless(const Options *o)
             if (perf > 0 && (t + 1) % perf == 0) {
                 char line[128];
                 game_perf_line(line, sizeof line);
-                printf("tick %d: lógica %.2f ms (peor %.1f), %s\n", t + 1, perf_sum / perf, perf_max, line);
+                printf("tick %d: logic %.2f ms (worst %.1f), %s\n", t + 1, perf_sum / perf, perf_max, line);
                 perf_sum = perf_max = 0;
             }
             dump_tick();
@@ -1345,9 +1427,12 @@ static int run_window(const Options *o)
     const double tick_s = 1.0 / TICK_RATE;
     const Uint64 freq = SDL_GetPerformanceFrequency();
     Uint64 last = SDL_GetPerformanceCounter();
+#ifdef D2_ATMOS_TEST
+    Uint64 last_present = last;
+#endif
     Uint64 campaign_load_started = 0;
     double acc = 0.0, fps_time = 0.0;
-    int fps_frames = 0, frame = 0, tick = 0;
+    int recorded_frames = 0, fps_frames = 0, frame = 0, tick = 0;
     /* Para el log: cuánto tarda cada parte (en la Pi se ve en
        /userdata/system/logs/d2port.log) */
     double t_logic = 0.0, t_draw = 0.0, t_present = 0.0, t_worst = 0.0, t_upload = 0.0;
@@ -1377,6 +1462,10 @@ static int run_window(const Options *o)
 
     while (!in.quit) {
         Uint64 now = SDL_GetPerformanceCounter();
+#ifdef D2_ATMOS_TEST
+        double logic_before = t_logic;
+        int ticks_before = logic_ticks;
+#endif
         double dt = (double)(now - last) / (double)freq;
         last = now;
         if (dt > 0.25)
@@ -1471,11 +1560,29 @@ static int run_window(const Options *o)
                     demo_input(&in, o, tick);
                 Uint64 l0 = SDL_GetPerformanceCounter();
                 if (net_role() != NET_OFF) { /* en red: con los controles de todas las máquinas */
+                    static Uint64 wait_since;
+                    static uint32_t wait_tick;
                     int st = net_step(&in, s_net_tick, 0, 0);
                     if (st == 0) { /* todavía no llegaron los de todos: se espera (sin perder lo que se apretó) */
+                        if (!wait_since || wait_tick != s_net_tick) {
+                            wait_since = l0;
+                            wait_tick = s_net_tick;
+                        }
                         acc = acc > tick_s ? tick_s : acc;
                         break;
                     }
+                    if (wait_since && wait_tick == s_net_tick) {
+                        double ms = 1000.0 * (l0 - wait_since) / SDL_GetPerformanceFrequency();
+                        if (ms >= 50) printf("LAN: waited %.1f ms for tick %u\n", ms, s_net_tick);
+#ifdef __ANDROID__
+                        if (ms >= 50) ++lan_waits;
+                        if (ms > lan_slowest_ms) {
+                            lan_slowest_ms = ms;
+                            lan_slowest_tick = s_net_tick;
+                        }
+#endif
+                    }
+                    wait_since = 0;
                     if (st == 1) {
                         s_net_tick++;
                     } else {
@@ -1533,6 +1640,12 @@ static int run_window(const Options *o)
         Uint64 d1 = SDL_GetPerformanceCounter();
         video_present();
         Uint64 d2 = SDL_GetPerformanceCounter();
+#ifdef D2_ATMOS_TEST
+        game_fx_sample(state == ST_GAME && !campaign_load_started,
+                       (d2-last_present)*1000.0/freq, (d1-d0)*1000.0/freq,
+                       (d2-d1)*1000.0/freq, t_logic-logic_before, logic_ticks-ticks_before);
+        last_present = d2;
+#endif
         if (campaign_load_started) {
             printf("Load timing: campaign to first frame %.1f ms\n",
                    (double)(d2 - campaign_load_started) * 1000.0 / (double)freq);
@@ -1555,14 +1668,16 @@ static int run_window(const Options *o)
         }
 
         frame++;
+        recorded_frames += video_record_status() == RECORD_ACTIVE;
         fps_frames++;
         fps_time += dt;
         if (fps_time >= 5.0) {
             /* La presentación incluye esperar la sincronía vertical (si la hay) */
-            printf("fps: %.1f (lógica %.2f ms por tick, la peor %.1f; dibujo %.2f ms; subir %.2f ms; presentar %.2f ms "
-                   "por cuadro)\n",
+            printf("fps: %.1f (logic %.2f ms per tick, worst %.1f; draw %.2f ms; upload %.2f ms; present %.2f ms "
+                   "per frame) recording=%d/%d\n",
                    fps_frames / fps_time, logic_ticks ? t_logic / logic_ticks : 0.0, t_worst, t_draw / fps_frames,
-                   t_upload / fps_frames, (t_present - t_upload) / fps_frames);
+                   t_upload / fps_frames, (t_present - t_upload) / fps_frames, recorded_frames, fps_frames);
+            recorded_frames = 0;
             fflush(stdout);
             fps_frames = logic_ticks = 0;
             fps_time = t_logic = t_draw = t_present = t_worst = t_upload = 0.0;
@@ -1578,6 +1693,9 @@ static int run_window(const Options *o)
         fprintf(stderr, "exit: saving active game\n");
         game_save();
         fprintf(stderr, "exit: save routine returned\n");
+#ifdef __ANDROID__
+        android_lan_report("game closed");
+#endif
     }
     return o->screenshot ? save_screenshot(o->screenshot) : 0;
 }
@@ -1609,6 +1727,7 @@ int main(int argc, char **argv)
     int measure_load = getenv("D2_LOAD_TIMINGS") != NULL;
     Uint64 load_started = measure_load ? SDL_GetPerformanceCounter() : 0;
     fs_set_root(".");
+    if (!fs_data_valid()) return 2;
     Options o;
     if (parse_args(argc, argv, &o) != 0)
         return 2;
@@ -1696,6 +1815,7 @@ int main(int argc, char **argv)
     }
 
     jobs_wait(3000); /* que nadie esté decodificando lo que se libera */
+    game_memory_finish();
     video_record_shutdown();
     audio_shutdown();
     input_shutdown();
@@ -1720,7 +1840,7 @@ int main(int argc, char **argv)
         execv("/proc/self/exe", argv);
         execv(argv[0], argv);
 #endif
-        fprintf(stderr, "no pude volver a arrancar el juego\n");
+        fprintf(stderr, "Failed to restart game\n");
     }
     return rc;
 }

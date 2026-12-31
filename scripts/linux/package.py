@@ -33,6 +33,7 @@ def main():
         "UpdateMessages.json": scripts.parent / "windows/UpdateMessages.json",
         "update-icon.png": repo / "assets/linux/update-icon.png",
         "INSTALL-LINUX.md": scripts / "INSTALL-LINUX.md",
+        "CLASSIC.md": repo / "docs/install/CLASSIC.md",
         "INSTALL.md": repo / "docs/install/INSTALL.md",
         "pack-game-data.ps1": repo / "tools/pack-game-data.ps1",
         "LICENSE": repo / "LICENSE",

@@ -177,13 +177,18 @@ static int zip_index(FILE *f)
     return 1;
 }
 
-static void zip_load(void)
+static void zip_clear(void)
 {
     for (size_t i = 0; i < s_zip_count; i++)
         free(s_zip_entries[i].name);
     free(s_zip_entries);
     s_zip_entries = NULL;
     s_zip_count = 0;
+}
+
+static void zip_load(void)
+{
+    zip_clear();
     snprintf(s_zip_path, sizeof s_zip_path, "%s/data.zip", s_root);
     FILE *f = fopen(s_zip_path, "rb");
     if (!f)

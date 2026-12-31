@@ -26,6 +26,9 @@ int  game_difficulty(void);
 int  game_tick(const InputState *in);
 int game_test_walk(InputState *in, int runner, int tick);
 int game_check_camera(void);
+int game_test_travel(int t);
+void game_test_recovery(void);
+int game_check_expand(void);
 int game_check_start(int count, int local, int demo, int finished);
 void game_lan_trace(uint32_t tick, uint64_t hash);
 void game_lan_dump(const char *role, const char *version, const char *reason, const char *mismatch);
@@ -40,6 +43,7 @@ struct GameplaySettings game_local_gameplay_settings(void);
 /* Antes de game_start_slots en red: lo que mandó el anfitrión (net.h), las partidas guardadas de los
    jugadores de esta máquina; llena slots y classes. game_net_started después; game_net_end al salir. */
 void game_net_begin(const struct NetStart *ns, const int *local_slots, int *slots, int *classes);
+void game_attach_peer(int peer);
 void game_net_started(void);
 void game_net_end(void);
 int  game_local_player(int k); /* el jugador de la partida que maneja el joystick k de esta máquina (-1 = ninguno) */
@@ -47,10 +51,14 @@ int  game_num_local(void);
 int  game_queue_host_join(int seat, int slot);
 struct NetHostJoin;
 int  game_apply_host_join(const struct NetHostJoin *join, uint32_t tick);
+#ifdef D2_ATMOS_TEST
+void game_fx_sample(int active, double ms, double draw, double present, double logic, int ticks);
+#endif
 void game_perf_line(char *out, size_t cap); /* D2_TICK_PERF: zonas armadas, unidades y jugadores */
 char *game_slot_text(int slot, size_t *len); /* el texto de una partida guardada (hay que liberarlo), NULL = no hay */
 char *game_pending_character_text(int slot, size_t *len);
 void game_render(float alpha);
+void game_memory_finish(void);
 void game_bench_parts(char *out, size_t cap); /* el desglose del dibujo desde la última vez (y lo reinicia) */
 /* Rendimiento medido por main (cada segundo), para la opción VER RENDIMIENTO */
 void game_set_perf(float fps, float logic_ms, float worst_ms, float draw_ms, float upload_ms, float present_ms);
@@ -99,6 +107,7 @@ typedef struct {
     int gold;
     int den_done;
     int diff_max; /* la dificultad más alta abierta (0 Normal, 1 Pesadilla, 2 Infierno) */
+    int honor; /* highest cleared difficulty + 1, for display only */
     int hardcore, fallen, death_act, death_diff;
     unsigned kills, seconds;
     int last_diff;
@@ -118,6 +127,7 @@ void game_stats_close(void);
 int game_stats_export(void);
 void        game_delete_slot(int slot);
 const char *game_class_name(int cls);
+void game_display_name(char *out, size_t cap, const char *name, int cls, int hardcore, int honor);
 const char *game_class_voice(int cls); /* "barbarian", "amazon", "sorceress": sus sonidos */
 /* El personaje de la partida (con su equipo) o el de la clase, quieto en (x, y) */
 void        game_draw_slot_hero(int slot, int x, int y, int tick);

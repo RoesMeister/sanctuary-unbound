@@ -10,12 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_UI 160
+#define MAX_UI (160 + 32) /* Include the temporary LoD creation scene. */
 
 enum { UI_LOADING, UI_READY, UI_MISSING };
 typedef struct {
     char   path[48];
     Sprite sprite;
+    int    discard;
     int    state; /* UI_* (job_flag_get/set): lo pone el hilo que lo lee */
 } UiImage;
 
@@ -33,7 +34,7 @@ static void load_job(void *ptr, int arg)
     int ok = d && dc6_load(d, n, &im->sprite) == 0;
     free(d);
     if (!ok)
-        fprintf(stderr, "falta ui/%s.dc6\n", im->path);
+        fprintf(stderr, "Missing ui/%s.dc6\n", im->path);
     job_flag_set(&im->state, ok ? UI_READY : UI_MISSING);
 }
 
@@ -44,12 +45,25 @@ static void load_job(void *ptr, int arg)
 enum { LOAD_QUEUE, LOAD_FIRST, LOAD_NOW };
 static UiImage *find(const char *path, int how)
 {
-    for (int i = 0; i < s_count; i++)
-        if (strcmp(s_images[i].path, path) == 0)
-            return &s_images[i];
-    if (s_count == MAX_UI)
-        return NULL;
-    UiImage *im = &s_images[s_count++];
+    UiImage *im = NULL;
+    for (int i = 0; i < s_count; i++) {
+        UiImage *item = &s_images[i];
+        if (strcmp(item->path, path) == 0) {
+            item->discard = 0;
+            return item;
+        }
+        /* Jobs hold pointers to these slots. Never move or recycle a live job. */
+        if (item->discard && job_flag_get(&item->state) != UI_LOADING) {
+            sprite_free(&item->sprite);
+            item->path[0] = 0;
+            item->discard = 0;
+        }
+        if (!item->path[0]) im = item;
+    }
+    if (!im) {
+        if (s_count == MAX_UI) return NULL;
+        im = &s_images[s_count++];
+    }
     snprintf(im->path, sizeof im->path, "%s", path);
     job_flag_set(&im->state, UI_LOADING);
     if (how == LOAD_QUEUE)
@@ -66,6 +80,17 @@ static const Sprite *get(const char *path)
     return im && job_flag_get(&im->state) == UI_READY ? &im->sprite : NULL;
 }
 
+void ui_release_creation(void)
+{
+    for (int i = 0; i < s_count; i++) {
+        const char *path = s_images[i].path;
+        if (!strncmp(path, "frontend/", 9) &&
+            (strchr(path+9, '/') || !strcmp(path+9, "charactercreationscreenexp") ||
+             !strcmp(path+9, "fire") || !strcmp(path+9, "groundl") || !strcmp(path+9, "groundr")))
+            s_images[i].discard = 1;
+    }
+}
+
 void ui_preload(const char *path)
 {
     find(path, LOAD_QUEUE);
@@ -78,6 +103,12 @@ static const SpriteFrame *frame_of(const char *path, int frame)
         return NULL;
     const SpriteFrame *f = &s->frames[frame];
     return f->pixels ? f : NULL;
+}
+
+int ui_pending(const char *path)
+{
+    const UiImage *im=find(path,LOAD_FIRST);
+    return im && job_flag_get(&im->state)==UI_LOADING;
 }
 
 int ui_frame_count(const char *path)

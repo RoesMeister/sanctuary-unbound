@@ -1,10 +1,10 @@
 # Sanctuary Unbound — Diablo II split-screen co-op
 
-Play **Diablo 2** together on one screen or over your local network. Sanctuary Unbound is an unofficial, controller-friendly port based on [d2port](https://github.com/rodrireddev/d2r-re-imagination). It requires files from your own copy of **Diablo II: Resurrected**.
+Play **Diablo 2** together on one screen or over your local network. Sanctuary Unbound is an unofficial, controller-friendly port based on [d2port](https://github.com/rodrireddev/d2r-re-imagination). It requires files from your own copy of **Diablo II: Resurrected** or **Diablo II with Lord of Destruction**.
 
-**Current release · v0.603** — [Downloads and setup](#which-version-should-i-download) · [What we’re working on (subject to change)](ROADMAP.md#next-release)
+**Current release · v0.604** — [Downloads and setup](#which-version-should-i-download) · [Roadmap](ROADMAP.md#next-release)
 
-[Download v0.603](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [LAN setup](#lan-cross-play) · [FAQ](#faq)
+[Download v0.604](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [LAN setup](#lan-cross-play) · [FAQ](#faq)
 
 ## Diablo II couch co-op on PC and handhelds
 
@@ -12,39 +12,43 @@ Stay together to share the screen. Walk apart or open your inventory and the vie
 
 [![Four players share one view, split into two pairs, then three and four views before regrouping](docs/screenshots/diablo-2-split-screen.gif)](docs/screenshots/README.md#four-player-local-co-op)
 
-*Four players in v0.603 · 1 → 2 → 3 → 4 → 3 → 2 → 1 views. [View each layout at full size](docs/screenshots/README.md#four-player-local-co-op).*
+*Four players in the demo · 1 → 2 → 3 → 4 → 3 → 2 → 1 views. [View each layout at full size](docs/screenshots/README.md#four-player-local-co-op).*
 
 **LAN cross-play for up to eight players.** We tested Windows, a PortMaster handheld, SteamOS and Android together. [See the devices and set up a LAN game](#lan-cross-play).
 
 ## Which version should I download?
 
-**Game files required.** Use your own PC copy of Diablo II: Resurrected from either [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both work. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali. [How to export your game files](docs/install/INSTALL.md#2-open-your-copy-of-resurrected)
+**Game files required.** For Resurrected, use your own PC copy of Diablo II: Resurrected from either [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both work. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali. [How to export your game files](docs/install/INSTALL.md#2-open-your-copy-of-resurrected)
 
-> **Installing for the first time or updating manually?** On Windows and Linux, choose the file starting with **Sanctuary-Unbound**. Skip both `Reimagined-Port` files. They contain the same game and are only there for older automatic updaters.
+**Prefer the original game?** Use your own Diablo II + Lord of Destruction installation. Download the same game package below and the [Classic tools for Windows](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/Sanctuary-Unbound-v0.604-Classic-Tools.zip). [Follow the Classic guide](docs/install/CLASSIC.md).
 
 Choose **one** package for your device. If you're updating, **back up your entire `save/` folder first**.
 
-| Platform | Download v0.603 |
+| Platform | Download v0.604 |
 | --- | --- |
-| Windows x64 | [Sanctuary-Unbound-v0.603-Windows.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Windows.zip) |
-| Linux Desktop x86-64 (experimental) | [Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz) |
-| PortMaster ARM64 | [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/sanctuaryunbound.zip) |
-| Raspberry Pi ARM64 (experimental) | [Sanctuary-Unbound-v0.603-Raspberry-Pi-ARM64.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Raspberry-Pi-ARM64.zip) · [Pi OS and Batocera setup](docs/install/INSTALL.md#raspberry-pi-arm64-experimental) |
-| Android ARM64 (experimental) | [Android 8+ APK](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) · [Setup](docs/install/INSTALL.md#android-arm64-experimental) · [Touch controls](docs/install/INSTALL.md#android-touch-controls-experimental) |
+| Windows x64 | [Sanctuary-Unbound-v0.604-Windows.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/Sanctuary-Unbound-v0.604-Windows.zip) |
+| Linux Desktop x86-64 (experimental) | [Sanctuary-Unbound-v0.604-Linux-x86_64.tar.gz](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/Sanctuary-Unbound-v0.604-Linux-x86_64.tar.gz) |
+| PortMaster ARM64 | [sanctuaryunbound.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/sanctuaryunbound.zip) |
+| Raspberry Pi ARM64 (experimental) | [Sanctuary-Unbound-v0.604-Raspberry-Pi-ARM64.zip](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/Sanctuary-Unbound-v0.604-Raspberry-Pi-ARM64.zip) · [Pi OS and Batocera setup](docs/install/INSTALL.md#raspberry-pi-arm64-experimental) |
+| Android ARM64 (experimental) | [Android 8+ APK](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/Sanctuary-Unbound-Android-ARM64-experimental-27.apk) · [Setup](docs/install/INSTALL.md#android-arm64-experimental) · [Touch controls](docs/install/INSTALL.md#android-touch-controls-experimental) |
 
 ![Sanctuary Unbound](assets/branding-v0600/GitHub.png)
 
-[Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Release notes for v0.603](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.603) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
+[Download the latest beta](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [Release notes for v0.604](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.604) · [Roadmap](ROADMAP.md) · [Steam community](https://steamcommunity.com/groups/sanctuaryunbound)
 
-## Highlights in v0.603
+## Highlights in v0.604
 
-- **Android preview** with the [first experimental touch layout](docs/install/INSTALL.md#android-touch-controls-experimental) and physical controller support.
-- **Original automap graphics** on the full and corner maps. [Add missing files without rebuilding your desktop or PortMaster ZIP](docs/install/INSTALL.md#original-automap-graphics).
-- **Smoother split-screen transitions**, widescreen HUD improvements, three video scaling modes and a fix for a LAN desync when players move apart.
-- **Singleplayer crafting guides** in the Horadric Cube and stash. Check ingredients and move them into place before crafting.
-- **Shareable character profiles and Hardcore memorials**, equipment inspection, expanded statistics, improved summons and gameplay assist balancing.
+- **Join a running LAN game or reconnect** after a disconnect. Travel to different acts independently. Guests keep their loot and XP while their own campaign stays intact.
+- **Bring in more local players** during co-op on supported widescreens. Choose dynamic or always-split views independently on each device.
+- **Play Classic or Resurrected** with one build. Classic brings back the original seven-character selection screen.
+- **Explore new town exits** and wider paths in the Blood Moor, with smoother lighting, weather, shadows and day/night sound.
+- **Earn character titles** for completing Baal's quest and use direct touch controls for skills and attributes on Android.
 
-[All changes in v0.603](docs/release-v0603.md) · [Controls and gameplay settings](docs/install/INSTALL.md#first-launch-and-controls)
+[![Watch the v0.604 gameplay trailer on YouTube. Four-player split-screen and eight-player LAN crossplay.](docs/artwork/coop-v0604.jpg)](https://youtu.be/L6eMRwlrR5c)
+See [four local players split up and regroup](https://youtu.be/L6eMRwlrR5c?t=29) or jump to the [eight-player LAN demo](https://youtu.be/L6eMRwlrR5c?t=50). We recorded the LAN demo using three instances of the game on one PC.
+
+
+[All changes in v0.604](docs/release-v0604.md) · [Controls and gameplay settings](docs/install/INSTALL.md#first-launch-and-controls)
 
 ### More features
 
@@ -91,7 +95,7 @@ Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunboun
 ## First installation
 
 1. [Download the archive for your platform](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) under **Assets**.
-2. [Export the game folders](docs/install/INSTALL.md#3-export-the-folders) from your own copy of Diablo II: Resurrected on a Windows PC.
+2. [Export Resurrected](docs/install/INSTALL.md#3-export-the-folders) or [prepare Classic](docs/install/CLASSIC.md) from your own game files on Windows.
 3. [Install the port](docs/install/INSTALL.md#4-install-on-your-platform) and copy your exported folder or [create a single data.zip](docs/install/INSTALL.md#optional-single-file-game-data).
 
 ### Optional extras
@@ -107,7 +111,7 @@ Install `sanctuaryunbound.zip` in `ports/`. The game uses `ports/sanctuaryunboun
 - **Local co-op.** Play with up to two people on compact displays. Four-player local co-op is experimental on supported widescreen setups.
 - **Dynamic split-screen.** Share a view when nearby. The screen splits as players move apart or open individual menus.
 - **[LAN cross-play](#lan-cross-play).** Play with up to eight people across devices. Linux Desktop and Android support is experimental.
-- **Join in the lobby in v0.603.** All devices must connect before the game starts. A device cannot join or reconnect to a running session. Reconnecting a local controller is a separate action.
+- **Join and reconnect.** Use the same release, data type (Classic or Resurrected) and character mode. The host must stay online. A new or returning device can join a running game with one eligible character if there is a free seat and the replay history still fits. Guests keep loot, XP and gold. Their solo act, quests, waypoints and difficulty unlocks stay separate.
 - **[Keyboard controls](docs/install/INSTALL.md#keyboard-controls-experimental) are experimental.** Play solo or share one keyboard in local co-op. One player uses WASD and the other uses the arrow keys.
 - **Set up your controller.** Remap buttons and assign primary and secondary skill sets. Adjust the HUD and display for your screen, with optional scanlines and CRT curvature.
 - **Manage loot on a small screen.** Set loot filters per character, name your stash tabs and configure how the belt refills potions.
@@ -130,7 +134,7 @@ We tested four devices in one game. The photo shows Windows, a PortMaster handhe
 
 1. Connect every device to the same local network and run the same game version.
 2. Host a LAN game on one device. Join from the others and choose characters in the lobby.
-3. Start once everyone is ready. In v0.603, new or disconnected devices have to wait for a new lobby. [See the planned LAN changes](ROADMAP.md#joining-a-running-game).
+3. Start when ready. To join later or reconnect, select the running game. Allow time to catch up with the host.
 
 **Legion Go on SteamOS:** In Steam, open the game's controller properties and select **Enable Steam Input**. The default setting gave us inconsistent controls. [Linux setup](docs/install/INSTALL-LINUX.md)
 
@@ -155,7 +159,7 @@ Sanctuary Unbound runs in its own engine. You launch it separately and supply th
 
 ### Can I use the original Diablo II discs?
 
-**v0.603 requires Diablo II: Resurrected** files from Battle.net or Steam. The [v0.604 test build](ROADMAP.md#classic-and-resurrected-in-one-build) also supports files from your own installation of the original Diablo II **with Lord of Destruction**. We recommend the English 1.14b installation we tested. Other versions and languages are unverified.
+Yes, with Lord of Destruction. We recommend English 1.14b. [Prepare your Classic installation](docs/install/CLASSIC.md). Keep Classic and Resurrected in separate folders.
 
 ### Can two people play on one PC without controllers?
 
@@ -163,7 +167,7 @@ Yes. [Shared keyboard controls](docs/install/INSTALL.md#keyboard-controls-experi
 
 ### Can I join a LAN game after it starts?
 
-In v0.603, everyone must join in the lobby. If a device disconnects, start a new lobby to bring it back. [Joining a running game](ROADMAP.md#joining-a-running-game) is planned.
+Yes. Use the same release, data type (Classic or Resurrected) and character mode. The host must stay online. A new or returning device can join a running game with one eligible character if there is a free seat and the replay history still fits. Guests keep loot, XP and gold. Their solo act, quests, waypoints and difficulty unlocks stay separate.
 
 ## Updates and community
 

@@ -2,6 +2,8 @@
 
 Sanctuary Unbound is an unofficial Diablo II port. You need your own game files. **Upgrading? Back up the entire save folder before installation.** See [Updating an existing installation](#updating-an-existing-installation).
 
+**Choose your game files first.** For original Diablo II with Lord of Destruction, follow the [Classic preparation guide](CLASSIC.md), then install the regular package for your platform. For Resurrected, continue below. Keep the two installations separate.
+
 **First install?** Export the game data once on a Windows PC. Choose [loose files](#4-install-on-your-platform) for the simplest setup or [one data.zip](#optional-single-file-game-data) for an easier transfer. Windows, Linux and PortMaster support both methods. **Android requires an uncompressed ZIP.** [Follow the Android instructions](#android-arm64-experimental).
 
 [Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Linux Desktop](INSTALL-LINUX.md) · [Raspberry Pi](#raspberry-pi-arm64-experimental) · [Steam artwork](#optional-steam-shortcut-and-artwork) · [Android](#android-arm64-experimental) · [Automap](#original-automap-graphics) · [Voices](#optional-in-game-voices) · [Convert cutscenes](#optional-cinematics) · [Record gameplay](#optional-gameplay-recording)
@@ -10,20 +12,20 @@ Sanctuary Unbound is an unofficial Diablo II port. You need your own game files.
 
 ## 1. Get the software
 
-- Install your own PC copy of Diablo II: Resurrected from [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both versions work with the same export steps. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali.
+- For the Resurrected export, install your own PC copy of Diablo II: Resurrected from [Battle.net](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or [Steam](https://store.steampowered.com/app/2536520/). Both versions work with the same export steps. A community tester confirmed the Steam files on a Powkiddy X55 running ROCKNIX with LibMali.
 - Download the Windows build of CASC Modern from the author's release page. The steps below use version 0.4.0. [CASC Modern releases](https://github.com/TrayHard/casc-modern/releases)
 - For a handheld, install PortMaster if your firmware does not already have it. [Official PortMaster setup guide](https://portmaster.games/installation/installing-portmaster/)
-- Open [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) and expand **Assets**. Choose one download below. The examples use v0.603. For later releases, use the version number shown there.
+- Open [GitHub Releases](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) and expand **Assets**. Choose one download below. The examples use v0.604. For later releases, use the version number shown there.
 
 | Device | Download | Start the game with |
 | --- | --- | --- |
 | PortMaster ARM64 | `sanctuaryunbound.zip` | `Diablo II - Sanctuary Unbound.sh` |
-| Windows x64 | `Sanctuary-Unbound-v0.603-Windows.zip` | `Sanctuary Unbound.exe` |
-| Linux x86-64 | `Sanctuary-Unbound-v0.603-Linux-x86_64.tar.gz` | `Sanctuary Unbound.sh` |
-| Raspberry Pi ARM64 | `Sanctuary-Unbound-v0.603-Raspberry-Pi-ARM64.zip` | [Pi OS Desktop or Batocera](#raspberry-pi-arm64-experimental) |
-| Android 8+ ARM64 | `Sanctuary-Unbound-Android-ARM64-experimental-10.apk` | [Install the APK](#android-arm64-experimental) |
+| Windows x64 | `Sanctuary-Unbound-v0.604-Windows.zip` | `Sanctuary Unbound.exe` |
+| Linux x86-64 | `Sanctuary-Unbound-v0.604-Linux-x86_64.tar.gz` | `Sanctuary Unbound.sh` |
+| Raspberry Pi ARM64 | `Sanctuary-Unbound-v0.604-Raspberry-Pi-ARM64.zip` | [Pi OS Desktop or Batocera](#raspberry-pi-arm64-experimental) |
+| Android 8+ ARM64 | `Sanctuary-Unbound-Android-ARM64-experimental-27.apk` | [Install the APK](#android-arm64-experimental) |
 
-**Installing for the first time or updating manually?** On Windows and Linux, choose the file starting with **Sanctuary-Unbound**. Skip both `Reimagined-Port` files. They contain the same game and are only there for older automatic updaters. Skip the **Source code** archives and checksum list for a normal installation.
+Choose the package for your platform. The Classic tools are an optional Windows utility. Skip the source archives and checksum list for normal installation.
 
 ## 2. Open your copy of Resurrected
 
@@ -122,7 +124,9 @@ data.zip
 
 #### 2. Transfer the files
 
-1. Download [Sanctuary-Unbound-Android-ARM64-experimental-10.apk](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-Android-ARM64-experimental-10.apk) for v0.603.
+**Updating?** Install the new APK over the existing app. Uninstalling or clearing app storage deletes your saves. A fresh data import is only needed for a new installation.
+
+1. Download [Sanctuary-Unbound-Android-ARM64-experimental-27.apk](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/Sanctuary-Unbound-Android-ARM64-experimental-27.apk) for v0.604.
 2. Connect your phone to your PC by USB, unlock it and choose **File transfer** in the USB notification.
 3. Copy the APK and `data.zip` into **Download** on the phone. Leave the ZIP intact. If you downloaded the APK on your phone, only copy the ZIP.
 4. Allow room for two copies of the archive during import. A 3 GB ZIP needs about 6 GB free before transfer, plus space for the app and saves.
@@ -139,7 +143,7 @@ data.zip
 #### 4. Controls and updates
 
 - [See the Android touch controls](#android-touch-controls-experimental). Connecting a gamepad hides the touch controls automatically.
-- For LAN play, use the same release on every device and join the lobby before starting.
+- Use the same release, data type (Classic or Resurrected) and character mode. The host must stay online. A new or returning device can join a running game with one eligible character if there is a free seat and the replay history still fits. Guests keep loot, XP and gold. Their solo act, quests, waypoints and difficulty unlocks stay separate.
 - When the app offers an update, tap **OK** to download it. Open the new APK from **Downloads** and choose **Update**. Tap **Cancel** to keep playing.
 - **Keep the existing app installed.** Uninstalling or clearing app storage can erase your characters and imported data. Replacing the ZIP in Downloads after the first import does not change the app’s private copy.
 
@@ -150,7 +154,7 @@ data.zip
 | Import fails | Free up internal storage. Check that the ZIP uses Store and contains files under both `data/global/` and `data/local/`. |
 | Only simple map outlines appear | Include the [automap files](#original-automap-graphics) when preparing your ZIP. |
 | Touch buttons are missing | Disconnect your gamepad or tap the small + if you hid the controls. |
-| Cannot join a LAN game | Connect to the same local network, use the same release and join the lobby before the game starts. |
+| Cannot join a LAN game | Check the network, version, edition, character mode, difficulty and free seats. If the replay history is full, start a new session. |
 
 ### Linux Desktop (experimental)
 
@@ -164,7 +168,7 @@ Follow the [Linux setup guide](INSTALL-LINUX.md). Put the same data beside `Sanc
 
 ### Raspberry Pi ARM64 (experimental)
 
-Use the [Raspberry Pi ZIP for v0.603](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.603/Sanctuary-Unbound-v0.603-Raspberry-Pi-ARM64.zip) on 64-bit Raspberry Pi OS Desktop or 64-bit Batocera. Hardware testing is pending. Extract the package and read `START-HERE.txt`. You can reuse your [Resurrected data.zip](#optional-single-file-game-data). Leave that file zipped. Loose `data/global/` and `data/local/` folders also work beside the game binary.
+Use the [Raspberry Pi ZIP for v0.604](https://github.com/RoesMeister/sanctuary-unbound/releases/download/v0.604/Sanctuary-Unbound-v0.604-Raspberry-Pi-ARM64.zip) on 64-bit Raspberry Pi OS Desktop or 64-bit Batocera. Hardware testing is pending. Extract the package and read `START-HERE.txt`. You can reuse your [Resurrected data.zip](#optional-single-file-game-data). Leave that file zipped. Loose `data/global/` and `data/local/` folders also work beside the game binary.
 
 **Raspberry Pi OS Desktop**
 
@@ -197,9 +201,9 @@ sh "Diablo II - Sanctuary Unbound Pi.sh"
 The Steam entry launches your local copy. For updates, follow the instructions below.
 ## Updating an existing installation
 
-Back up your complete save folder first. For a fresh desktop installation choose the Sanctuary-Unbound archive. Reimagined-Port downloads contain the same build with older filenames for automatic updates. Install only one package. If updating manually, extract into your existing installation, start the new launcher and update any Steam shortcuts. Keep save/, data/, data.zip and recordings/ in place. Keep your backup until you have checked your characters and stash.
+Back up your complete save folder first. If your updater cannot find the release, extract the new download into your existing installation and update shortcuts. Keep `save/`, `data/`, `data.zip` and `recordings/`. Check characters and stash before deleting a backup.
 
-For LAN use the same release on all devices. Version 0.603 fixes a desync when players move apart on different screen sizes. Please share both lan-host-*.log and lan-guest-*.log from the game folders when reporting a disconnect.
+For LAN issues include both host and guest logs, device names, build numbers and game data types.
 
 Close the game and back up the entire `save/` folder to a separate location. If you are updating in place, keep `save/`, `data/` and `data.zip` where they are. Merge the new files into the existing installation. Check your characters and shared stash before removing any backup.
 
@@ -230,7 +234,9 @@ The Windows build keeps the original backup name. If you have existing saves and
 
 **Moving to another folder** — Close the game, install the full archive and copy your entire old `save/` folder and game data into the new installation. Never merge occupied slots. Verify characters, settings and shared stash before retiring the old folder. For fresh artwork or updated guides, extract the full archive. Automatic updates only refresh program components.
 
-**LAN** — Use identical releases. Connect all devices in the lobby before starting. Joining or reconnecting from another device after the game starts is not supported.
+**LAN** — Use the same release, data type (Classic or Resurrected) and character mode. The host must stay online. A new or returning device can join a running game with one eligible character if there is a free seat and the replay history still fits. Guests keep loot, XP and gold. Their solo act, quests, waypoints and difficulty unlocks stay separate.
+
+**Local co-op** — Dynamic split-screen is the default. With multiple local players, the first active player on each device can choose **Settings → Map and Interface → Always Split**. Each device saves its own preference.
 
 ## Optional single-file game data
 
@@ -432,6 +438,8 @@ Open **Controls** to check your assigned buttons. The diagrams below show the de
 Select a diagram to see it at full size. The right button confirms and the bottom button goes back on all three layouts.
 
 ### Android touch controls (experimental)
+
+Tap a skill, then **+ Learn** to spend a point. Use the red **+** beside an attribute to raise it. Menu controls change with the active panel. Connect a controller to use the controller layout.
 
 This is the first version of the Android touch layout. Button placement and size may change based on your feedback. Connect a controller to hide the touch controls automatically.
 

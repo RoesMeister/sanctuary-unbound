@@ -9,6 +9,7 @@
 
 typedef struct {
     char *key;
+    char *classic_voice;
     char *text;                  /* primera forma, sin marcas */
     char *forms[GENDER_COUNT];   /* formas por género, si el texto las trae */
     int   gender;                /* género marcado adelante (sustantivos) */
@@ -274,6 +275,8 @@ static void load_vo_metadata(void)
     free(d);
 }
 
+#include "classic_voice.inc"
+
 int strings_load(const char *lang)
 {
     static const char *const files[] = { "levels",     "monsters",         "npcs",           "objects",
@@ -294,6 +297,8 @@ int strings_load(const char *lang)
     }
     build_index();
     load_vo_metadata();
+    if (!s_vo_count && fs_classic_lod())
+        classic_scripts();
     return loaded ? 0 : -1;
 }
 
@@ -334,6 +339,8 @@ int str_voice_path(const char *key, char *out, size_t cap)
         }
     }
     const Entry *e = find_entry(key);
+    if (e && e->classic_voice)
+        return snprintf(out, cap, "%s", e->classic_voice) < (int)cap ? 0 : -1;
     if (!e || e->id < 0 || e->id >= s_vo_count || !s_vo[e->id].file)
         return -1;
     const VoFile *v = &s_vo[e->id];

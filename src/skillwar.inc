@@ -45,13 +45,15 @@ typedef struct {
     int   used, owner, skill, lvl, kind, ticks, next;
     float x, y, r;
 } WarSigil;
-static WarSigil s_sigils[WAR_SIGILS];
+static WarSigil act_s_sigils[ACT_SLOTS][WAR_SIGILS];
+#define s_sigils (act_s_sigils[game_act_slot])
 
 /* Los embrujados con la Purga: cuántas veces más pueden estallar */
 typedef struct {
     int unit, owner, charges, ticks;
 } WarPurge;
-static WarPurge s_purges[WAR_PURGES];
+static WarPurge act_s_purges[ACT_SLOTS][WAR_PURGES];
+#define s_purges (act_s_purges[game_act_slot])
 
 static int war_kind(int kind)
 {

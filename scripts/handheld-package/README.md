@@ -2,7 +2,7 @@
 
 Thanks to Blizzard North and Blizzard Entertainment for creating Diablo II and Diablo II: Resurrected.
 
-Sanctuary Unbound is an unofficial Diablo II port. It requires an ARM64 PortMaster handheld and game data from your own [Diablo II: Resurrected installation](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected).
+Sanctuary Unbound is an unofficial Diablo II port. It requires an ARM64 PortMaster handheld and game data from your own [Diablo II: Resurrected installation](https://us.shop.battle.net/en-us/product/diablo_ii_resurrected) or original Diablo II with Lord of Destruction.
 
 ## Source and credits
 
@@ -12,11 +12,11 @@ The Sanctuary Unbound fork became public on 14 December 2026. The upstream [sour
 
 ## Compile
 
-Use the [v0.603 source](https://github.com/RoesMeister/sanctuary-unbound/tree/v0.603). The shipped binary was cross-compiled with Zig 0.14.1 targeting `aarch64-linux-gnu.2.31` with ARM64 SDL2 and stripped of debug data. For a native ARM64 Linux build, install Git, CMake 3.16 or later, a C compiler, Make, binutils and the SDL2 development headers. Run these commands on an ARM64 build system with a compatible glibc.
+Use the [v0.604 source](https://github.com/RoesMeister/sanctuary-unbound/tree/v0.604). The shipped binary was cross-compiled with Zig 0.14.1 targeting `aarch64-linux-gnu.2.31` with ARM64 SDL2 and stripped of debug data. For a native ARM64 Linux build, install Git, CMake 3.16 or later, a C compiler, Make, binutils and the SDL2 development headers. Run these commands on an ARM64 build system with a compatible glibc.
 
 ```sh
-# Run from the root of the v0.603 source tree
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DD2_RELEASE_VERSION=v0.603 -DD2_PORTMASTER=ON
+# Run from the root of the v0.604 source tree
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DD2_RELEASE_VERSION=v0.604 -DD2_PORTMASTER=ON
 cmake --build build --target d2port -j2
 strip --strip-debug -o sanctuaryunbound.aarch64 build/d2port
 ```
@@ -24,6 +24,10 @@ strip --strip-debug -o sanctuaryunbound.aarch64 build/d2port
 Place the executable in the submission's `sanctuaryunbound/` folder next to `migrate-saves`. Keep the launcher and migration script from this submission. The original game data is supplied separately by the player.
 
 ## Install
+
+**Classic** — Follow [the Classic setup guide](https://github.com/RoesMeister/sanctuary-unbound/blob/v0.604/docs/install/CLASSIC.md) and put the prepared `data.zip` in `ports/sanctuaryunbound/`. Skip the Resurrected export below. Keep each data type in a separate installation.
+
+**Resurrected**
 
 1. On your PC, use [CASC Modern](https://github.com/TrayHard/casc-modern/releases) to open your installed game and export `data/global` and `data/local` to `ports/sanctuaryunbound/data/global/` and `ports/sanctuaryunbound/data/local/`. If the browser shows an outer `data/data` level, use the inner folder. Check that the palette is at `ports/sanctuaryunbound/data/global/palette/act1/pal.dat`.
 2. Optional exports include `hd/global/excel/` for updated game tables, `hd/global/sfx/` for additional audio and `hd/ui/` for interface assets. Place each under `ports/sanctuaryunbound/data/`. Missing optional assets may leave fallback graphics, sounds or game data, including fallback Warlock skill icons and panels.

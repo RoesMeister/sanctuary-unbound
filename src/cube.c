@@ -199,7 +199,7 @@ int cube_init(void)
     free(d);
     s_nrec = 0;
     if (r0 != 0) {
-        fprintf(stderr, "falta cubemain.txt\n");
+        fprintf(stderr, "Missing cubemain.txt\n");
         return 0;
     }
     for (int r = 1; r < t.rows && s_nrec < MAX_RECIPES; r++) {

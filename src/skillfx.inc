@@ -17,7 +17,8 @@ typedef struct {
     float x, y;
     int   ticks, age, radius, scare;
 } Ward;
-static Ward s_wards[WARD_MAX];
+static Ward act_s_wards[ACT_SLOTS][WARD_MAX];
+#define s_wards (act_s_wards[game_act_slot])
 
 static void skillfx_clear(void)
 {

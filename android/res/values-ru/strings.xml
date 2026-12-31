@@ -2,4 +2,10 @@
     <string name="instructions">Выберите свой data.zip без сжатия. Игра скопирует его в хранилище приложения.</string>
     <string name="failed">Ошибка импорта. Проверьте свободное место и папки data/global и data/local в ZIP без сжатия.</string>
     <string name="update_apk">Скачать обновление с GitHub? Для установки откройте APK в папке загрузок. Отмените, чтобы продолжить игру.</string>
+    <string name="wk_play">Играть</string>
+    <string name="wk_import">Импорт спрайтов Warlock</string>
+    <string name="wk_help">Можно выбрать ZIP со спрайтами Warlock (data/global/chars/wk/).</string>
+    <string name="wk_progress">Проверка спрайтов…</string>
+    <string name="wk_done">Спрайты Warlock установлены (файлов: %1$d).</string>
+    <string name="wk_failed">Ошибка импорта. Проверьте ZIP и свободное место.</string>
 </resources>

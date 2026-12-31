@@ -1,0 +1,8 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="warlock" android:shortcutShortLabel="@string/wk_short"
+        android:shortcutLongLabel="@string/wk_import" android:icon="@mipmap/launcher">
+        <intent android:action="io.github.roesmeister.IMPORT_WARLOCK"
+            android:targetPackage="io.github.roesmeister.sanctuaryunbound.experimental"
+            android:targetClass="io.github.roesmeister.sanctuaryunbound.experimental.Setup"/>
+    </shortcut>
+</shortcuts>

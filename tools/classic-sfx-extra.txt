@@ -1,0 +1,164 @@
+ambient/creature/bug5.wav
+ambient/creature/egg5.wav
+ambient/creature/larvae5.wav
+ambient/creature/rat5.wav
+ambient/creature/rat6.wav
+ambient/creature/spider5.wav
+ambient/creature/wren1.wav
+ambient/event/birdie_day_jungle_03.wav
+ambient/event/birdie_night_17.wav
+ambient/event/breath6.wav
+ambient/event/breath7.wav
+ambient/event/breath8.wav
+ambient/event/breath9.wav
+ambient/event/cavedrip1.wav
+ambient/event/cavedrip2.wav
+ambient/event/junglebirdie11.wav
+ambient/event/junglebirdie13.wav
+ambient/event/junglebirdie14.wav
+ambient/event/junglebirdie5.wav
+ambient/event/junglebirdie6.wav
+ambient/event/junglebirdie7.wav
+ambient/event/junglebirdie8.wav
+ambient/event/lava5.wav
+ambient/event/loon1.wav
+ambient/event/loon3.wav
+ambient/event/loon4.wav
+ambient/event/moan6.wav
+ambient/event/moan7.wav
+ambient/event/moan8.wav
+ambient/event/town2birdie1.wav
+ambient/event/town2birdie5.wav
+ambient/footstep/ginormous1.wav
+ambient/footstep/ginormous3.wav
+ambient/footstep/ginormous4.wav
+ambient/footstep/ginormous5.wav
+ambient/footstep/ginormous8.wav
+ambient/footstep/mud1.wav
+ambient/footstep/mud2.wav
+ambient/footstep/mud3.wav
+ambient/footstep/mud4.wav
+combat/impact/blade1.wav
+combat/impact/blade2.wav
+combat/impact/blade3.wav
+combat/impact/blade4.wav
+combat/impact/blade5.wav
+combat/impact/blade6.wav
+combat/impact/block blunt1.wav
+combat/impact/block blunt2.wav
+combat/impact/block blunt4.wav
+combat/impact/blow heavy1.wav
+combat/impact/blow heavy2.wav
+combat/impact/blow heavy3.wav
+combat/impact/blow heavy4.wav
+combat/impact/blunt heavy1.wav
+combat/impact/blunt heavy2.wav
+combat/impact/blunt heavy3.wav
+combat/impact/blunt heavy4.wav
+combat/impact/blunt heavy5.wav
+combat/impact/blunt1.wav
+combat/impact/blunt2.wav
+combat/impact/blunt4.wav
+combat/impact/cold4.wav
+combat/impact/critical shot.wav
+combat/impact/goohit5.wav
+combat/impact/green4.wav
+combat/impact/poisoned.wav
+combat/weapon/two hand thrust07.wav
+combat/weapon/two hand thrust08.wav
+combat/weapon/two hand thrust09.wav
+combat/weapon/two hand thrust10.wav
+combat/weapon/two hand thrust11.wav
+combat/weapon/two hand thrust12.wav
+combat/weapon/two hand thrust13.wav
+combat/weapon/two hand thrust14.wav
+item/evilhole.wav
+item/monsterbone.wav
+item/potion.wav
+monster/andariel/neutral1.wav
+monster/andariel/stonehit1.wav
+monster/andariel/stonehit2.wav
+monster/andariel/stonehit4.wav
+monster/andariel/stonehit7.wav
+monster/andariel/stonehit8.wav
+monster/batdemon/attack6.wav
+monster/batdemon/shock4.wav
+monster/batdemon/unhide4.wav
+monster/corrupt/die2.wav
+monster/diablo/laugh1.wav
+monster/diablo/laugh2.wav
+monster/diablo/laugh3.wav
+monster/diabloboneprison/death4.wav
+monster/diabloboneprison/death5.wav
+monster/fingermage/zap5.wav
+monster/frogdemon/gethit6.wav
+monster/greatermummy/unholybolt.wav
+monster/pygmy/attack7.wav
+monster/pygmy/attack8.wav
+monster/pygmy/attack9.wav
+monster/pygmy/death7.wav
+monster/pygmy/gethit7.wav
+monster/pygmy/gethit8.wav
+monster/pygmy/laugh1.wav
+monster/pygmy/laugh2.wav
+monster/pygmy/laugh3.wav
+monster/pygmy/laugh4.wav
+monster/pygmy/neutral2.wav
+monster/sandmaggotbaby/burrow.wav
+monster/sandmaggotbaby/emerge.wav
+monster/sandmaggotmama/splat.wav
+monster/skeleton/castelectric.wav
+monster/skeleton/castice.wav
+monster/skeleton/castpoison.wav
+monster/skeleton/raiseskeleton.wav
+monster/tentaclehead/appear1.wav
+monster/tentaclehead/appear2.wav
+monster/tentaclehead/appear3.wav
+monster/tentaclehead/appear4.wav
+monster/thornhulk/shortattack1.wav
+monster/thornhulk/shortattack2.wav
+monster/thornhulk/shortattack3.wav
+monster/thornhulk/shortattack4.wav
+monster/vilemother/gethit6.wav
+monster/willowisp/appear5.wav
+monster/willowisp/loop2.wav
+monster/willowisp/loop3.wav
+object/bouldersmall.wav
+object/bubbles1.wav
+object/bubbles2.wav
+object/bubbles3.wav
+object/bubbles4.wav
+object/bubbles5.wav
+object/doorwoodkeyopen.wav
+object/evilhole.wav
+object/hellbrazierloop2.wav
+object/hellchest1.wav
+object/hellchest2.wav
+object/hellchest3.wav
+object/hellsteam.wav
+object/junglebeastie1.wav
+object/junglebeastie2.wav
+object/junglebeastie3.wav
+object/junglebeastie4.wav
+object/magicshrine1.wav
+object/magicshrine2.wav
+object/magicshrine3.wav
+object/skeletonspawn.wav
+object/torch.wav
+object/trappedsoul.wav
+object/wailingsoul1.wav
+object/wailingsoul2.wav
+object/wailingsoul3.wav
+object/wailingsoul4.wav
+object/wailingsoul5.wav
+object/wailingsoul6.wav
+skill/amazon/hurl.wav
+skill/barbarian/circle4.wav
+skill/necromancer/poisoninfernolaunch.wav
+skill/necromancer/poisoninfernoloop.wav
+skill/paladin/smite.wav
+skill/sorceress/chargedbolt2.wav
+skill/sorceress/chargedbolt4.wav
+skill/sorceress/chillblood.wav
+skill/sorceress/firelaunch1.wav
+skill/sorceress/firelaunch2.wav

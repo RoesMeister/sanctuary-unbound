@@ -2,4 +2,10 @@
     <string name="instructions">無圧縮の data.zip を選択してください。アプリ専用の領域にコピーします。</string>
     <string name="failed">読み込めません。空き容量と無圧縮 ZIP 内の data/global と data/local を確認してください。</string>
     <string name="update_apk">GitHub から更新をダウンロードしますか？ダウンロードした APK を開いてインストールしてください。キャンセルするとゲームを続けます。</string>
+    <string name="wk_play">プレイ</string>
+    <string name="wk_import">ウォーロックの画像を取り込む</string>
+    <string name="wk_help">任意でウォーロックの画像入り ZIP を選択できます（data/global/chars/wk/）。</string>
+    <string name="wk_progress">画像を確認中…</string>
+    <string name="wk_done">ウォーロックの画像を取り込みました（%1$d ファイル）。</string>
+    <string name="wk_failed">取り込みに失敗しました。ZIP と空き容量を確認してください。</string>
 </resources>

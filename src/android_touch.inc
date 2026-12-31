@@ -46,10 +46,15 @@ static void touch_layout(TouchKey *b)
         if(!touch_menu) b[TC_HIDE]=(TouchKey){36,35,23,touch_hidden?"+":"-"};
         if(touch_hidden && !touch_menu) for(int i=0;i<TC_HIDE;i++) b[i].r=0;
     } else {
-        b[TC_HIDE]=(TouchKey){202,h-94,23,touch_hidden?"+":"-"};
+        /* Keep the middle free for active effects. Align both hit boxes above
+           the scaled HUD and leave a gap beside the hide button. */
+        int bottom=55*w/hud_width(1)+30;
+        if(bottom<98)bottom=98;
+        int hide_x=202;
+        b[TC_HIDE]=(TouchKey){hide_x,h-bottom,23,touch_hidden?"+":"-"};
         if(touch_hidden) return;
-        b[TC_PAUSE]=(TouchKey){w/2-58,h-98,25,tr("Menu")};
-        b[TC_BAG]=(TouchKey){w/2+58,h-98,25,tr("Inventario")};
+        b[TC_PAUSE]=(TouchKey){hide_x+82,h-bottom,25,tr("Menu")};
+        b[TC_BAG]=(TouchKey){w-hide_x-24,h-bottom,25,tr("Inventario")};
         b[TC_STICK]=(TouchKey){121,h-216,82,NULL};
         b[TC_BANK]=(TouchKey){120,h-351,32,NULL};
         b[TC_WEAPON]=(TouchKey){w-139,h-399,31,NULL};
@@ -72,43 +77,44 @@ static void touch_cancel(void)
     touch_scroll=0;
 }
 
-/* Direct selection is limited to offline solo. Reuse normal page handlers
-   for spending points and validating prerequisites. */
+/* Never turn a skill icon tap into a purchase. Only the displayed Learn
+   button can spend a skill point, and it targets that exact skill. */
 static int touch_points(int x,int y,PlayerInput *pi)
 {
-    if(touch_menu || touch_pause()->paused || s_num_local!=1 || s_net_local || s_frame || s_demo) return 0;
-    Player *p=&s_pl[s_local[0]];
-    if(!p->inv_open || p->reading || p->assigning || (p->inv_page!=PAGE_STATS && p->inv_page!=PAGE_SKILLS)) return 0;
-    if(x>=112 && x<=169 && p->stat_points>0)
-        for(int i=0;i<4;i++) if(abs(y-PANEL_Y-k_attr_y[i]-8)<=25){
-            p->inv_page=PAGE_STATS;
-            p->stat_sel=i;
-            pi->action=1;
-            return 1;
-        }
-    if(x>=panel_x(p)+227 && y>=PANEL_Y+110 && y<PANEL_Y+431){
-        int page=3-(y-PANEL_Y-110)/107;
-        for(int i=0;i<skills_count(p->cls);i++) if(skills_get(p->cls,i)->page==page){
-            p->inv_page=PAGE_SKILLS;
-            if(p->tree_page!=page) p->tree_sel=i;
-            p->tree_page=page;
+    if(touch_menu || touch_pause()->paused || s_num_local!=1) return 0;
+    const Player *p=&s_pl[s_local[0]];
+    if(!direct_panel(p)) return 0;
+    if(pi->skill_tree) return 1;
+    int px=panel_x(p), width=px-PANEL_W-8;
+    if(x>=0 && x<164){
+        for(int a=0;a<4;a++) if(abs(y-PANEL_Y-k_attr_y[a]-8)<=25){
+            pi->skill_tree=(x>=116 && p->stat_points>0?PANEL_ADD:PANEL_ATTR)+a;
             break;
         }
-        return 1;
-    }
-    int page=p->tree_page;
-    if(page<1 || page>3) page=skills_count(p->cls)?skills_get(p->cls,0)->page:1;
-    for(int i=0;i<skills_count(p->cls);i++){
-        int a,b,w,h;
-        tree_entry_rect(p,page,i,&a,&b,&w,&h);
-        if(x>=a && x<a+w && y>=b && y<b+h){
-            p->inv_page=PAGE_SKILLS;
-            p->tree_sel=i;
-            p->tree_page=page;
-            return 1;
+    } else if(x>=px+227 && y>=PANEL_Y+110 && y<PANEL_Y+431){
+        int page=3-(y-PANEL_Y-110)/107;
+        for(int i=0;i<skills_count(p->cls);i++) if(skills_get(p->cls,i)->page==page){
+            pi->skill_tree=PANEL_SELECT+(p->tree_page==page?p->tree_sel:i);
+            break;
         }
+    } else if(x>=px){
+        int page=p->tree_page;
+        if(page<1 || page>3) page=skills_count(p->cls)?skills_get(p->cls,0)->page:1;
+        for(int i=0;i<skills_count(p->cls);i++){
+            if(skills_get(p->cls,i)->page!=page) continue;
+            int a,b,w,h;
+            tree_entry_rect(p,page,i,&a,&b,&w,&h);
+            if(x>=a && x<a+w && y>=b && y<b+h){
+                pi->skill_tree=PANEL_SELECT+i;
+                break;
+            }
+        }
+    } else if(p->inv_page==PAGE_SKILLS && learn_id>=0 && learn_id==p->tree_sel &&
+              x>=learn_left(width) && x<learn_left(width)+learn_width &&
+              y>=learn_top && y<learn_top+58){
+        pi->skill_tree=PANEL_LEARN+learn_id;
     }
-    return 0;
+    return 1;
 }
 
 static void touch_nav(InputState *in, int dx, int dy)
@@ -153,10 +159,327 @@ static int touch_level_button(int x,int y,PlayerInput *pi)
     return 1;
 }
 
+/* One pointer owns a drag. A cancelled gesture never lifts a real item. */
+static struct {
+    int view, picking, prompt, source, x, y, down, moved;
+    SDL_FingerID finger;
+    Item snapshot;
+} trade_ui;
+
+static Player *trade_owner(void)
+{
+    Player *p=(!touch_menu && !touch_pause()->paused && s_num_local==1) ? &s_pl[s_local[0]] : NULL;
+    int view=p && direct_trade(p) ? trade_view(p) : 0;
+    if (trade_ui.view!=view) {
+        memset(&trade_ui,0,sizeof trade_ui);
+        trade_ui.view=view;
+    }
+    return view ? p : NULL;
+}
+
+static Item *trade_item(Player *p,int sel)
+{
+    if (sel<0 || sel>=INV_BELT0) return NULL;
+    if (sel<SLOT_COUNT) return p->equip[sel].type ? &p->equip[sel] : NULL;
+    int c=sel-INV_CELL0, i=bag_at(p,c%BAG_W,c/BAG_W);
+    return i<0 ? NULL : &p->bag[i];
+}
+
+static int trade_same(Player *p,int sel)
+{
+    Item *it=trade_item(p,sel);
+    return it && !memcmp(it,&trade_ui.snapshot,sizeof *it);
+}
+
+static int trade_hit(Player *p,int x,int y)
+{
+    for (int i=0;i<=INV_STATS;i++) {
+        int a,b,w,h;
+        if (i>=INV_BELT0 && i<INV_SORT) hud_belt_rect(p,i-INV_BELT0,&a,&b,&w,&h);
+        else inv_entry_rect(p,i,&a,&b,&w,&h);
+        if (x>=a && x<a+w && y>=b && y<b+h) return i;
+    }
+    return -1;
+}
+
+static void trade_key(int x,int y,int w,const char *label,int active)
+{
+    fb_fill_rect(x+1,y,w-2,42,active ? COL(R_GOLD,3) : COL(R_GRAY,1));
+    draw_frame(x+1,y,w-2,42,active ? TIP_GOLD : COL(R_GOLD,9));
+    text_in(x+4,y,w-8,42,tr(label),2,active ? TIP_GOLD : TIP_WHITE);
+}
+
+/* Use the same geometry for labels and hit testing. */
+static int trade_bar(Player *p,int x,int y,int draw)
+{
+    const char *bag[]={"Move","Use","Drop","Identify","Town Portal"};
+    const char *shop[]={p->shop_selling ? "Vender" : "Buy","Identify","Cerrar"};
+    const char *smith[]={"<","Repair","EQUIPADO","All",">","Cerrar"};
+    const char *confirm[]={"SÍ","NO"};
+    int view=trade_ui.view, yesno=trade_ui.prompt || (view==3 && p->repair_confirm);
+    const char **labels=yesno ? confirm : view==3 ? smith : view==2 ? shop : bag;
+    int n=yesno ? 2 : view==3 ? 6 : view==2 ? 3 : 5;
+    int w=yesno ? 320 : view==3 ? 600 : view==2 ? 480 : 730;
+    if (w>SCREEN_W-8) w=SCREEN_W-8;
+    int left=(SCREEN_W-w)/2, top=trade_ui.prompt ? SCREEN_H/2+6 : view==3 ? 430 : view==1 ? PANEL_Y+434 : PANEL_Y-45;
+    for (int i=0;i<n;i++) {
+        int a=left+i*w/n,b=left+(i+1)*w/n;
+        if (draw) trade_key(a,top,b-a,labels[i],trade_ui.picking && !yesno && i==(view==2?1:3));
+        else if (x>=a && x<b && y>=top && y<top+42) return i+(view==1 && !yesno);
+    }
+    return -1;
+}
+
+static void trade_ask(Player *p,int sel,int cmd)
+{
+    Item *it=trade_item(p,sel);
+    if (!it || p->held.type) return;
+    trade_ui.source=sel;
+    memcpy(&trade_ui.snapshot,it,sizeof *it);
+    trade_ui.prompt=cmd;
+}
+
+static void trade_tap(Player *p,PlayerInput *pi,int x,int y)
+{
+    int view=trade_ui.view, k=trade_bar(p,x,y,0);
+    if (trade_ui.prompt) {
+        if (k<0) return;
+        if (!k && (trade_ui.prompt==TRADE_PORTAL || trade_same(p,trade_ui.source)))
+            pi->skill_tree=trade_ui.prompt;
+        trade_ui.prompt=trade_ui.picking=0;
+        return;
+    }
+    if (view==3) {
+        if (p->repair_confirm) {
+            if (k==0) pi->action=1;
+            if (k==1) pi->back=1;
+        } else if (k==0) pi->nav_up=1;
+        else if (k==1) pi->action=1;
+        else if (k==2) pi->drop=1;
+        else if (k==3) pi->button[3]=1;
+        else if (k==4) pi->nav_down=1;
+        else if (k==5) pi->back=1;
+        else if (abs(x-SCREEN_W/2)<300 && y>=132 && y<332)
+            pi->skill_tree=TRADE_REPAIR+(p->repair_sel>7?p->repair_sel-7:0)+(y-132)/25;
+        return;
+    }
+    int sel=trade_hit(p,x,y);
+    if (view==2 && k==2) { pi->back=1; return; }
+    if (k==(view==2?1:4)) {
+        if (!p->held.type) trade_ui.picking=!trade_ui.picking;
+        return;
+    }
+    if (trade_ui.picking) {
+        Item *it=trade_item(p,sel);
+        if (it && items_unidentified(it)) trade_ask(p,sel,TRADE_ID+sel);
+        return;
+    }
+    if (view==1) {
+        if (k==1) pi->action=1;
+        else if (k==2 && !p->held.type) {
+            Item *it=cursor_item(p);
+            if (it && items_unidentified(it)) trade_ask(p,p->inv_sel,TRADE_ID+p->inv_sel);
+            else if (it && items_scroll_kind(it->type)==1) trade_ui.prompt=TRADE_PORTAL;
+            else if (it && items_scroll_kind(it->type)==2) trade_ui.picking=1;
+            else pi->drop=1;
+        } else if (k==3) pi->automap=1;
+        else if (k==5 && !p->held.type) trade_ui.prompt=TRADE_PORTAL;
+        else if (sel>=0) pi->skill_tree=TRADE_SLOT+sel;
+        return;
+    }
+    if (k==0) {
+        if (!p->shop_selling) pi->skill_tree=TRADE_BUY;
+        else if (p->inv_sel>=INV_CELL0 && p->inv_sel<INV_BELT0)
+            trade_ask(p,p->inv_sel,TRADE_SELL+p->inv_sel-INV_CELL0);
+        return;
+    }
+    if (sel>=0 && sel<INV_BELT0) { pi->skill_tree=TRADE_SLOT+sel; return; }
+    int a=x-shop_px(p), b=y-PANEL_Y;
+    if (a<0 || a>=320 || b<0) return;
+    if (!p->gambling && b<30) { pi->skill_tree=TRADE_TAB+a/80; return; }
+    if (!p->gambling && abs(b-SMITH_Y-16)<24 && vendor_repairs(units_id(p->dialog_npc))) {
+        if (abs(a-SMITH_ONE_X-16)<25) pi->button[3]=1;
+        else if (abs(a-SMITH_ALL_X-16)<25) pi->skill_tree=TRADE_REPAIR_ALL;
+        return;
+    }
+    Item *list[SHOP_LIST_MAX];
+    int col[SHOP_LIST_MAX],row[SHOP_LIST_MAX],n=shop_list(p,list,SHOP_LIST_MAX);
+    shop_layout(list,n,col,row);
+    ShopCtx ctx={shop_px(p),PANEL_Y,list,col,row};
+    for (int i=0;i<n;i++) {
+        int l,t,w,h;
+        shop_rect_cb(&ctx,i,&l,&t,&w,&h);
+        if (x>=l && x<l+w && y>=t && y<t+h) { pi->skill_tree=TRADE_STOCK+i; return; }
+    }
+}
+
+static void trade_event(Player *p,PlayerInput *pi,const SDL_TouchFingerEvent *e,int x,int y)
+{
+    if (e->type==SDL_FINGERDOWN) {
+        if (trade_ui.down || pi->skill_tree) return;
+        int sel=trade_hit(p,x,y);
+        Item *it=trade_item(p,sel);
+        if (trade_ui.view==2 && !trade_ui.prompt && !trade_ui.picking && !p->gambling &&
+            !p->held.type && sel>=INV_CELL0 && it) {
+            trade_ui.down=1;
+            trade_ui.moved=0;
+            trade_ui.finger=e->fingerId;
+            trade_ui.source=sel;
+            trade_ui.x=x; trade_ui.y=y;
+            memcpy(&trade_ui.snapshot,it,sizeof *it);
+        } else trade_tap(p,pi,x,y);
+    } else if (trade_ui.down && e->fingerId==trade_ui.finger) {
+        if (abs(x-trade_ui.x)>9 || abs(y-trade_ui.y)>9) trade_ui.moved=1;
+        if (trade_ui.moved) { trade_ui.x=x; trade_ui.y=y; }
+        if (e->type!=SDL_FINGERUP) return;
+        trade_ui.down=0;
+        if (!trade_same(p,trade_ui.source) || p->held.type || pi->skill_tree) return;
+        if (!trade_ui.moved) pi->skill_tree=TRADE_SLOT+trade_ui.source;
+        else if (x>=shop_px(p)+16 && x<shop_px(p)+16+10*CELL &&
+                 y>=PANEL_Y+63 && y<PANEL_Y+63+10*CELL)
+            pi->skill_tree=TRADE_SELL+trade_ui.source-INV_CELL0;
+    }
+}
+
+static void trade_draw(Player *p)
+{
+    int cx=SCREEN_W/2,cy=SCREEN_H/2;
+    if (trade_ui.prompt) {
+        char label[96],question[192];
+        int portal=trade_ui.prompt==TRADE_PORTAL;
+        if (!portal && !trade_same(p,trade_ui.source)) {
+            trade_ui.prompt=trade_ui.picking=0;
+            return;
+        }
+        const char *verb=portal ? "Town Portal" : trade_ui.prompt>=TRADE_ID ? "Identify" : "Vender";
+        snprintf(question,sizeof question,"%s%s%s?",tr(verb),portal?"":" ",
+                 portal?"":items_label(&trade_ui.snapshot,label,sizeof label));
+        fb_fill_rect(cx-240,cy-59,480,120,COL(R_GRAY,1));
+        draw_frame(cx-240,cy-59,480,120,TIP_GOLD);
+        text_in(cx-228,cy-54,456,55,question,2,TIP_GOLD);
+    } else if (trade_ui.picking) {
+        for (int i=0;i<INV_BELT0;i++) {
+            Item *it=trade_item(p,i);
+            if (!it || !items_unidentified(it)) continue;
+            int x,y,w,h;
+            inv_entry_rect(p,i,&x,&y,&w,&h);
+            if (i>=INV_CELL0) {
+                if (trade_item(p,i-BAG_W)==it || (i>INV_CELL0 && trade_item(p,i-1)==it)) continue;
+                w*=it->type->inv_w; h*=it->type->inv_h;
+            }
+            draw_frame(x,y,w,h,TIP_GOLD);
+        }
+        trade_key(cx-190,PANEL_Y+379,380,"Select an unidentified item",1);
+    } else if (trade_ui.down && trade_ui.moved) {
+        int w,h;
+        items_inv_size(trade_ui.snapshot.type,&w,&h);
+        draw_frame(shop_px(p)+16,PANEL_Y+63,10*CELL,10*CELL,TIP_GOLD);
+        items_draw_item(&trade_ui.snapshot,trade_ui.x-w/2,trade_ui.y-h/2);
+    }
+    trade_bar(p,0,0,1);
+}
+
+/* The same rectangles drive rendering and hit tests on all five pages. */
+static int book_key(int x,int y,int w,const char *label,int active,int tx,int ty,PlayerInput *pi)
+{
+    if (!pi) trade_key(x,y,w,label,active);
+    return pi && tx>=x && tx<x+w && ty>=y && ty<y+42;
+}
+
+static void touch_book(Player *p,int tx,int ty,PlayerInput *pi)
+{
+    const char *names[]={"Inventario","Skills","Botones","Misiones","Mercenario","Cerrar"};
+    const int pages[]={PAGE_INVENTORY,PAGE_SKILLS,PAGE_BUTTONS,PAGE_QUESTS,PAGE_MERC,-1};
+    int page=p->inv_page==PAGE_STATS?PAGE_SKILLS:p->inv_page;
+    int px=panel_x(p), x=tx-px,y=ty-PANEL_Y;
+    if (pi && pi->skill_tree) return;
+    for (int i=0;i<6;i++) {
+        int a=SCREEN_W*i/6,w=SCREEN_W*(i+1)/6-a;
+        if (i==4 && !p->merc_name) {
+            if (!pi) {
+                fb_fill_rect(a+1,PANEL_Y-44,w-2,42,COL(R_GRAY,1));
+                text_in(a+4,PANEL_Y-44,w-8,42,tr(names[i]),2,COL(R_GRAY,7));
+            }
+        } else if (book_key(a,PANEL_Y-44,w,names[i],pages[i]==page,tx,ty,pi)) {
+            if (i==5 && (trade_ui.picking || p->held.type)) {
+                if (p->held.type) pi->back=1;
+                trade_ui.picking=0;
+            } else pi->skill_tree=BOOK_NAV+i;
+            return;
+        }
+    }
+    if (pi && ty<PANEL_Y) return;
+    if (p->reading) {
+        int w=reading_width(p), a=(px-w)/2, top=70+30+TALK_LINES*22+20;
+        if (book_key(a,top,w/4,"<",0,tx,ty,pi)) pi->nav_left=1;
+        if (book_key(a+w/4,top,w/2,"Cerrar",1,tx,ty,pi)) pi->back=1;
+        if (book_key(a+w*3/4,top,w/4,">",0,tx,ty,pi)) pi->nav_right=1;
+        if (pi && x>=265 && x<PANEL_W && y>=383 && y<432) pi->back=1;
+        return;
+    }
+    if (page==PAGE_SKILLS) {
+        if (pi) touch_points(tx,ty,pi);
+    } else if (page==PAGE_QUESTS) {
+        int act=p->qlog_act>0?p->qlog_act:1,state=0;
+        if (p->qlog_sel>=0 && p->qlog_sel<quest_slots(act))
+            quest_info(p,act,p->qlog_sel,&state);
+        if (state && book_key(px+6,PANEL_Y+385,213,"Dialogue",0,tx,ty,pi)) pi->action=1;
+        if (!pi || x<0 || x>=PANEL_W) return;
+        if (y>=0 && y<34 && x>=5 && x<315) pi->skill_tree=BOOK_ACT+(x-5)/62;
+        if (y>=34 && y<230 && x>=10 && x<310)
+            pi->skill_tree=BOOK_QUEST+(y-34)/98*3+(x-10)/100;
+        if (y>=383 && y<432 && x>=219) {
+            if (x>=265) pi->back=1;
+            else if (state) pi->action=1;
+        }
+    } else if (page==PAGE_BUTTONS) {
+        if (pi && x>=0 && x<PANEL_W && y>=40 && y<40+37*NUM_BUTTONS)
+            pi->skill_tree=BOOK_SLOT+(x>=PANEL_W/2)*NUM_BUTTONS+(y-40)/37;
+        if (!p->btn_pick) return;
+        int cand[64],n=button_candidates(p,cand,64),first=p->btn_list_sel-3;
+        if (first>n-6) first=n-6;
+        if (first<0) first=0;
+        if (pi && x>=0 && x<PANEL_W && y>=250 && y<424)
+            pi->skill_tree=BOOK_BIND+first+(y-250)/29;
+        if (n>6) {
+            if (book_key(px-92,PANEL_Y+250,86,"<",0,tx,ty,pi)) pi->nav_up=1;
+            if (book_key(px-92,PANEL_Y+380,86,">",0,tx,ty,pi)) pi->nav_down=1;
+        }
+    } else if (page==PAGE_MERC) {
+        int top=PANEL_Y+151;
+        if (p->merc_pick) {
+            if (book_key(10,top,150,"Equip",0,tx,ty,pi)) pi->action=1;
+            if (book_key(160,top,150,"CANCELAR",0,tx,ty,pi)) pi->back=1;
+        } else if (book_key(10,top,300,"Remove",0,tx,ty,pi)) pi->drop=1;
+        if (!pi) return;
+        for (int i=0;i<MERC_SLOTS;i++) {
+            int a,b,w,h;
+            merc_slot_rect_cb(p,i,&a,&b,&w,&h);
+            if (tx>=a && tx<a+w && ty>=b && ty<b+h) pi->skill_tree=BOOK_MERC+i;
+        }
+        if (tx>=18 && tx<18+BAG_W*CELL && y>=28 && y<28+BAG_H*CELL)
+            pi->skill_tree=BOOK_GEAR+(y-28)/CELL*BAG_W+(tx-18)/CELL;
+    }
+}
+
+static Player *book_owner(void)
+{
+    if (touch_menu || touch_pause()->paused || s_num_local!=1) return NULL;
+    Player *p=&s_pl[s_local[0]];
+    return direct_book(p)?p:NULL;
+}
+
 void touch_event(InputState *in,const SDL_TouchFingerEvent *e)
 {
     if(input_num_pads()) return;
     int x=(int)(e->x*SCREEN_W), y=(int)(e->y*SCREEN_H);
+    Player *owner=trade_owner();
+    Player *book=book_owner();
+    if(book && (!owner || (y<PANEL_Y && !trade_ui.prompt && !trade_ui.down))){
+        if(e->type==SDL_FINGERDOWN) touch_book(book,x,y,&in->player[0]);
+        return;
+    }
+    if(owner){trade_event(owner,&in->player[0],e,x,y);return;}
     TouchKey b[TC_COUNT]={0};
     touch_layout(b);
     PlayerInput *p=&in->player[0];
@@ -176,7 +499,7 @@ void touch_event(InputState *in,const SDL_TouchFingerEvent *e)
         return;
     }
     in->any_press=in->cinema_press=1;
-    if(touch_level_button(x,y,p))return;
+    if(touch_points(x,y,p) || touch_level_button(x,y,p))return;
     int k=0;
     for(;k<TC_SWIPE;k++){
         int dx=x-b[k].x,dy=y-b[k].y,r=b[k].r;
@@ -228,7 +551,6 @@ void touch_event(InputState *in,const SDL_TouchFingerEvent *e)
                 }
             }
         }
-        if(touch_points(x,y,p)) break;
         if(touch_panel()){
             in->mouse_x=x;in->mouse_y=y;in->mouse_pressed=in->name_click=1;
         }
@@ -238,7 +560,7 @@ void touch_event(InputState *in,const SDL_TouchFingerEvent *e)
 
 void touch_poll(InputState *in,int reset)
 {
-    if(reset || input_num_pads()){touch_cancel();return;}
+    if(reset || input_num_pads()){touch_cancel();memset(&trade_ui,0,sizeof trade_ui);return;}
     if(touch_hidden && !touch_menu) return;
     PlayerInput *p=&in->player[0];
     Uint32 now=SDL_GetTicks();
@@ -369,6 +691,14 @@ void touch_draw(int menu)
     int panel=touch_panel();
     if(panel!=prev_panel){touch_cancel();prev_panel=panel;}
     if(input_num_pads()) return;
+    Player *trade=trade_owner();
+    Player *book=book_owner();
+    if(trade || book){
+        touch_cancel();
+        if(book && !trade_ui.prompt) touch_book(book,0,0,NULL);
+        if(trade) trade_draw(trade);
+        return;
+    }
     TouchKey b[TC_COUNT]={0};
     touch_layout(b);
     const Player *owner=menu?NULL:&s_pl[s_local[0]];

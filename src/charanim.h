@@ -20,6 +20,7 @@ typedef struct {
     int     hit_frame; /* cuadro en el que el ataque pega (evento 1 de animdata) */
     int8_t  blend[COMP_COUNT]; /* capas transparentes (los fantasmas): modo BLEND_* + 1, 0 = opaca */
     int     ok;
+    int     legbreak_run; /* visual timing only */
     char    mode[4], wclass[4]; /* con los que se encontró el COF (para leer después sus capas) */
 } CharAnim;
 
@@ -37,6 +38,9 @@ int  charanim_dirs(const CharAnim *a);
 /* `sector` es la dirección real: 0..15 en sentido horario desde el sur
    (abajo en pantalla). El COF numera las direcciones en ese orden, pero
    los DCC usan otro, así que cada uno se traduce por separado. */
+void charanim_shadow_begin(void);
+void charanim_shadow_source(int x,int y,int radius);
+void charanim_shadow(const CharAnim *a, int sector, int frame, int x, int y, int size);
 void charanim_draw(const CharAnim *a, int sector, int frame, int x, int y);
 /* Igual, pasando las capas por una tabla de tonos (el azul del frío, el verde del veneno) */
 void charanim_draw_tint(const CharAnim *a, int sector, int frame, int x, int y, const uint8_t *lut);

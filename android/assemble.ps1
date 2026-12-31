@@ -27,7 +27,7 @@ if (!$Package) {
     & "$tools/aapt2.exe" link -I $platform -o base.apk --manifest "$PSScriptRoot/AndroidManifest.xml" --java generated -A assets compiled.zip
     if($LASTEXITCODE){throw 'aapt link'}
     $files=Get-ChildItem java,generated -Recurse -Filter *.java | ForEach-Object {$_.FullName}
-    & javac.exe -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform;$tools/core-lambda-stubs.jar" -d compiled @files "$PSScriptRoot/Setup.java"
+    & javac.exe -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform;$tools/core-lambda-stubs.jar" -d compiled @files "$PSScriptRoot/Setup.java" "$PSScriptRoot/LanLogs.java" "$PSScriptRoot/WarlockImport.java" "$PSScriptRoot/GameplayRecorder.java"
     if($LASTEXITCODE){throw 'javac'}
     & jar.exe cf classes.jar -C compiled .
     if($LASTEXITCODE){throw 'jar'}
@@ -35,13 +35,16 @@ if (!$Package) {
     if($LASTEXITCODE){throw 'D8'}
     return
 }
-# Signing material stays outside the source tree and release archive.
-if (!$env:SU_KEYSTORE -or !$env:SU_KEY_PASSWORD) { throw 'Set SU_KEYSTORE and SU_KEY_PASSWORD before signing' }
+# Private local debug key only. Never include the keystore with an APK.
+if(!(Test-Path test.keystore)){
+    & keytool.exe -genkeypair -alias androiddebugkey -keystore test.keystore -storepass android -keypass android -dname "CN=Sanctuary Unbound Local Test" -keyalg RSA -keysize 3072 -validity 3650
+    if($LASTEXITCODE){throw 'keytool'}
+}
 # Incremental ndk-build can reuse net.o when only the version macro changes.
 $manifest=[xml](Get-Content "$PSScriptRoot/AndroidManifest.xml" -Raw)
 $version=$manifest.manifest.GetAttribute("versionName","http://schemas.android.com/apk/res/android")
 $native=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path libs/arm64-v8a/libmain.so).Path))
-if(!$version -or !$native.Contains("D2PN10 v$version" + [char]0)){throw "LAN version mismatch. Rebuild Android native objects before packaging."}
+if(!$version -or !$native.Contains("D2PN12 v$version" + [char]0)){throw "LAN version mismatch. Rebuild Android native objects before packaging."}
 Copy-Item libs/arm64-v8a/libSDL2.so,libs/arm64-v8a/libmain.so stage/lib/arm64-v8a -Force
 Copy-Item base.apk unsigned.apk -Force
 & jar.exe uf unsigned.apk -C stage classes.dex -C stage lib
@@ -53,7 +56,7 @@ $manifest=[xml](Get-Content "$PSScriptRoot/AndroidManifest.xml" -Raw)
 $code=[int]$manifest.manifest.GetAttribute("versionCode","http://schemas.android.com/apk/res/android")
 if($code -lt 1){throw 'Missing Android version code'}
 $out="Sanctuary-Unbound-Android-ARM64-experimental-$code.apk"
-& java.exe -jar "$tools/lib/apksigner.jar" sign --ks "$env:SU_KEYSTORE" --ks-pass env:SU_KEY_PASSWORD --out $out aligned.apk
+& java.exe -jar "$tools/lib/apksigner.jar" sign --ks test.keystore --ks-pass pass:android --out $out aligned.apk
 if($LASTEXITCODE){throw 'sign'}
 & java.exe -jar "$tools/lib/apksigner.jar" verify --verbose $out
 if($LASTEXITCODE){throw 'verify'}

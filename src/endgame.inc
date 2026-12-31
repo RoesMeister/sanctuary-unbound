@@ -532,8 +532,12 @@ static int       s_tz_shard = -1; /* el acto (0..4) de la astilla que se usó */
 static int       s_tz_warned;     /* los avisos de los últimos minutos que ya se dieron (0..3) */
 static int       s_tz_kills;      /* muertes en la zona aterrorizada, en este turno */
 static int       s_tz_tier_next;  /* el grado del próximo Heraldo, 0..4 */
-static int       s_tz_herald = -1, s_tz_herald_ticks; /* el Heraldo que caza, o lo que falta para que salga */
-static float     s_tz_hx, s_tz_hy;
+static int act_herald[ACT_SLOTS] = {-1,-1,-1,-1,-1}, act_herald_ticks[ACT_SLOTS];
+#define s_tz_herald (act_herald[game_act_slot])
+#define s_tz_herald_ticks (act_herald_ticks[game_act_slot]) /* el Heraldo que caza, o lo que falta para que salga */
+static float act_hx[ACT_SLOTS], act_hy[ACT_SLOTS];
+#define s_tz_hx (act_hx[game_act_slot])
+#define s_tz_hy (act_hy[game_act_slot])
 static int       s_tz_baal_seen;  /* el jugador 1 ya había matado a Baal en esta dificultad */
 
 static int bots_playing(void);
@@ -734,7 +738,7 @@ static void tz_load(void)
     uint8_t *d = fs_read("data/hd/global/excel/desecratedzones.json", &n);
     if (!d) {
         s_tz_loaded = -1;
-        fprintf(stderr, "falta desecratedzones.json: no hay zonas de terror\n");
+        fprintf(stderr, "Missing desecratedzones.json: Terror Zones disabled\n");
         return;
     }
     TzJson j = { (const char *)d, (const char *)d + n, "" };

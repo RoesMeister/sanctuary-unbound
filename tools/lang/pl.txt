@@ -1355,3 +1355,46 @@
 1337	Poza miastem nadmiar trafia do ekwipunku.
 1338	Zielone: ekwipunek lub kostka   A: Wypełnij kostkę
 1339	Menu
+1340	ATMOSFERA
+1341	Klasyczny
+1342	Ulepszony
+1343	Lokalne światło, cienie i pogoda. Tryb wydajności używa poprzednich efektów.
+1344	Classic
+1345	Resurrected
+1346	STYL MAPY
+1347	ZNACZNIKI WROGÓW
+1348	Uproszczony
+1349	Szczegółowy
+1350	Wszyscy
+1351	Elity
+1352	Na obu mapach pokazuj szczegółowe symbole lub proste kontury.
+1353	Pokazuj pobliskich wrogów, tylko elity i bossów lub wyłącz znaczniki.
+1354	Naucz
+1355	STAŁY PODZIAŁ
+1356	Każdy lokalny gracz ma własny widok, nawet gdy gracze są blisko siebie.
+1357	Przenieś
+1358	Użyj
+1359	Upuść
+1360	Zidentyfikuj
+1361	Kup
+1362	Napraw
+1363	Wszystko
+1364	Wybierz niezidentyfikowany przedmiot
+1365	Dialog
+1366	Załóż
+1367	Zdejmij
+1368	Dotknij pola, aby przypisać umiejętność
+1369	Napraw wszystko
+1370	Pogromca
+1371	Czempion
+1372	Patriarcha
+1373	Matriarchini
+1374	Niszczyciel
+1375	Zdobywca
+1376	Strażnik
+1377	Zapisano MP4 w Movies/Sanctuary Unbound.
+1378	Osiągnięto limit 50 MB. Zapisano MP4 w Movies/Sanctuary Unbound.
+1379	Nie można zapisać MP4. Sprawdź kodeki i wolne miejsce.
+1380	IP hosta
+1381	Lewo/prawo: wybór   Góra/dół: zmiana
+1382	Brak odpowiedzi

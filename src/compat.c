@@ -1,5 +1,6 @@
 #include "compat.h"
 
+#include <stdlib.h>
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -9,6 +10,7 @@
 #include <io.h>
 #include <wchar.h>
 #include <windows.h>
+#include <psapi.h>
 
 int compat_ac_online(void)
 {
@@ -189,3 +191,40 @@ void compat_start(void)
 {
 }
 #endif
+
+/* -1 means unavailable (e.g. restricted /proc on some devices). */
+void compat_memory_kib(long *rss, long *peak, long *available)
+{
+    *rss = *peak = *available = -1;
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS pm;
+    MEMORYSTATUSEX sys = { .dwLength = sizeof sys };
+    typedef BOOL (WINAPI *MemoryInfo)(HANDLE, PPROCESS_MEMORY_COUNTERS, DWORD);
+    MemoryInfo info = (MemoryInfo)GetProcAddress(GetModuleHandleA("kernel32.dll"), "K32GetProcessMemoryInfo");
+    if (info && info(GetCurrentProcess(), &pm, sizeof pm)) {
+        *rss = (long)(pm.WorkingSetSize / 1024);
+        *peak = (long)(pm.PeakWorkingSetSize / 1024);
+    }
+    if (GlobalMemoryStatusEx(&sys))
+        *available = (long)(sys.ullAvailPhys / 1024);
+#elif defined(__linux__)
+    char line[160];
+    FILE *f = fopen("/proc/self/status", "r");
+    if (f) {
+        while (fgets(line, sizeof line, f)) {
+            if (!strncmp(line, "VmRSS:", 6)) *rss = atol(line + 6);
+            if (!strncmp(line, "VmHWM:", 6)) *peak = atol(line + 6);
+        }
+        fclose(f);
+    }
+    f = fopen("/proc/meminfo", "r");
+    if (f) {
+        while (fgets(line, sizeof line, f))
+            if (!strncmp(line, "MemAvailable:", 13)) {
+                *available = atol(line + 13);
+                break;
+            }
+        fclose(f);
+    }
+#endif
+}

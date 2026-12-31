@@ -18,7 +18,7 @@
 #define NET_DELAY     3    /* ticks de demora de los controles (120 ms) */
 
 enum { NET_OFF, NET_HOST, NET_CLIENT };
-enum { NET_DISCOVERY_ECO = 1, NET_DISCOVERY_RUNNING = 2, NET_MODE_HARDCORE = 4 };
+enum { NET_DISCOVERY_ECO = 1, NET_DISCOVERY_RUNNING = 2, NET_MODE_HARDCORE = 4, NET_DISCOVERY_JOINABLE = 16 };
 
 /* Lo que manda el anfitrión al empezar: igual en todas las máquinas */
 typedef struct GameplaySettings {
@@ -52,11 +52,33 @@ int  net_character_matches(const char *save, size_t len, int mode);
 int  net_host(int port, const NetLocal *mine);                  /* 0 = escuchando */
 int  net_join(const char *host, int port, const NetLocal *mine); /* 0 = conectado (sigue en net_poll) */
 void net_poll(void);   /* acepta, lee y manda lo pendiente, sin bloquear */
+#ifdef D2_AUTH_TEST
+/* Headless authoritative simulation prototype. Row indices apply only within a frame. */
+enum { AUTH_UNITS = 4096, AUTH_ID = 48 };
+typedef struct {
+    uint32_t x, y, hp, mana, cls, level;
+} AuthPlayer;
+typedef struct {
+    uint32_t x, y, hp, max_hp, zone, flags;
+    char id[AUTH_ID];
+} AuthUnit;
+typedef struct {
+    uint32_t tick, act, players, units, drops;
+    AuthPlayer player[MAX_PLAYERS];
+    AuthUnit unit[AUTH_UNITS];
+} AuthFrame;
+void net_auth_begin(void);
+int net_auth_send(const AuthFrame *frame);
+int net_auth_take(uint32_t tick, AuthFrame *frame);
+int game_auth_capture(AuthFrame *frame, uint32_t tick);
+#endif
 int  net_role(void);   /* NET_OFF, NET_HOST o NET_CLIENT */
 void net_probe_source(FILE *file);
 void net_probe_request(FILE *file);
 int  net_probe_complete(void);
 /* Los jugadores que hay hasta ahora (el anfitrión: los que se unieron; los otros: los que avisó) */
+typedef struct { char name[16]; unsigned char honor, hardcore; } LobbyIdentity;
+LobbyIdentity net_lobby_identity(int index);
 int  net_lobby(int *cls, int *level, int *owner, int *diffmax, int max); /* (diffmax: la más alta abierta; NULL = no) */
 int  net_start(int diff, int mode, int terror, uint32_t seed, long long epoch, GameplaySettings gameplay); /* el anfitrión: a jugar */
 const NetStart *net_started(void); /* NULL hasta que llega START */
@@ -70,13 +92,20 @@ typedef struct NetHostJoin {
 int  net_queue_host_join(NetHostJoin join); /* takes ownership of save on success */
 int  net_request_guest_join(NetHostJoin join);
 int  net_guest_join_pending(void);
+void net_replay_failed(void);
+int net_late(void);
+void net_late_slot(int slot);
+int net_history(uint32_t tick,uint64_t hash,PlayerInput *out,NetHostJoin *j);
 int  net_take_host_join(uint32_t tick, NetHostJoin *join); /* caller frees save */
 void net_send_hash(uint32_t tick, uint64_t hash);
 const char *net_mismatch(void);
 const char *net_error(void); /* NULL = bien; si no, por qué se cortó */
 void net_close(void);
+void net_retry_wait(uint32_t tick);
+const char *net_wait_report(void);
 /* Buscar partidas en la red local (UDP): manda la pregunta y junta las respuestas */
 void net_discover_start(void);
+void net_discover_ip(const char *ip);
 int  net_discover_poll(char (*hosts)[64], int *players, int *modes, int max); /* cuántas encontró (la IP, los jugadores, el modo) */
 void net_discover_stop(void);
 /* Para la pantalla: la IP de esta máquina en la red local ("" si no sabe) */

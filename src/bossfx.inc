@@ -60,8 +60,10 @@ typedef struct {
 
 static void cairn_portal_open(int zone); /* game.c: abre el portal a Tristram */
 
-static BossFx   s_bfx[BFX_MAX];
-static int      s_flash;      /* ticks que le quedan al destello de un rayo */
+static BossFx   act_s_bfx[ACT_SLOTS][BFX_MAX];
+#define s_bfx (act_s_bfx[game_act_slot])
+static int      act_s_flash[ACT_SLOTS];      /* ticks que le quedan al destello de un rayo */
+#define s_flash (act_s_flash[game_act_slot])
 static uint32_t s_bfx_rng = 12345u; /* aparte del azar del juego: no cambia las partidas */
 
 static float bfx_rand(void)

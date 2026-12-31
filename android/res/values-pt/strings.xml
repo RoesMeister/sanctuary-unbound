@@ -2,4 +2,10 @@
     <string name="instructions">Selecione seu data.zip sem compressão. Ele será copiado para o armazenamento privado do aplicativo.</string>
     <string name="failed">Falha na importação. Confira o espaço livre e as pastas data/global e data/local no ZIP sem compressão.</string>
     <string name="update_apk">Baixar a atualização do GitHub? Abra o APK em Downloads para instalar. Cancele para continuar jogando.</string>
+    <string name="wk_play">Jogar</string>
+    <string name="wk_import">Importar sprites de Warlock</string>
+    <string name="wk_help">Opcional: escolha um ZIP com sprites de Warlock (data/global/chars/wk/).</string>
+    <string name="wk_progress">Verificando sprites…</string>
+    <string name="wk_done">Sprites de Warlock instalados (%1$d arquivos).</string>
+    <string name="wk_failed">Falha ao importar. Confira o ZIP e o espaço disponível.</string>
 </resources>

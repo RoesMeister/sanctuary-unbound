@@ -2,4 +2,10 @@
     <string name="instructions">Scegli il tuo data.zip non compresso. Verrà copiato nella memoria privata dell’app.</string>
     <string name="failed">Importazione fallita. Controlla lo spazio libero e le cartelle data/global e data/local nello ZIP non compresso.</string>
     <string name="update_apk">Scaricare da GitHub? Apri il file APK in Download per installare la nuova versione. Annulla per continuare a giocare.</string>
+    <string name="wk_play">Gioca</string>
+    <string name="wk_import">Importa sprite Warlock</string>
+    <string name="wk_help">Facoltativo: scegli uno ZIP con gli sprite di Warlock (data/global/chars/wk/).</string>
+    <string name="wk_progress">Verifica sprite…</string>
+    <string name="wk_done">Sprite di Warlock installati (%1$d file).</string>
+    <string name="wk_failed">Importazione non riuscita. Controlla lo ZIP e lo spazio libero.</string>
 </resources>

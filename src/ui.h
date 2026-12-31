@@ -11,6 +11,8 @@
 
 /* Que se vaya leyendo (en el hilo de trabajos, en su turno) */
 void ui_preload(const char *path);
+int ui_pending(const char *path);
+void ui_release_creation(void);
 
 /* Dibuja el cuadro `frame` de ui/<path>.dc6 con su esquina en (x, y) */
 void ui_frame(const char *path, int frame, int x, int y);

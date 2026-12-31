@@ -1355,3 +1355,46 @@
 1337	Hors de la ville, le surplus va dans l'inventaire.
 1338	Vert : inventaire ou cube   A : remplir le cube
 1339	Menu
+1340	AMBIANCE
+1341	Classique
+1342	Amélioré
+1343	Éclairage, ombres et météo sur cet appareil. Performance reprend les effets précédents.
+1344	Classic
+1345	Resurrected
+1346	STYLE DE CARTE
+1347	ENNEMIS SUR LA CARTE
+1348	Simplifié
+1349	Détaillé
+1350	Tous
+1351	Élites
+1352	Affiche des symboles détaillés ou des contours simples sur les deux cartes.
+1353	Affiche les ennemis proches, seulement les élites et les boss ou aucun ennemi.
+1354	Apprendre
+1355	ÉCRAN DIVISÉ
+1356	Chaque joueur local garde sa propre vue, même à proximité des autres.
+1357	Déplacer
+1358	Utiliser
+1359	Jeter
+1360	Identifier
+1361	Acheter
+1362	Réparer
+1363	Tout
+1364	Sélectionnez un objet non identifié
+1365	Dialogue
+1366	Équiper
+1367	Retirer
+1368	Touchez un emplacement pour attribuer une compétence
+1369	Tout réparer
+1370	Tueur
+1371	Champion
+1372	Patriarche
+1373	Matriarche
+1374	Destructeur
+1375	Conquérant
+1376	Gardien
+1377	MP4 enregistré dans Movies/Sanctuary Unbound.
+1378	Limite de 50 Mo atteinte. MP4 enregistré dans Movies/Sanctuary Unbound.
+1379	Impossible de sauvegarder le MP4. Vérifiez les codecs et la mémoire libre.
+1380	IP de l'hôte
+1381	Gauche/droite : choisir   Haut/bas : modifier
+1382	Aucune réponse

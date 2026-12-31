@@ -491,7 +491,7 @@ static int neon_check(void)
     darken_span(r1, 3, 256 + 33, lut, 0);
     darken_span(r2, 3, 256 + 33, lut, 1);
     s_neon = memcmp(r1, r2, sizeof r1) == 0;
-    printf("NEON: %s\n", s_neon ? "activo" : "desactivado (no dio igual que la versión común)");
+    printf("NEON: %s\n", s_neon ? "enabled" : "disabled (output differs from standard renderer)");
 #endif
     return s_neon;
 }
@@ -1339,7 +1339,7 @@ void pal_init_placeholder(void)
     match_ps_symbol_colors();
 }
 
-static int nearest_color(uint32_t argb)
+int fb_nearest_color(uint32_t argb)
 {
     int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
     int best = 0, best_d = 1 << 30;
@@ -1356,11 +1356,12 @@ static int nearest_color(uint32_t argb)
     return best;
 }
 
+
 static void match_ps_symbol_colors(void)
 {
     static const uint32_t colors[] = { 0xFF81AFFFu, 0xFFFF646Bu, 0xFFFF9DCFu, 0xFF64E0BCu };
     for (int i = 0; i < 4; i++)
-        g_ps_symbol_color[i] = (uint8_t)nearest_color(colors[i]);
+        g_ps_symbol_color[i] = (uint8_t)fb_nearest_color(colors[i]);
 }
 
 const uint8_t *fb_firelight_palette(int intensity)
@@ -1383,7 +1384,7 @@ const uint8_t *fb_firelight_palette(int intensity)
             unsigned g = ((color >> 8) & 255) + intensity * 3;
             unsigned b = (color & 255) + intensity;
             unsigned lit = ((r > 255 ? 255 : r) << 16) | ((g > 255 ? 255 : g) << 8) | (b > 255 ? 255 : b);
-            table[i] = (uint8_t)nearest_color(0xFF000000u | lit);
+            table[i] = (uint8_t)fb_nearest_color(0xFF000000u | lit);
         }
         ready[intensity - 1] = 1;
     }
@@ -1399,7 +1400,7 @@ int pal_load_menu(void)
     if (ok) {
         memcpy(g_fb.pal, pal, sizeof pal);
         for (int i = 0; i < 256; i++)
-            g_col[i] = (uint8_t)nearest_color(ramp_color(i / 16, i % 16));
+            g_col[i] = (uint8_t)fb_nearest_color(ramp_color(i / 16, i % 16));
         match_ps_symbol_colors();
     }
     free(dat);
@@ -1431,6 +1432,12 @@ int pal_load_d2(const char *act)
             if (g_blend[b])
                 memcpy(g_blend[b], pl2 + k_blend_at[b], 65536);
         }
+        /* Reduce additive spell glare without darkening transparent edges. */
+        if (g_blend[BLEND_ADD] && g_blend[BLEND_75]) {
+            if (!g_blend[BLEND_SPELL]) g_blend[BLEND_SPELL]=malloc(65536);
+            if (g_blend[BLEND_SPELL]) for (int i=0;i<65536;i++)
+                g_blend[BLEND_SPELL][i]=g_blend[BLEND_75][256*g_blend[BLEND_ADD][i]+(i&255)];
+        }
         if (g_blend[BLEND_25] && g_blend[BLEND_50]) {
             if (!g_blend[BLEND_12])
                 g_blend[BLEND_12] = malloc(65536);
@@ -1458,7 +1465,7 @@ int pal_load_d2(const char *act)
             g_text_rgb[c] = 0xFF000000u | ((uint32_t)rgb[0] << 16) | ((uint32_t)rgb[1] << 8) | rgb[2];
         }
         for (int i = 0; i < 256; i++)
-            g_col[i] = (uint8_t)nearest_color(ramp_color(i / 16, i % 16));
+            g_col[i] = (uint8_t)fb_nearest_color(ramp_color(i / 16, i % 16));
         match_ps_symbol_colors();
     }
     free(dat);
@@ -2445,6 +2452,10 @@ static inline void dark_cover(int y, int a, int b)
 /* La fila y del cuadro convertida, con la oscuridad pendiente: cada tramo
    de un pedido con la paleta de su nivel de luz; lo dibujado después de la
    oscuridad (marcado en s_umask) con la del cuadro */
+#ifndef __EMSCRIPTEN__
+static int recording_needs_conversion(void) { return s_ndark!=0; }
+#endif
+
 static void convert_row(int y, void *dst, int is16)
 {
     const uint8_t *src = g_fb.px + y * SCREEN_W;
@@ -2907,13 +2918,41 @@ void fb_blit_blend(const uint8_t *px, int w, int h, int x, int y, int mode)
 
 void fb_blit_blend_spans(const uint8_t *px, const uint8_t *spans, int w, int h, int x, int y, int mode)
 {
+    fb_blit_cutaway(px,spans,w,h,x,y,mode,NULL,0);
+}
+
+void fb_blit_cutaway(const uint8_t *px,const uint8_t *spans,int w,int h,int x,int y,int mode,
+                     const WallViewer *viewers,int count)
+{
+    int fade=mode-FB_FADE_BASE;
+    /* Interpolate from the faintest palette blend to a clear surface. */
+    int clear_fraction=0;
+    if (!count && fade>28 && fade<=32) {
+        if (fade==32) return;
+        clear_fraction=fade-28;
+        mode=FB_FADE_BASE+28;
+    }
+    if (count && (!spans || fade<=0 || fade>28)) {
+        fb_blit_spans(px,spans,w,h,x,y);
+        return;
+    }
+    static const int steps[]={-1,BLEND_87,BLEND_75,BLEND_62,BLEND_50,BLEND_37,BLEND_25,BLEND_12};
+    int frac=0;
+    const uint8_t *next=NULL;
+    if (mode>=FB_FADE_BASE && mode<=FB_FADE_BASE+28) {
+        int f=mode-FB_FADE_BASE;
+        frac=f%4;
+        if (frac) next=g_blend[steps[f/4+1]];
+        mode=steps[f/4];
+    }
     const uint8_t *t = mode >= 0 && mode < BLEND_COUNT ? g_blend[mode] : NULL;
-    if (!t) {
+    if (!t && !next) {
         fb_blit_spans(px, spans, w, h, x, y);
         return;
     }
     if (!spans) {
-        fb_blit_blend(px, w, h, x, y, mode);
+        if (t) fb_blit_blend(px, w, h, x, y, mode);
+        else fb_blit(px, w, h, x, y);
         return;
     }
     if (x > s_clip_bx1 || x + w - 1 < s_clip_bx0 || y > s_clip_by1 || y + h - 1 < s_clip_by0)
@@ -2932,8 +2971,41 @@ void fb_blit_blend_spans(const uint8_t *px, const uint8_t *spans, int w, int h, 
             if (a < cx0) a = cx0;
             if (b > cx1) b = cx1;
             dark_resolve(sy, a, b);
-            for (int i = a; i <= b; i++)
-                dst[i] = t[src[i - x] * 256 + dst[i]];
+            if (count) {
+                /* Same screen-space feather on every tile and layer. The nearest
+                   viewer wins, so overlapping windows never double the fade. */
+                for (int i=a;i<=b;i++) {
+                    int best=152*152;
+                    for (int k=0;k<count;k++) {
+                        int dx=i-viewers[k].x, dy=sy-viewers[k].y+34;
+                        int d=dx*dx+dy*dy*2;
+                        if (d<best) best=d;
+                    }
+                    int f=0;
+                    if (best<=66*66) f=fade;
+                    else if (best<152*152) {
+                        float u=(152*152-best)/(float)(152*152-66*66);
+                        f=(int)(fade*u*u*(3.f-2.f*u)+.5f);
+                    }
+                    int threshold=(((i-x)^j)&1)*2+(j&1);
+                    int idx=steps[f/4+(threshold<f%4)];
+                    const uint8_t *mix=idx<0?NULL:g_blend[idx];
+                    dst[i]=mix?mix[src[i-x]*256+dst[i]]:src[i-x];
+                }
+            } else if (clear_fraction) {
+                for (int i=a;i<=b;i++)
+                    if ((((i-x)^j)&1)*2+(j&1)>=clear_fraction)
+                        dst[i]=t[src[i-x]*256+dst[i]];
+            } else if (next) {
+                for (int i=a;i<=b;i++) {
+                    int threshold=(((i-x)^j)&1)*2+(j&1);
+                    const uint8_t *mix=threshold<frac?next:t;
+                    dst[i]=mix?mix[src[i-x]*256+dst[i]]:src[i-x];
+                }
+            } else {
+                for (int i = a; i <= b; i++)
+                    dst[i] = t[src[i - x] * 256 + dst[i]];
+            }
         }
     }
 }
@@ -2959,7 +3031,7 @@ void fb_brighten_rect(int x, int y, int w, int h, int level)
                 r = r > 255 ? 255 : r;
                 g = g > 255 ? 255 : g;
                 b = b > 255 ? 255 : b;
-                table[l][i] = (uint8_t)nearest_color(0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b);
+                table[l][i] = (uint8_t)fb_nearest_color(0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b);
             }
         table[0][0] = table[1][0] = 0; /* el negro del fondo queda negro */
         built_for = sum;
@@ -2995,6 +3067,17 @@ void fb_blend_rect(int x, int y, int w, int h, uint8_t color, int mode)
 /* ---- Capas guardadas entre cuadros ---- */
 
 static uint8_t *s_layer_tmp; /* donde se dibujan las franjas nuevas antes de pasarlas a la capa */
+
+size_t video_light_bytes(void)
+{
+    return sizeof s_dark + sizeof s_umask + sizeof s_level_of + sizeof s_level_r +
+           sizeof s_level_r2 + sizeof g_light + (g_blend[BLEND_SPELL]?65536:0);
+}
+
+size_t video_floor_temp_bytes(void)
+{
+    return s_layer_tmp ? SCREEN_MAX_W * SCREEN_MAX_H : 0;
+}
 
 static inline int wrap_mod(int v, int n)
 {

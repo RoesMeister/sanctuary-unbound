@@ -54,6 +54,61 @@ enum { A5F_Q1_TOLD = 32, A5F_Q2_TOLD = 64, A5F_Q3_TOLD = 128, A5F_Q5_TOLD = 256 
 static float s_a5_hell_x[3] = { -1, -1, -1 }, s_a5_hell_y[3];
 static float s_a5_anya_x, s_a5_anya_y, s_a5_temple_x, s_a5_temple_y;
 static int s_a5_anya_placed, s_a5_temple_placed;
+static struct { int zone, actor, portal, wait, timeout; float x,y; } s_thaw;
+
+static void anya_depart(int zone,float x,float y)
+{
+    static const int dir[][2]={{0,1},{1,0},{-1,0},{0,-1},{1,1},{-1,1},{1,-1},{-1,-1}};
+    for (int d=0;d<8;d++) {
+        float a=x+2*dir[d][0],b=y+2*dir[d][1],c=x+6*dir[d][0],e=y+6*dir[d][1];
+        if (map_blocked(&s_map,(int)a,(int)b) || map_blocked(&s_map,(int)c,(int)e) ||
+            world_zone_at(&s_map,c,e)!=zone ||
+            map_ray(&s_map,(int)a,(int)b,(int)c,(int)e,COLL_MASK_PLAYER_PATH,NULL,NULL)) continue;
+        units_zone_begin(zone);
+        int actor=units_spawn_npc("drehya",a,b);
+        int portal=actor>=0 ? units_spawn_object("CainPortal",c,e,"op") : -1;
+        units_zone_end();
+        if (portal<0) {
+            if (actor>=0) units_remove(actor);
+            return;
+        }
+        units_stage_npc(actor,a,b);
+        units_object_mode(portal,"op","on");
+        s_thaw.actor=actor; s_thaw.portal=portal; s_thaw.zone=zone;
+        s_thaw.x=c; s_thaw.y=e;
+        s_thaw.wait=units_object_ticks(portal,20);
+        s_thaw.timeout=8*TICK_RATE;
+        audio_play_name("object_townportal",c,e);
+        return;
+    }
+}
+
+static void anya_depart_tick(void)
+{
+    if (!s_thaw.timeout) return;
+    int i=s_thaw.actor,j=s_thaw.portal,z=s_thaw.zone;
+    int portal=j>=0 && j<units_count() && units_zone(j)==z && !strcmp(units_id(j),"CainPortal");
+    if (s_thaw.timeout<0) {
+        if (++s_thaw.timeout==0 && portal) units_remove(j);
+        return;
+    }
+    if (i>=0 && i<units_count() && units_zone(i)==z && !strcmp(units_id(i),"drehya")) {
+        if (s_thaw.wait>0) {
+            if (--s_thaw.wait==0) units_walk_to(i,s_thaw.x,s_thaw.y);
+            return;
+        }
+        float x,y;
+        units_position(i,1,&x,&y);
+        x-=s_thaw.x; y-=s_thaw.y;
+        if (--s_thaw.timeout>0 && x*x+y*y>.36f) return;
+        units_remove(i);
+    }
+    s_thaw.timeout=0;
+    if (portal) {
+        units_object_mode(j,"s1",NULL);
+        s_thaw.timeout=-units_object_ticks(j,20);
+    }
+}
 
 /* Lo de esta partida */
 enum { A5_PRISONERS = 5, A5_PRISON_MARKER = 58, A5_ESCAPE_TIMEOUT = 12 * TICK_RATE };
@@ -677,8 +732,10 @@ static int a5_interact(Player *p, const char *cls, int u, float ux, float uy)
         for (int i = 0; i < s_num_players; i++)
             if (s_pl[i].anya_q < 4)
                 s_pl[i].anya_q = 4;
+        int zone=units_zone(u);
         missiles_effect("teleport", ux, uy);
         units_remove(u);
+        anya_depart(zone,ux,uy);
         quest_banner("Anya está libre: volvió a Harrogath", "music_quest_anya");
         return 1;
     }
@@ -837,6 +894,7 @@ static void a5_zone_loaded(int z)
 /* Cada tick, en el Acto 5 */
 static void a5_quest_tick(void)
 {
+    anya_depart_tick();
     int id, ids[8], n;
     float x, y;
     for (int i = 0; i < s_num_players; i++) {
@@ -965,6 +1023,7 @@ static void a5_quest_tick(void)
         for (int i = 0; i < s_num_players; i++) {
             if (s_pl[i].baal_q < 4)
                 s_pl[i].baal_q = 4;
+            if (s_pl[i].honor<s_diff+1) s_pl[i].honor=s_diff+1;
             if (s_diff < 2 && s_pl[i].diff_max < s_diff + 1) /* se abre la dificultad que sigue (CLIENTS_UpdateCharacterProgression) */
                 s_pl[i].diff_max = s_diff + 1;
         }
@@ -983,6 +1042,7 @@ static void a5_quest_tick(void)
 
 static void a5_quest_reset(void)
 {
+    s_thaw.timeout=0;
     s_a5_anya_placed = s_a5_temple_placed = 0;
     for (int k = 0; k < 3; k++) {
         s_a5_hell_x[k] = -1;

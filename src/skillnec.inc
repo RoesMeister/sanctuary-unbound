@@ -63,7 +63,9 @@ static const CurseLook *curse_look(int kind)
 
 /* Los monstruos maldecidos: al morir (o al terminarse) la maldición deja de verse */
 #define NEC_CURSED 128
-static int s_cursed[NEC_CURSED], s_num_cursed;
+static int act_s_cursed[ACT_SLOTS][NEC_CURSED], act_s_num_cursed[ACT_SLOTS];
+#define s_cursed (act_s_cursed[game_act_slot])
+#define s_num_cursed (act_s_num_cursed[game_act_slot])
 
 static void nec_cursed_add(int unit)
 {

@@ -10,7 +10,7 @@ docs = root / "docs/install"
 prefix = "sanctuaryunbound/guide/"
 manual = (docs / "INSTALL.md").read_bytes()
 images = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", manual.decode("utf-8"))
-files = {"INSTALL.md": manual, "INSTALL-LINUX.md": (docs / "INSTALL-LINUX.md").read_bytes()}
+files = {"CLASSIC.md": (docs / "CLASSIC.md").read_bytes(), "INSTALL.md": manual, "INSTALL-LINUX.md": (docs / "INSTALL-LINUX.md").read_bytes()}
 for name in images:
     if Path(name).name != name or Path(name).suffix not in (".png", ".svg"):
         raise ValueError(f"Unexpected guide image: {name}")

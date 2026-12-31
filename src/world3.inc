@@ -711,7 +711,7 @@ static const struct {
     { 89, A3M_DUNGEON, "Flayer Dungeon Level 2", 14, 4, 2, 4, 6 },
     { 92, A3M_SEWER, "#92", 12, 32, 5, 8, 28 }, /* (por el Id: las cloacas del Acto 2 se llaman igual) */
     { 100, A3M_MEPH, "Durance of Hate Level 1", 12, 10, 2, 6, 12 },
-    { 101, A3M_MEPH, "Durance of Hate Level 2", 12, 12, 2, 7, 14 },
+    { 101, A3M_MEPH, "Durance of Hate Level 2", 12, 12, 2, 8, 14 },
     /* las cuevas de hielo del Acto 5 (Crystalline Passage, Glacial Trail y Ancients' Way) */
     { 113, A3M_ICE, "Crystalized Cavern Level 1", 16, 10, 2, 7, 14 },
     { 115, A3M_ICE, "Crystalized Cavern Level 2", 16, 10, 2, 7, 14 },
@@ -902,7 +902,9 @@ static int a3_layout(Maze *mz, uint8_t *fixed, int *def, int k, const Zone *zone
             def[i] = f == (JF_S | JF_W) ? 735 : f == (JF_S | JF_E) ? 736 : f == (JF_N | JF_W) ? 737 : f == (JF_N | JF_E) ? 738 : 0;
             fixed[i] = def[i] != 0;
         }
-    for (int tries = 0; type != A3M_SPIDER && mz->count < k_act3_mazes[k].rooms && tries < 4000; tries++) {
+    int target=k_act3_mazes[k].rooms;
+    if (type==A3M_MEPH && s_world_diff) target=zone->floor==101 ? 48 : 16;
+    for (int tries = 0; type != A3M_SPIDER && mz->count < target && tries < 4000; tries++) {
         int from = (int)(rnd() % (uint32_t)mz->count), d = (int)(rnd() % 4u);
         if (!fixed[from])
             maze_add(mz, from, d);

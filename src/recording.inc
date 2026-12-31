@@ -30,9 +30,13 @@ static struct {
     unsigned head, queued;
     uint32_t next;
     int reason;
+#ifdef __ANDROID__
+    int height;
+#endif
     char file[128], partial[144];
 } s_record;
 
+#ifndef __ANDROID__
 static int recording_chunk(FILE *pipe, const char tag[4], const void *data, uint32_t size)
 {
     uint8_t length[4] = { size, size >> 8, size >> 16, size >> 24 };
@@ -124,9 +128,19 @@ static FILE *recording_open_encoder(char *command, HANDLE *process)
 }
 #endif
 
+#else
+#include "record_android.inc"
+#endif
+
 static int recording_worker(void *unused)
 {
     (void)unused;
+#ifdef __ANDROID__
+    AndroidClip clip = {0};
+    int sent = 0, result = -1, at_limit = 0;
+    int ready = clip_open(&clip);
+    if (ready) {
+#else
     char command[512];
 #ifdef _WIN32
     const char *encoder = "ffmpeg.exe";
@@ -146,6 +160,7 @@ static int recording_worker(void *unused)
 #endif
     int sent = 0, result = -1;
     if (pipe && recording_header(pipe)) {
+#endif
         for (;;) {
             SDL_LockMutex(s_record.mutex);
             while (!s_record.queued && SDL_AtomicGet(&s_record.state) == RECORD_ACTIVE)
@@ -156,9 +171,15 @@ static int recording_worker(void *unused)
             }
             RecordingFrame *frame = &s_record.frames[s_record.head];
             SDL_UnlockMutex(s_record.mutex);
+#ifdef __ANDROID__
+            int status = clip_frame(&clip, frame);
+            if (status < 0) { ready = 0; break; }
+            if (status > 0) { at_limit = 1; break; }
+#else
             if (!recording_chunk(pipe, "00db", frame->bgr, sizeof frame->bgr) ||
                 !recording_chunk(pipe, "01wb", frame->pcm, sizeof frame->pcm))
                 break;
+#endif
             sent++;
             SDL_LockMutex(s_record.mutex);
             s_record.head = (s_record.head + 1) % REC_QUEUE;
@@ -166,6 +187,14 @@ static int recording_worker(void *unused)
             SDL_UnlockMutex(s_record.mutex);
         }
     }
+#ifdef __ANDROID__
+    SDL_LockMutex(s_record.mutex);
+    SDL_AtomicSet(&s_record.state, RECORD_FINISHING);
+    SDL_UnlockMutex(s_record.mutex);
+    result = clip_close(&clip, ready && (sent || at_limit));
+    SDL_LockMutex(s_record.mutex);
+    int state = result ? RECORD_FAILED : at_limit ? RECORD_LIMIT : s_record.reason;
+#else
     if (pipe) {
 #ifdef _WIN32
         fclose(pipe);
@@ -191,6 +220,7 @@ static int recording_worker(void *unused)
         remove(s_record.partial);
         fprintf(stderr, "Gameplay recording failed. Check FFmpeg and available storage.\n");
     }
+#endif
     SDL_AtomicSet(&s_record.state, state);
     SDL_UnlockMutex(s_record.mutex);
     return 0;
@@ -243,18 +273,27 @@ int video_record_start(void)
     if (state == RECORD_ACTIVE || state == RECORD_FINISHING)
         return 0;
     recording_release();
+#ifdef __ANDROID__
+    int h = REC_WIDTH * SCREEN_H / SCREEN_W;
+    s_record.height = h >= REC_HEIGHT ? REC_HEIGHT : (h + 15) & ~15;
+#else
     if (compat_mkdir("recordings") != 0)
         goto failed;
     snprintf(s_record.file, sizeof s_record.file, "recordings/diablo-ii-%lld-%llu.mp4",
              (long long)time(NULL), (unsigned long long)SDL_GetPerformanceCounter());
     snprintf(s_record.partial, sizeof s_record.partial, "%s.part", s_record.file);
+#endif
     s_record.frames = malloc(sizeof *s_record.frames * REC_QUEUE);
+#ifdef __ANDROID__
+    s_record.source = malloc(sizeof *s_record.source * SCREEN_MAX_W * SCREEN_MAX_H);
+#else
     s_record.source = malloc(sizeof *s_record.source * SCREEN_W * SCREEN_H);
+#endif
     s_record.mutex = SDL_CreateMutex();
     s_record.changed = SDL_CreateCond();
     if (!s_record.frames || !s_record.source || !s_record.mutex || !s_record.changed)
         goto failed;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__ANDROID__)
     /* FFmpeg closes its input at the file limit. Treat that as a pipe write error. */
     signal(SIGPIPE, SIG_IGN);
 #endif
@@ -272,6 +311,8 @@ failed:
     SDL_AtomicSet(&s_record.state, RECORD_FAILED);
     return 0;
 }
+
+static int recording_needs_conversion(void);
 
 void video_record_frame(void)
 {
@@ -296,7 +337,14 @@ void video_record_frame(void)
         return;
     }
     s_record.next += due * frame_ms;
-    video_grab_argb(s_record.source);
+    /* Already-lit indexed frames need only the pixels that reach the recording. */
+    int convert=recording_needs_conversion();
+    if (convert) video_grab_argb(s_record.source);
+    static int from_x[REC_WIDTH], last_w;
+    if (last_w!=SCREEN_W) {
+        last_w=SCREEN_W;
+        for (int i=0;i<REC_WIDTH;i++) from_x[i]=i*SCREEN_W/REC_WIDTH;
+    }
     RecordingFrame *frame = &s_record.frames[tail];
     int image_h = REC_WIDTH * SCREEN_H / SCREEN_W;
     int margin = (REC_HEIGHT - image_h) / 2;
@@ -306,9 +354,10 @@ void video_record_frame(void)
             n += REC_WIDTH * 3;
             continue;
         }
-        const uint32_t *src = s_record.source + (image_h - 1 - (y - margin)) * SCREEN_H / image_h * SCREEN_W;
+        int offset = (image_h - 1 - (y - margin)) * SCREEN_H / image_h * SCREEN_W;
         for (int x = 0; x < REC_WIDTH; x++) {
-            uint32_t pixel = src[x * SCREEN_W / REC_WIDTH];
+            int pos=offset+from_x[x];
+            uint32_t pixel=convert ? s_record.source[pos] : g_fb.pal[g_fb.px[pos]];
             frame->bgr[n++] = (uint8_t)pixel;
             frame->bgr[n++] = (uint8_t)(pixel >> 8);
             frame->bgr[n++] = (uint8_t)(pixel >> 16);

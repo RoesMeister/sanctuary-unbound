@@ -4,7 +4,11 @@ These priorities and ideas may change. See [GitHub Releases](https://github.com/
 
 ## Next release
 
-**v0.604 preview · Subject to change.** These features are in testing. The [current v0.603 downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.603) still require Resurrected files.
+Priorities remain provisional. Test longer LAN sessions, guest saves and reconnects on more devices, expand Classic compatibility and refine Android controls. See [current testing priorities](#current-testing-priorities).
+
+## Shipped in v0.604
+
+[Release notes](docs/release-v0604.md) · [Downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Classic setup](docs/install/CLASSIC.md)
 
 [![Watch the v0.604 gameplay trailer on YouTube. Four-player split-screen and eight-player LAN crossplay.](docs/artwork/coop-v0604.jpg)](https://youtu.be/L6eMRwlrR5c)
 
@@ -14,9 +18,9 @@ See [four local players split up and regroup](https://youtu.be/L6eMRwlrR5c?t=29)
 
 ### Joining a running game
 
-If a friend arrives late or their handheld drops off Wi-Fi, the goal is to keep the rest of the party playing.
+Friends can join a running game and return after a disconnect.
 
-| Situation | v0.603 | Planned for v0.604 |
+| Situation | v0.603 | v0.604 |
 | --- | --- | --- |
 | A friend switches on another device after the game starts | Everyone has to return to the lobby. | Join the running game with an eligible saved character if a seat is free. |
 | A guest loses connection | The disconnected device cannot rejoin that session. | Reconnect to the same host and catch up with the party, even if the local players have changed. |
@@ -25,17 +29,17 @@ If a friend arrives late or their handheld drops off Wi-Fi, the goal is to keep 
 
 **How it works.** The host keeps a history of player inputs and party changes. A joining device replays them, then checks that its game state matches the host before taking a seat. The longer the session, the more there may be to catch up on.
 
-**Current test limits.** Join with one character per incoming device. Use the same build, game data type and character mode, and a character that has unlocked the difficulty. The host must stay online. If the host reaches the 32 MiB history limit, the session continues but new connections and reconnects are disabled for the rest of that game.
+**Current limits.** Join with one character per incoming device. Use the same build, game data type and character mode, and a character that has unlocked the difficulty. The host must stay online. If the host reaches the 32 MiB history limit, the session continues but new connections and reconnects are disabled for the rest of that game.
 
 An automated test on one PC disconnected a guest, changed the host’s local party and successfully reconnected the guest. We also tested local co-op growing from two players to four. Repeating these tests across physical devices and longer sessions is still on the checklist.
 
 ### Optional fixed split-screen
 
-Dynamic split-screen stays on by default. In the test build, the first active local player on each device can turn on **Always Split** under **Settings → Map and Interface** when two or more people share that device. The setting is saved separately on each device. For example, two players on a guest PC can keep separate views while two players on the host PC still share a view whenever they’re close together.
+Dynamic split-screen stays on by default. The first active local player on each device can turn on **Always Split** under **Settings → Map and Interface** when two or more people share that device. The setting is saved separately on each device. For example, two players on a guest PC can keep separate views while two players on the host PC still share a view whenever they’re close together.
 
 ### Character titles
 
-The local test build shows a title before your character’s name based on the highest difficulty where you completed Baal’s quest. Existing saves with that quest recorded also qualify.
+The game shows a title before your character’s name based on the highest difficulty where you completed Baal’s quest. Existing saves with that quest recorded also qualify.
 
 | Difficulty completed | Standard | Hardcore |
 | --- | --- | --- |
@@ -45,13 +49,13 @@ The local test build shows a title before your character’s name based on the h
 
 ### Classic and Resurrected in one build
 
-Choose the download for your platform. The game will detect the files you supply and show **Classic** or **Resurrected** beside the version number on the main menu. Keep the two exports in separate installations.
+Choose the download for your platform. The game detects the files you supply and shows **Classic** or **Resurrected** beside the version number on the main menu. Keep the two exports in separate installations.
 
 The Classic preparation tool creates `data.zip` from your own installation of **Diablo II and Lord of Destruction (LoD)**. You do not need Resurrected for this setup. We tested and recommend the **English 1.14b** PC installation. Other patches, languages and modified installations are unverified.
 
-**Language support in the test build.** Choose **Language** on the main menu to change the port's menus without rebuilding `data.zip`. The importer currently looks for English text tables and English movie files. Changing the menu language leaves the imported game text, voices and movies unchanged.
+**Language support.** Choose **Language** on the main menu to change the port's menus without rebuilding `data.zip`. The importer currently looks for English text tables and English movie files. Changing the menu language leaves the imported game text, voices and movies unchanged.
 
-- **Seven classes and the original campfire screen.** Each hero steps forward when selected. The clip below shows all seven in the Classic test build.
+- **Seven classes and the original campfire screen.** Each hero steps forward when selected. The clip below shows all seven in Classic.
 - **Classic content limits.** Classic excludes the Warlock, Terror Zones, other modes introduced in Resurrected, and any runes, runewords or items exclusive to Resurrected. The original expansion’s runes and runewords remain available.
 - **Separate characters and shared stashes.** Classic uses `save/classic-lod/`. Resurrected keeps using `save/`. Back up the entire `save/` folder before updating.
 - **Same-edition LAN only.** Classic can play with Classic and Resurrected with Resurrected across supported devices. [Mixed-edition LAN](#mixed-edition-lan-cross-play) is a separate research project.
@@ -60,9 +64,9 @@ The Classic preparation tool creates `data.zip` from your own installation of **
 
 ### Android skill and attribute controls
 
-In the local prototype, the virtual gamepad disappears while you spend points. Tap a skill to read its description, then tap **+ Learn** to spend one point. Tap an attribute to see its details or use the red **+** beside it to add a point. Connecting a controller restores the controller layout.
+The virtual gamepad disappears while you spend points. Tap a skill to read its description, then tap **+ Learn** to spend one point. Tap an attribute to see its details or use the red **+** beside it to add a point. Connecting a controller restores the controller layout.
 
-We tested taps and controller detection in a PC simulation. Testing on an Android device with a physical controller is still pending. The [v0.603 touch layout](docs/install/INSTALL.md#android-touch-controls-experimental) remains the one in the public APK.
+[Android setup and touch controls](docs/install/INSTALL.md#android-touch-controls-experimental)
 
 ### Light, weather and sound
 
@@ -82,7 +86,7 @@ Blood Moor now connects to the selected gate. Where the river crosses the bounda
 
 Version 0.603 introduced an experimental Android build. A four-device LAN session passed on Windows, Linux (SteamOS), Android and PortMaster.
 
-1. **Improve LAN play across devices.** Support joining, leaving and reconnecting during a session, including split-screen guests on connected devices. Allow up to eight simultaneous players, reuse free slots for different characters and keep the session running while at least one player remains on the host device. Test the world progression options below.
+1. **Improve LAN play across devices.** Test longer games, mixed local parties, session continuity after a disconnect and world progression options.
 2. **Expand Android support.** Test on more devices, improve save portability and refine the optional touch controls.
 
 ### Android control goals
@@ -139,7 +143,7 @@ Any higher-resolution sprites would be optional and would affect rendering only.
 
 ## LAN and local co-op world progression
 
-Before starting a game, the host would choose how the party shares a world.
+The host campaign leads in v0.604. Guests keep character gains while retaining their own campaign. A future option could let the host choose between these worlds before starting.
 
 - **Host Progression** continues the campaign of the host device’s starting Player 1. Save world progress to that character while they play.
 - **New World** starts everyone in Act I. Save this world separately so the group can resume it later without overwriting anyone’s campaign.
@@ -160,7 +164,7 @@ This is a research idea with no target release. The current headless mode runs a
 
 ## One build for Classic and Resurrected
 
-**Current status.** The standard release still requires Diablo II: Resurrected data. The [v0.604 test build](#classic-and-resurrected-in-one-build) runs with either data set. For Classic, use the preparation tool to build `data.zip` from your own original Diablo II and Lord of Destruction installation. English 1.14b is the recommended setup.
+**Current status.** v0.604 detects Classic or Resurrected data. [Prepare Classic files](docs/install/CLASSIC.md). Mixed-edition LAN remains under investigation.
 
 - **One download per platform.** Verify automatic detection of Classic or Resurrected data on every platform, whether packed in `data.zip` or supplied as loose files. Explain what to fix if files are missing or the two editions are mixed in one folder.
 - **Match features to the files available.** Use each player’s own graphics, audio and translations. Offer the seven original expansion classes with Classic + LoD data. Keep Warlock, Terror Zones and other edition-specific features available only where supported.

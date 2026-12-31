@@ -482,6 +482,7 @@ typedef struct {
     int loot_trigger;
     int   stick_dir, stick_x, ltrigger; /* para navegar menús y el gatillo de la poción */
     int   axis_on[SDL_CONTROLLER_AXIS_MAX]; /* para anotar en el log solo cuando cruza la mitad */
+    float neutral_x, neutral_y;
     float cx, cy;       /* el medio del stick izquierdo: donde descansa (las palancas baratas no dan 0) */
     float sx, sy;       /* dónde empezó a estar quieto (hasta que cuenta) */
     Uint32 calm_since;  /* desde cuándo está quieto */
@@ -515,7 +516,7 @@ static void input_log(const char *fmt, ...)
     if (s_log_left <= 0)
         return;
     if (--s_log_left == 0) {
-        SDL_Log("control: (no se anotan más)");
+        SDL_Log("control: (further input messages suppressed)");
         return;
     }
     char text[512];
@@ -618,10 +619,10 @@ static int mirror_check(int i, int code)
             echo = k < i ? pd : o;
         if (!echo->mirror) {
             echo->mirror = 1;
-            input_log("joystick %d repite lo que hace el joystick %d: es el mismo control visto dos veces, no se usa",
+            input_log("joystick %d duplicates joystick %d, ignoring duplicate input",
                       (int)(echo - s_pads) + 1, (int)((echo == pd ? o : pd) - s_pads) + 1);
             if (echo->player >= 0) {
-                input_log("joystick %d deja al jugador %d", (int)(echo - s_pads) + 1, echo->player + 1);
+                input_log("joystick %d disconnected from player %d", (int)(echo - s_pads) + 1, echo->player + 1);
                 echo->player = -1;
             }
         }
@@ -656,7 +657,7 @@ static void mirror_settle(void)
         if (pd->solo >= 2) {
             pd->mirror = 0;
             pd->solo = 0;
-            input_log("joystick %d se usó solo: es otro control", i + 1);
+            input_log("joystick %d received independent input, treating as a separate controller", i + 1);
         }
     }
 }
@@ -864,7 +865,7 @@ static void join(int i)
             taken |= s_pads[k].pad && s_pads[k].player == p;
         if (!taken) {
             pd->player = p;
-            input_log("joystick %d (%s) maneja al jugador %d", i + 1, SDL_GameControllerName(pd->pad), p + 1);
+            input_log("joystick %d (%s) controls player %d", i + 1, SDL_GameControllerName(pd->pad), p + 1);
             return;
         }
     }
@@ -876,15 +877,23 @@ static void join(int i)
 static unsigned face_wiring(SDL_GameController *pad, const char *guid)
 {
     FILE *f = s_positions_path[0] ? fopen(s_positions_path, "r") : NULL;
-    if (!f) return 0;
     char line[160], id[64];
     int raw[4], found = 0;
-    while (fgets(line, sizeof line, f))
+#ifdef D2_PORTMASTER
+    /* RG353M retrogame_joypad. Match the measured device only. An explicit
+       calibration below wins, and corrected SDL mappings require no swap. */
+    const char *name=SDL_GameControllerName(pad);
+    if (!strcmp(guid,"19009b4d4b4800000111000000010000") && name && !strcmp(name,"retrogame_joypad")) {
+        raw[0]=0; raw[1]=1; raw[2]=3; raw[3]=2;
+        found=1;
+    }
+#endif
+    while (f && fgets(line, sizeof line, f))
         if (sscanf(line, "%63s %d %d %d %d", id, raw, raw+1, raw+2, raw+3) == 5 && !strcmp(id, guid)) {
             found = 1;
             break;
         }
-    fclose(f);
+    if (f) fclose(f);
     if (!found) return 0;
     unsigned swaps = 0;
     for (int i = 0; i < 4; i++) {
@@ -909,7 +918,7 @@ static void open_pad(int device_index)
     char guid[64];
     SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(device_index), guid, sizeof guid);
     if (!SDL_IsGameController(device_index)) {
-        input_log("se ignora \"%s\" (sin mapeo de control; guid %s)", SDL_JoystickNameForIndex(device_index), guid);
+        input_log("ignoring \"%s\" (no controller mapping; guid %s)", SDL_JoystickNameForIndex(device_index), guid);
         return;
     }
     if (pad_index(SDL_JoystickGetDeviceInstanceID(device_index)) >= 0)
@@ -934,7 +943,7 @@ static void open_pad(int device_index)
     snprintf(pd->guid, sizeof pd->guid, "%s", guid);
     SDL_Log("joystick %d: %s", i + 1, SDL_GameControllerName(pad));
     char *map = SDL_GameControllerMapping(pad);
-    input_log("joystick %d: guid %s, mapeo %s", i + 1, guid, map ? map : "-");
+    input_log("joystick %d: guid %s, mapping %s", i + 1, guid, map ? map : "-");
     SDL_free(map);
     for (int k = 0; k < MAX_PADS; k++) {
         char other[64];
@@ -942,7 +951,7 @@ static void open_pad(int device_index)
             continue;
         SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(SDL_GameControllerGetJoystick(s_pads[k].pad)), other, sizeof other);
         if (strcmp(other, guid) == 0)
-            input_log("joystick %d: mismo modelo que el joystick %d (puede ser el mismo control visto dos veces)", i + 1, k + 1);
+            input_log("joystick %d: same model as joystick %d (possible duplicate)", i + 1, k + 1);
     }
 
     /* Cómo está al conectarlo */
@@ -954,12 +963,12 @@ static void open_pad(int device_index)
         n += (size_t)snprintf(axes + n, sizeof axes - n, " %s=%.2f", name ? name : "?", v / 32767.0f);
         pd->axis_on[a] = v > 16000 || v < -16000;
     }
-    input_log("joystick %d: ejes al conectar:%s", i + 1, axes);
+    input_log("joystick %d: axes at connection:%s", i + 1, axes);
     for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
         if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) {
             pd->held[b] = 1;
             pd->stuck = 1;
-            input_log("joystick %d: \"%s\" ya está apretado al conectar: no cuenta hasta que se suelte", i + 1,
+            input_log("joystick %d: \"%s\" held at connection, ignored until released", i + 1,
                       button_name(b));
         }
     /* (el stick no: cuenta cuando queda quieto, y donde quedó es su medio; corrido no es un "trabado": las
@@ -969,10 +978,10 @@ static void open_pad(int device_index)
     for (int bit = ARM_DPAD; bit <= ARM_RB; bit <<= 1)
         if (active & bit) {
             pd->stuck = 1;
-            input_log("joystick %d: %s está activo al conectar: no cuenta hasta que se suelte", i + 1, arm_name(bit));
+            input_log("joystick %d: %s active at connection, ignored until released", i + 1, arm_name(bit));
         }
     if (active & ARM_STICK)
-        input_log("joystick %d: el stick no está en el medio al conectar (%.2f, %.2f): cuenta cuando quede quieto", i + 1,
+        input_log("joystick %d: stick off center at connection (%.2f, %.2f), waiting for it to settle", i + 1,
                   axis(pad, SDL_CONTROLLER_AXIS_LEFTX), axis(pad, SDL_CONTROLLER_AXIS_LEFTY));
     pd->ltrigger = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
 }
@@ -982,7 +991,7 @@ static void close_pad(SDL_JoystickID id)
     int i = pad_index(id);
     if (i < 0)
         return;
-    input_log("joystick %d: desconectado", i + 1);
+    input_log("joystick %d: disconnected", i + 1);
     SDL_GameControllerClose(s_pads[i].pad);
     memset(&s_pads[i], 0, sizeof s_pads[i]);
     s_pads[i].player = -1;
@@ -1082,8 +1091,8 @@ static void on_key(InputState *in, const SDL_KeyboardEvent *k)
     if (k->keysym.scancode <= SDL_SCANCODE_UNKNOWN || k->keysym.scancode >= SDL_NUM_SCANCODES)
         return;
     if (!k->repeat)
-        input_log("tecla %s%s", SDL_GetScancodeName(k->keysym.scancode),
-                  s_key_blocked[k->keysym.scancode] ? " (trabada desde el principio: no cuenta)" : "");
+        input_log("key %s%s", SDL_GetScancodeName(k->keysym.scancode),
+                  s_key_blocked[k->keysym.scancode] ? " (held at startup, ignored)" : "");
     if (s_key_blocked[k->keysym.scancode])
         return;
     if (!k->repeat)
@@ -1233,7 +1242,7 @@ static void on_button(InputState *in, const SDL_ControllerButtonEvent *b, int do
     if (!down) {
         if (pd->held[b->button]) {
             pd->held[b->button] = 0;
-            input_log("joystick %d: se soltó \"%s\": ya cuenta", i + 1, button_name(b->button));
+            input_log("joystick %d: \"%s\" released, input enabled", i + 1, button_name(b->button));
         }
         return;
     }
@@ -1242,13 +1251,13 @@ static void on_button(InputState *in, const SDL_ControllerButtonEvent *b, int do
     if (now_ms() - pd->opened_at < GRACE_MS) {
         pd->held[b->button] = 1;
         pd->stuck = 1;
-        input_log("joystick %d: \"%s\" apretado apenas se conectó: no cuenta hasta que se suelte", i + 1,
+        input_log("joystick %d: \"%s\" held immediately after connection, ignored until released", i + 1,
                   button_name(b->button));
         return;
     }
     if (mirror_check(i, b->button))
         return;
-    input_log("joystick %d: botón %s", i + 1, button_name(b->button));
+    input_log("joystick %d: button %s", i + 1, button_name(b->button));
     if (s_roster_target != ROSTER_LEGACY && pd->player < 0) {
         if (!pd->roster_press_ms && (!s_roster_in_game || b->button == SDL_CONTROLLER_BUTTON_START)) {
             pd->roster_press_button = b->button;
@@ -1388,8 +1397,8 @@ static void on_axis(InputState *in, const SDL_ControllerAxisEvent *a)
     int on = a->value > 16000 || a->value < -16000;
     if (on != pd->axis_on[a->axis]) {
         pd->axis_on[a->axis] = on;
-        input_log("joystick %d: eje %s %s (%.2f)", i + 1,
-                  SDL_GameControllerGetStringForAxis((SDL_GameControllerAxis)a->axis), on ? "apretado" : "suelto",
+        input_log("joystick %d: axis %s %s (%.2f)", i + 1,
+                  SDL_GameControllerGetStringForAxis((SDL_GameControllerAxis)a->axis), on ? "pressed" : "released",
                   a->value / 32767.0f);
     }
     if (a->axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) {
@@ -1823,7 +1832,7 @@ void input_poll(InputState *in)
         for (int sc = 0; sc < nkeys; sc++)
             if (ks[sc]) {
                 s_key_blocked[sc] = 1;
-                input_log("la tecla %s ya está apretada al arrancar: no cuenta hasta que se suelte",
+                input_log("key %s held at startup, ignored until released",
                           SDL_GetScancodeName((SDL_Scancode)sc));
             }
     }
@@ -1832,7 +1841,7 @@ void input_poll(InputState *in)
         int down = sc < nkeys && ks[sc];
         if (!down && s_key_blocked[sc]) {
             s_key_blocked[sc] = 0;
-            input_log("la tecla %s se soltó", SDL_GetScancodeName((SDL_Scancode)sc));
+            input_log("key %s released", SDL_GetScancodeName((SDL_Scancode)sc));
         }
         k[sc] = (Uint8)(down && !s_key_blocked[sc]);
     }
@@ -1895,19 +1904,23 @@ void input_poll(InputState *in)
                 pd->sy = ly;
                 pd->calm_since = now ? now : 1;
             } else if (now - pd->calm_since >= CALM_MS) {
-                pd->cx = pd->sx;
-                pd->cy = pd->sy;
+                pd->neutral_x = pd->cx = pd->sx;
+                pd->neutral_y = pd->cy = pd->sy;
                 pd->armed |= ARM_STICK;
                 active = pad_active(pd);
-                input_log("joystick %d: el stick quedó quieto en (%.2f, %.2f): ese es su medio, ya cuenta", i + 1, pd->cx, pd->cy);
+                input_log("joystick %d: stick settled at (%.2f, %.2f), center calibrated", i + 1, pd->cx, pd->cy);
             }
         } else if (!(active & ARM_STICK) && fabsf(lx) <= CENTER_MAX && fabsf(ly) <= CENTER_MAX) {
-            pd->cx += (lx - pd->cx) * 0.02f;
-            pd->cy += (ly - pd->cy) * 0.02f;
+            /* Never learn a slow intentional push as the new rest position. */
+            float dx=lx-pd->neutral_x,dy=ly-pd->neutral_y;
+            if (dx*dx+dy*dy <= .08f*.08f) {
+                pd->cx += (lx - pd->cx) * 0.02f;
+                pd->cy += (ly - pd->cy) * 0.02f;
+            }
         }
         for (int bit = 1; bit <= ARM_RB; bit <<= 1)
             if (newly & bit)
-                input_log("joystick %d: %s se soltó: ya cuenta", i + 1, arm_name(bit));
+                input_log("joystick %d: %s released, input enabled", i + 1, arm_name(bit));
         pd->armed |= newly;
         /* A launch button held during detection must not hide a pad forever. */
         if (pd->stuck && now - pd->opened_at >= GRACE_MS &&
@@ -1920,6 +1933,18 @@ void input_poll(InputState *in)
             }
         }
         int use = active & pd->armed;
+#ifdef D2_ATMOS_TEST
+        /* Independent of the startup event log limit. No keystroke logging. */
+        static Uint32 reported[MAX_PADS];
+        static unsigned moving[MAX_PADS];
+        unsigned engaged=use & (ARM_STICK|ARM_DPAD);
+        if (moving[i]!=engaged || (engaged && now-reported[i]>=1500)) {
+            SDL_Log("motion pad=%d seat=%d raw=%.3f,%.3f center=%.3f,%.3f stick=%d dpad=%d",
+                    i,pd->player,lx,ly,pd->cx,pd->cy,!!(use&ARM_STICK),!!(use&ARM_DPAD));
+            reported[i]=now;
+            moving[i]=engaged;
+        }
+#endif
         if ((use & ARM_STICK) && !pd->mirror) { /* (un eco que mueve el stick igual que su par) */
             for (int k = 0; k < MAX_PADS; k++) {
                 const Pad *o = &s_pads[k];
