@@ -6,6 +6,12 @@ These priorities and ideas may change. See [GitHub Releases](https://github.com/
 
 **v0.604 preview · Subject to change.** These features are in testing. The [current v0.603 downloads](https://github.com/RoesMeister/sanctuary-unbound/releases/tag/v0.603) still require Resurrected files.
 
+[![Watch the v0.604 gameplay trailer on YouTube. Four-player split-screen and eight-player LAN crossplay.](docs/artwork/coop-v0604.jpg)](https://youtu.be/L6eMRwlrR5c)
+
+**[Watch the v0.604 gameplay trailer on YouTube](https://youtu.be/L6eMRwlrR5c)** · 2:08
+
+See [four local players split up and regroup](https://youtu.be/L6eMRwlrR5c?t=29) or jump to the [eight-player LAN demo](https://youtu.be/L6eMRwlrR5c?t=50). We recorded the LAN demo using three instances of the game on one PC.
+
 ### Joining a running game
 
 If a friend arrives late or their handheld drops off Wi-Fi, the goal is to keep the rest of the party playing.
