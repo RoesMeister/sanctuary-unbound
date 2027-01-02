@@ -6,6 +6,8 @@ Play **Diablo 2** together on one screen or over your local network. Sanctuary U
 
 [Download v0.604](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [LAN setup](#lan-cross-play) · [FAQ](#faq)
 
+**Development preview** · [Warlock Graphics Generator — 16 loadouts in motion and all eight classes side by side](docs/warlock/README.md)
+
 ## Diablo II couch co-op on PC and handhelds
 
 Stay together to share the screen. Walk apart or open your inventory and the view splits so the others can keep playing. Compact screens support two local players. On supported widescreen setups, you can try **four-player split-screen** (experimental).
