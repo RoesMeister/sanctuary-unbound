@@ -34,6 +34,8 @@ The latest 75 px test pass reduces isolated off-color pixels on armor and clothi
 
 Spot a hand coming through a shield or a helmet clipping into hair? [Tell us which item, direction and animation frame you saw](https://github.com/RoesMeister/sanctuary-unbound/issues). A cropped screenshot or short clip helps. Please leave game files and personal paths out of reports.
 
-Thank you to **The Phrozen Keep Discord community** for sharing rendering techniques and giving detailed feedback on the sprite work.
+## Credits
+
+Thank you to **The Phrozen Keep Discord community** for sharing rendering techniques and giving detailed feedback on the sprite work. Special thanks to **Legbreak**, **nugwa** and **derekplus | Medalmonkey** for helping refine the Warlock sprites.
 
 [Project roadmap](../../ROADMAP.md) · [Current release](https://github.com/RoesMeister/sanctuary-unbound/releases/latest)
