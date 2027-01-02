@@ -2,6 +2,8 @@
 
 # Warlock Graphics Generator
 
+[▶ Watch the 3-minute Warlock showcase on YouTube](https://www.youtube.com/watch?v=5cFCrkM8Pec) · [Weapon attacks](https://www.youtube.com/watch?v=5cFCrkM8Pec&t=55s) · [25 skills](https://www.youtube.com/watch?v=5cFCrkM8Pec&t=84s)
+
 **One run cycle, two angles, 16 loadouts.** Watch the Warlock go from empty hands to Ancient Armor, a Crown, a Broad Sword and a Codex. Both views use the same animation timing. The equipment changes together so you can follow the book, weapon and shield from both angles.
 
 <p align="center">
