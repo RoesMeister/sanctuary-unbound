@@ -4,7 +4,13 @@ These priorities and ideas may change. See [GitHub Releases](https://github.com/
 
 ## Next release
 
-Priorities remain provisional. Test longer LAN sessions, guest saves and reconnects on more devices, expand Classic compatibility and refine Android controls. See [current testing priorities](#current-testing-priorities).
+These changes are under review for a future build. They may change before release.
+
+- **LAN on handhelds.** A test session between an RG353M and an Android phone ran smoothly for much of the session, but the phone later dropped out. We’re checking disconnects, reconnects and what guests keep after an interruption. The cause of the disconnect is still unknown.
+- **Controller calibration.** A tester on a Powkiddy X55 confirmed that the four face buttons worked after calibration and stayed mapped after restarting the game. We still need to check other handhelds and firmware versions.
+- **Combat feedback.** Local test builds can show optional damage numbers above enemies. We’re checking readability when one attack hits several targets on a small screen.
+
+Broader Classic compatibility and Android control improvements remain on the [testing checklist](#current-testing-priorities).
 
 ## Shipped in v0.604
 
