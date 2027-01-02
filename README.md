@@ -6,7 +6,7 @@ Play **Diablo 2** together on one screen or over your local network. Sanctuary U
 
 [Download v0.604](https://github.com/RoesMeister/sanctuary-unbound/releases/latest) · [Installation guide](docs/install/INSTALL.md) · [LAN setup](#lan-cross-play) · [FAQ](#faq)
 
-**Development preview** · [Warlock Graphics Generator — 16 loadouts in motion and all eight classes side by side](docs/warlock/README.md)
+**Development preview** · [Watch the Warlock run and compare all eight classes](#warlock-graphics-generator-preview)
 
 ## Diablo II couch co-op on PC and handhelds
 
@@ -70,6 +70,20 @@ See [four local players split up and regroup](https://youtu.be/L6eMRwlrR5c?t=29)
 The full map and corner map use the original artwork. If you see simple outlines, [add the three automap files](docs/install/INSTALL.md#original-automap-graphics).
 
 In single-player, open the **Horadric Cube Guide** from the Cube or the **Runeword Encyclopedia** from your stash. [Check ingredients and transfer items](docs/install/INSTALL.md#crafting-guides).
+
+## Warlock Graphics Generator preview
+
+What would the Warlock look like in classic Diablo II pixel art? Our experimental Windows generator turns the Warlock assets from your own **Diablo II: Resurrected** installation into DCC and COF files. These scenes come from a local test build.
+
+| [Two angles · 16 loadouts](docs/warlock/warlock-run.gif) | [▶ Watch all 25 skills on YouTube · 3:20](https://youtu.be/5cFCrkM8Pec) |
+| :---: | :---: |
+| [<img src="docs/warlock/warlock-run-small.gif" width="460" alt="Warlock running forward and diagonally left, starting unarmed and cycling through 15 armor sets">](docs/warlock/warlock-run.gif) | [<img src="docs/warlock/showcase.jpg" width="460" alt="Watch the Sanctuary Unbound Warlock preview on YouTube">](https://youtu.be/5cFCrkM8Pec) |
+
+**Can you spot the Warlock?** He's fourth from the left. All eight classes stand on the same patch of grass at the same scale, so you can compare their silhouettes, equipment and shadows.
+
+[![The Warlock standing among the seven original Diablo II classes](docs/warlock/warlock-lineup.png)](docs/warlock/warlock-lineup.png)
+
+[How the generator works and credits](docs/warlock/README.md) · [Weapon attacks at 0:55](https://youtu.be/5cFCrkM8Pec?t=55) · [Apocalypse at 3:04](https://youtu.be/5cFCrkM8Pec?t=184)
 
 ## Platforms
 
